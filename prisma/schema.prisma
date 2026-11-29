@@ -796,71 +796,72 @@ enum AuditStatus {
 // ── Soroban Sequence Management ──────────────────────────────────────────
 
 model SequenceLock {
-  accountId  String   @id
-  lockedBy   String   @default("")
-  lockedAt   DateTime @default(now())
-  expiresAt  DateTime
-  sequence   BigInt   @default(0)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  accountId String   @id
+  lockedBy  String   @default("")
+  lockedAt  DateTime @default(now())
+  expiresAt DateTime
+  sequence  BigInt   @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  @@index([expiresAt])
+  @@index([expiresAt], map: "idx_sequence_lock_expires_at")
 }
 
 model TransactionQueue {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   accountId   String
   contractId  String
   method      String
   args        Json
-  status      String   @default("pending")
+  status      String    @default("pending")
   sequence    BigInt?
   txHash      String?
   error       String?
-  attempts    Int      @default(0)
-  maxAttempts Int      @default(3)
-  createdAt   DateTime @default(now())
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  createdAt   DateTime  @default(now())
   submittedAt DateTime?
   confirmedAt DateTime?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime  @default(now()) @updatedAt
 
-  @@index([accountId])
-  @@index([status])
-  @@index([createdAt])
-  @@index([accountId, status])
+  @@index([accountId], map: "idx_transaction_queue_account_id")
+  @@index([accountId, status], map: "idx_transaction_queue_account_status")
+  @@index([createdAt], map: "idx_transaction_queue_created_at")
+  @@index([status], map: "idx_transaction_queue_status")
 }
 
 model SorobanTransaction {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   accountId   String
   contractId  String
   method      String
   sequence    BigInt
-  txHash      String   @unique
-  status      String   @default("pending")
+  txHash      String    @unique
+  status      String    @default("pending")
   gasUsed     BigInt?
   result      Json?
   error       String?
   submittedAt DateTime
   confirmedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
 
-  @@index([accountId])
-  @@index([txHash])
-  @@index([status])
-  @@unique([accountId, sequence])
+  @@unique([accountId, sequence], map: "unique_account_sequence")
+  @@index([accountId], map: "idx_soroban_transaction_account_id")
+  @@index([accountId, sequence], map: "idx_soroban_transaction_sequence")
+  @@index([status], map: "idx_soroban_transaction_status")
+  @@index([txHash], map: "idx_soroban_transaction_tx_hash")
 }
 
 /// Pre-fetched sequence numbers to eliminate per-request RPC calls
 model SequencePool {
-  id         String   @id @default(cuid())
+  id         String    @id @default(dbgenerated("gen_random_uuid()"))
   accountId  String
   sequence   BigInt
-  reserved   Boolean  @default(false)
-  reservedAt DateTime?
-  usedAt     DateTime?
-  createdAt  DateTime @default(now())
+  reserved   Boolean   @default(false)
+  reservedAt DateTime? @db.Timestamptz(6)
+  usedAt     DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([accountId, reserved])
   @@index([accountId, sequence])
