@@ -103,6 +103,9 @@ pub enum DataKey {
     EscrowContract,
     /// Premium rate charged on policy coverage, in bps (#1711).
     PremiumBps,
+    /// Total claimed (pending, approved or paid) by a party against one
+    /// escrow's loss, across all of that party's policies.
+    ClaimedLoss(u64, Address),
 }
 
 // ── Error codes ──────────────────────────────────────────────────────────────
@@ -447,9 +450,15 @@ impl InsuranceContract {
         if policy.purchased_at >= outcome.disputed_at {
             panic_with_error!(&env, InsuranceError::PolicyAfterDispute);
         }
-        if amount > loss {
+        // The loss bound is per escrow party, not per policy: otherwise buying
+        // several policies on one escrow lets a party claim its loss once per
+        // policy and be paid more than it lost.
+        let claimed_key = DataKey::ClaimedLoss(policy.escrow_id, claimant.clone());
+        let already_claimed: i128 = env.storage().persistent().get(&claimed_key).unwrap_or(0);
+        if amount > loss.saturating_sub(already_claimed) {
             panic_with_error!(&env, InsuranceError::ExceedsLoss);
         }
+        env.storage().persistent().set(&claimed_key, &(already_claimed + amount));
 
         policy.claimed = true;
         env.storage().persistent().set(&DataKey::Policy(policy_id), &policy);
@@ -577,6 +586,13 @@ impl InsuranceContract {
         let mut policy = Self::load_policy(&env, claim.policy_id);
         policy.claimed = false;
         env.storage().persistent().set(&DataKey::Policy(claim.policy_id), &policy);
+
+        // Release the rejected amount from the party's claimed-loss total.
+        let claimed_key = DataKey::ClaimedLoss(claim.escrow_id, claim.claimant.clone());
+        let already_claimed: i128 = env.storage().persistent().get(&claimed_key).unwrap_or(0);
+        env.storage()
+            .persistent()
+            .set(&claimed_key, &(already_claimed - claim.amount).max(0));
 
         env.events().publish(
             (symbol_short!("ins"), symbol_short!("rejected")),
@@ -937,6 +953,29 @@ mod tests {
         let pid = c.client.buy_policy(&c.payer, &1, &c.token, &1_000);
         resolve(&c, 1, 2_000, 300);
         c.client.submit_claim(&c.payer, &pid, &301, &ev(&c));
+    }
+
+    #[test]
+    #[should_panic(expected = "Error(Contract, #16)")]
+    fn test_multiple_policies_cannot_claim_loss_twice() {
+        let c = setup();
+        let p1 = c.client.buy_policy(&c.payer, &1, &c.token, &1_000);
+        let p2 = c.client.buy_policy(&c.payer, &1, &c.token, &1_000);
+        resolve(&c, 1, 2_000, 300);
+        c.client.submit_claim(&c.payer, &p1, &300, &ev(&c));
+        // The 300 loss is already fully claimed through p1.
+        c.client.submit_claim(&c.payer, &p2, &1, &ev(&c));
+    }
+
+    #[test]
+    fn test_rejected_claim_frees_loss_for_another_policy() {
+        let c = setup();
+        let p1 = c.client.buy_policy(&c.payer, &1, &c.token, &1_000);
+        let p2 = c.client.buy_policy(&c.payer, &1, &c.token, &1_000);
+        resolve(&c, 1, 2_000, 300);
+        let a = c.client.submit_claim(&c.payer, &p1, &300, &ev(&c));
+        c.client.reject_claim(&c.admin, &a);
+        c.client.submit_claim(&c.payer, &p2, &300, &ev(&c));
     }
 
     #[test]
