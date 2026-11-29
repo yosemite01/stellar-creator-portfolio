@@ -11,6 +11,7 @@ import { NotificationCenter } from '@/components/notifications/notification-cent
 import { ConnectWalletButton, formatAccount } from '@/components/wallet/connect-wallet-button';
 import { WalletConnectModal } from '@/components/wallet/wallet-connect-modal';
 import { useWallet } from '@/components/wallet/wallet-context';
+import { CommandPalette, OPEN_WALLET_EVENT } from '@/components/search/command-palette';
 
 export function Header() {
   const { theme, setTheme } = useTheme();
@@ -24,6 +25,13 @@ export function Header() {
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  // The command palette's "Connect wallet" action opens the same modal.
+  useEffect(() => {
+    const open = () => setIsWalletModalOpen(true);
+    window.addEventListener(OPEN_WALLET_EVENT, open);
+    return () => window.removeEventListener(OPEN_WALLET_EVENT, open);
   }, []);
 
   const toggleTheme = () => {
@@ -102,6 +110,7 @@ export function Header() {
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
+            <CommandPalette />
             <DeferredSwapLauncher />
             <NotificationCenter />
             {mounted && (
