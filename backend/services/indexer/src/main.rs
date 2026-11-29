@@ -263,22 +263,43 @@ async fn rollback(pool: &PgPool, from_ledger: u32) -> Result<()> {
 
     let ledger = from_ledger as i64;
 
-    // Delete raw events and derived rows for the affected ledger range.
+    // Delete raw events and derived rows for the affected ledger range, the
+    // stale ledger hashes, and reset the cursor in ONE transaction. Previously
+    // each statement auto-committed, so a failure part-way left some tables
+    // rolled back and others not, with the cursor still past the reorg point:
+    // the orphaned rows were never re-indexed or removed.
     // ON CONFLICT / upsert logic means re-indexing after rollback is safe.
-    sqlx::query("DELETE FROM chain_events       WHERE ledger >= $1").bind(ledger).execute(pool).await?;
-    sqlx::query("DELETE FROM chain_bounties     WHERE ledger >= $1").bind(ledger).execute(pool).await?;
-    sqlx::query("DELETE FROM chain_applications WHERE ledger >= $1").bind(ledger).execute(pool).await?;
-    sqlx::query("DELETE FROM chain_freelancers  WHERE ledger >= $1").bind(ledger).execute(pool).await?;
-    sqlx::query("DELETE FROM chain_escrows      WHERE ledger >= $1").bind(ledger).execute(pool).await?;
-
-    // Remove stale ledger hashes
+    let mut tx = pool.begin().await.context("Failed to start rollback transaction")?;
+    for table in [
+        "chain_events",
+        "chain_bounties",
+        "chain_applications",
+        "chain_freelancers",
+        "chain_escrows",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE ledger >= $1"))
+            .bind(ledger)
+            .execute(&mut *tx)
+            .await
+            .with_context(|| format!("Failed to roll back {table}"))?;
+    }
     sqlx::query("DELETE FROM indexer_ledger_hashes WHERE ledger_seq >= $1")
         .bind(ledger)
-        .execute(pool)
-        .await?;
-
-    // Reset cursor to the reorg point so we re-index from there
-    save_cursor(pool, "main", from_ledger).await?;
+        .execute(&mut *tx)
+        .await
+        .context("Failed to remove stale ledger hashes")?;
+    // Reset cursor to the reorg point so we re-index from there.
+    sqlx::query(
+        "INSERT INTO indexer_cursors (key, ledger_seq)
+         VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET ledger_seq = EXCLUDED.ledger_seq",
+    )
+    .bind("main")
+    .bind(ledger)
+    .execute(&mut *tx)
+    .await
+    .context("Failed to reset cursor")?;
+    tx.commit().await.context("Failed to commit rollback")?;
 
     warn!("Rollback complete — cursor reset to ledger {from_ledger}");
     Ok(())
