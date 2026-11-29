@@ -2,14 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
-import { requireAdmin } from '@/server/services/authorization';
+import { AuthorizationError, requireAdmin } from '@/server/services/authorization';
 
 /**
  * GET /api/admin/disputes?status=open&page=1&limit=20
  */
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  const user = requireAdmin({ user: session?.user });
+  try {
+    requireAdmin({ user: session?.user });
+  } catch (err) {
+    // requireAdmin throws; without this the route crashed with a 500
+    // instead of refusing the caller.
+    if (err instanceof AuthorizationError) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    throw err;
+  }
 
   const { searchParams } = req.nextUrl;
   const status = searchParams.get('status') ?? 'open';
