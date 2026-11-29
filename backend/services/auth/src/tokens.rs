@@ -99,17 +99,23 @@ pub fn verify_access_token(
     token: &str,
     public_key_pem: &str,
 ) -> Result<AccessClaims, jsonwebtoken::errors::Error> {
-    let mut validation = Validation::default();
+    let public_key = DecodingKey::from_rsa_pem(public_key_pem.as_bytes())?;
+    verify_access_token_with_key(token, &public_key)
+}
+
+/// Verify an RS256 access token against an already-built decoding key.
+///
+/// `Validation::default()` only allows HS256, so every RS256 token signed by
+/// the identity provider was rejected with `InvalidAlgorithm`; pin RS256
+/// explicitly (which also blocks algorithm-confusion with HS256).
+fn verify_access_token_with_key(
+    token: &str,
+    public_key: &DecodingKey,
+) -> Result<AccessClaims, jsonwebtoken::errors::Error> {
+    let mut validation = Validation::new(jsonwebtoken::Algorithm::RS256);
     validation.validate_exp = true;
     validation.set_required_spec_claims(&["exp", "iat", "sub"]);
-    
-    let public_key = DecodingKey::from_rsa_pem(public_key_pem.as_bytes())?;
-    let token = decode::<AccessClaims>(
-        token,
-        &public_key,
-        &validation,
-    )?;
-    Ok(token.claims)
+    Ok(decode::<AccessClaims>(token, public_key, &validation)?.claims)
 }
 
 /// Verify an access token against the JWKS endpoint
@@ -157,10 +163,8 @@ pub async fn verify_access_token_from_jwks(
         None => return Err(TokenError::Jwt(format!("Key ID {} not found in JWKS", kid))),
     };
 
-    // Convert JWK to PEM format
-    let public_key_pem = jwk_to_pem(key)?;
-    
-    verify_access_token(token, &public_key_pem).map_err(|e| TokenError::Jwt(e.to_string()))
+    let public_key = jwk_to_decoding_key(key)?;
+    verify_access_token_with_key(token, &public_key).map_err(|e| TokenError::Jwt(e.to_string()))
 }
 
 /// JWKS structure
@@ -180,24 +184,17 @@ pub struct JWK {
     pub e: String,
 }
 
-/// Convert JWK to PEM format for verification
-fn jwk_to_pem(jwk: &JWK) -> Result<String, TokenError> {
+/// Build an RSA decoding key from a JWK's base64url modulus and exponent.
+///
+/// Replaces a hand-rolled "PEM" that pasted the modulus after a fixed DER
+/// prefix and ignored the exponent entirely, so it never parsed and JWKS
+/// verification always failed.
+fn jwk_to_decoding_key(jwk: &JWK) -> Result<DecodingKey, TokenError> {
     if jwk.kty != "RSA" {
         return Err(TokenError::Jwt(format!("Unsupported key type: {}", jwk.kty)));
     }
-
-    // Decode base64url encoded components
-    let n = base64_url::decode(&jwk.n).map_err(|e| TokenError::Jwt(format!("Invalid modulus: {}", e)))?;
-    let e = base64_url::decode(&jwk.e).map_err(|e| TokenError::Jwt(format!("Invalid exponent: {}", e)))?;
-
-    // Build RSA public key in PEM format
-    // This is a simplified implementation; for production use, consider using rsa crate
-    let pem = format!(
-        "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA{}-----END PUBLIC KEY-----",
-        base64_url::encode(&n),
-    );
-    
-    Ok(pem)
+    DecodingKey::from_rsa_components(&jwk.n, &jwk.e)
+        .map_err(|e| TokenError::Jwt(format!("Invalid RSA JWK: {}", e)))
 }
 
 #[derive(Clone, Default)]
@@ -340,6 +337,27 @@ mod tests {
         let jti1 = Uuid::new_v4();
         let jti2 = Uuid::new_v4();
         assert_ne!(jti1, jti2);
+    }
+
+    #[test]
+    fn hs256_token_is_rejected_by_rs256_verification() {
+        let token = sign_access_token_hs256("u1", Uuid::new_v4(), "secret", Duration::minutes(5)).unwrap();
+        let jwk = JWK {
+            kty: "RSA".into(),
+            use_: "sig".into(),
+            kid: "k".into(),
+            // Any base64url modulus/exponent is enough to build the key.
+            n: "sXchDaQebHnPiGvyDOAT4saGEUetSyo9MKLOoWFsueri23bOdgWp4Dy1WlUzewbgBHod5pcM9H95GQRV3JDXboIRROSBigeC5yjU1hGzHHyXss8UDprecbAYxknTcQkhslANGRUZmdTOQ5qTRsLAt6BTYuyvVRdhS8exSZEy_c4gs_7svlJJQ4H9_NxsiIoLwAEk7-Q3UXERGYw_75IDrGA84-lA_-Ct4eTlXHBIY2EaV7t7LjJaynVJCpkv4LKjTTAumiGUIuQhrNhZLuF_RJLqHpM2kgWFLU7-VTdL1VbC2tejvcI2BlMkEpk1BzBZI0KQB0GaDWFLN-aEAw3vRw".into(),
+            e: "AQAB".into(),
+        };
+        let key = jwk_to_decoding_key(&jwk).unwrap();
+        assert!(verify_access_token_with_key(&token, &key).is_err());
+    }
+
+    #[test]
+    fn non_rsa_jwk_is_rejected() {
+        let jwk = JWK { kty: "EC".into(), use_: "sig".into(), kid: "k".into(), n: String::new(), e: String::new() };
+        assert!(jwk_to_decoding_key(&jwk).is_err());
     }
 
     #[test]
