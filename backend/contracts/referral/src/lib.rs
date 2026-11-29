@@ -120,6 +120,9 @@ fn get_i128(env: &Env, key: &DataKey) -> i128 {
 #[contractimpl]
 impl ReferralContract {
     pub fn initialize(env: Env, admin: Address, reward_token: Address) -> Result<(), ReferralError> {
+        // Without this anyone could front-run deployment and initialize the
+        // contract with themselves as admin (and their own reward token).
+        admin.require_auth();
         if env.storage().persistent().has(&DataKey::Admin) {
             return Err(ReferralError::AlreadyInitialized);
         }
