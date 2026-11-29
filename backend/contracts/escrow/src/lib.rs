@@ -2282,12 +2282,13 @@ mod tests {
         let contract = EscrowContractClient::new(&env, &cid);
 
         let id = contract.deposit(&1u64, &payer, &payee, &1000, &token, &ReleaseCondition::OnCompletion);
-        assert_eq!(TokenClient::new(&env, &token).balance(&cid), 1000);
+        // The constructor admin always exists, so the 25 fee leaves at deposit.
+        assert_eq!(TokenClient::new(&env, &token).balance(&cid), 975);
 
         contract.release_funds(&payee, &id);
 
         assert_eq!(TokenClient::new(&env, &token).balance(&payee), 975);
-        assert_eq!(TokenClient::new(&env, &token).balance(&cid), 25);
+        assert_eq!(TokenClient::new(&env, &token).balance(&cid), 0);
         let e = contract.get_escrow(&id);
         assert!(e.status == EscrowStatus::Released);
         assert!(e.released_at.is_some());
@@ -2615,13 +2616,13 @@ mod tests {
         let tc = TokenClient::new(&env, &token);
 
         let id = contract.deposit(&1u64, &payer, &payee, &2500, &token, &ReleaseCondition::OnCompletion);
-        assert_eq!(tc.balance(&cid), 2500);
+        assert_eq!(tc.balance(&cid), 2438);     // 62 fee forwarded to the admin
         assert_eq!(tc.balance(&payer), 0);
 
         contract.release_funds(&payer, &id);
 
         assert_eq!(tc.balance(&payee), 2438);  // payee received all (2500 - 62 fee)
-        assert_eq!(tc.balance(&cid), 62);        // contract holds the fee
+        assert_eq!(tc.balance(&cid), 0);        // nothing left behind
         assert_eq!(tc.balance(&payer), 0);      // payer gave it all
     }
 
@@ -2638,7 +2639,7 @@ mod tests {
 
         assert_eq!(tc.balance(&payer), 1755);
         assert_eq!(tc.balance(&payee), 0);
-        assert_eq!(tc.balance(&cid), 45);
+        assert_eq!(tc.balance(&cid), 0); // the 45 fee went to the admin at deposit
     }
 
     // ── multi-escrow isolation ────────────────────────────────────────────────
@@ -2655,12 +2656,12 @@ mod tests {
         // Deposit two separate escrows from the same payer
         let id_a = contract.deposit(&1u64, &payer, &payee, &1000, &token, &ReleaseCondition::OnCompletion);
         let id_b = contract.deposit(&2u64, &payer, &payee, &2000, &token, &ReleaseCondition::OnCompletion);
-        assert_eq!(tc.balance(&cid), 3000);
+        assert_eq!(tc.balance(&cid), 975 + 1950); // net of both fees
 
         contract.release_funds(&payer, &id_a);
 
-        // Only escrow B's amount + fee from A left in contract
-        assert_eq!(tc.balance(&cid), 2025);
+        // Only escrow B's net amount is left in the contract
+        assert_eq!(tc.balance(&cid), 1950);
         assert_eq!(tc.balance(&payee), 975);
 
         // Escrow B is still active and untouched
@@ -2713,7 +2714,7 @@ mod tests {
         // Balance unchanged — funds are locked
         let token_client = TokenClient::new(&env, &token);
         assert_eq!(token_client.balance(&payee), 0i128);
-        assert_eq!(token_client.balance(&contract_id), 1000i128);
+        assert_eq!(token_client.balance(&contract_id), 975i128); // net of the fee
     }
 
     #[test]
@@ -2760,7 +2761,7 @@ mod tests {
         contract.release_milestone(&payer, &escrow_id, &0);
         contract.release_milestone(&payer, &escrow_id, &1);
         assert_eq!(token_client.balance(&payee), 975);
-        assert_eq!(token_client.balance(&contract_id), 25);
+        assert_eq!(token_client.balance(&contract_id), 0);
     }
 
     /// A milestone from escrow A cannot be released against escrow B.
@@ -3132,6 +3133,7 @@ mod tests {
     fn setup_with_admin(env: &Env, amount: i128) -> (EscrowContractClient<'_>, Address, Address, Address, Address) {
         let (admin, token, payer, payee) = setup(env, amount);
         let contract = EscrowContractClient::new(env, &env.register(EscrowContract, (admin.clone(),)));
+        contract.allow_token(&admin, &token);
         (contract, admin, token, payer, payee)
     }
 

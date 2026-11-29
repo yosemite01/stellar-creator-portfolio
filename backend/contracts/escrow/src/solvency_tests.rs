@@ -162,6 +162,8 @@ fn release_after_partial_milestone_pays_only_remaining() {
     let b = c.deposit(1_000);
     let desc = Symbol::new(&c.env, "phase1");
     client.add_milestone(&c.payer, &a, &0, &desc, &400);
+    // #1712: milestones only release once the plan covers the full amount.
+    client.add_milestone(&c.payer, &a, &1, &desc, &575);
     client.release_milestone(&c.payer, &a, &0);
     assert_eq!(client.get_total_liabilities(&c.token), 975 - 400 + 975);
 

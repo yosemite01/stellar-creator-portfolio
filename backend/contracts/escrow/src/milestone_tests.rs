@@ -162,8 +162,8 @@ fn release_funds_after_partial_milestones_pays_only_remainder() {
 
     let t = TokenClient::new(&env, &token);
     assert_eq!(t.balance(&payee), 975);
-    // Other escrow (975) + both fees (no admin set, held in contract).
-    assert_eq!(t.balance(&cid), 975 + 50);
+    // Only the other escrow's net 975; both fees went to the admin at deposit.
+    assert_eq!(t.balance(&cid), 975);
 }
 
 // ── property test: random splits ────────────────────────────────────────────
@@ -201,7 +201,8 @@ fn random_splits_pay_out_exactly_the_deposit() {
         let t = TokenClient::new(&env, &token);
         assert_eq!(fees, escrow.fee_collected, "fee charged exactly once");
         assert_eq!(t.balance(&payee) + fees, deposit, "paid + fees == deposited");
-        assert_eq!(t.balance(&cid), escrow.fee_collected, "no dust left");
+        // The fee was forwarded to the admin at deposit.
+        assert_eq!(t.balance(&cid), 0, "no dust left");
         assert!(c.get_escrow(&id).status == EscrowStatus::Complete);
     });
 }
