@@ -1,21 +1,39 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { Bookmark, BookmarkPlus, SlidersHorizontal, Sparkles, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { trpc } from '@/lib/trpc-client';
 import { isValidStellarAddress } from '@/lib/utils/stellar-address';
 import type { Bounty } from '@/lib/services/creators-data';
+import { BountyBoardCard } from '@/components/bounties/board/bounty-board-card';
+import { BoardFiltersPanel } from '@/components/bounties/board/board-filters';
+import { BountyRecommendations } from '@/components/bounties/board/bounty-recommendations';
+import {
+  applyBoardFilters,
+  collectCategories,
+  collectSkills,
+  countActiveFilters,
+  countMatches,
+  deleteSavedSearch,
+  describeFilters,
+  EMPTY_FILTERS,
+  filtersFromParams,
+  filtersToParams,
+  normalizeBounty,
+  readSavedSearches,
+  saveSearch,
+  SORT_LABELS,
+  SORTS,
+  type BoardFilters,
+  type BoardSort,
+  type RawBounty,
+  type SavedSearch,
+} from '@/lib/bounties/board';
 
-const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'expert'] as const;
-
-/**
- * Fields the listing and apply modal need. Satisfied by both the static
- * seed bounties and rows from the bounties.list tRPC query.
- */
-type BountyListItem = Pick<Bounty, 'id' | 'title' | 'description' | 'budget' | 'tags' | 'difficulty'> & {
-  category: string | null;
-  applicants?: number;
-};
+/** Fields the apply modal needs. */
+type BountyListItem = { id: string; title: string; budget: number };
 
 interface ApplyModalProps {
   bounty: BountyListItem;
@@ -203,34 +221,56 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
 }
 
 export default function BountiesClient({ bounties }: { bounties: Bounty[] }) {
-  const [difficulty, setDifficulty] = useState<string | null>(null);
-  const [category, setCategory] = useState<string | null>(null);
+  const [filters, setFilters] = useState<BoardFilters>(EMPTY_FILTERS);
   const [activeBounty, setActiveBounty] = useState<BountyListItem | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [saved, setSaved] = useState<SavedSearch[]>([]);
+  const [hydrated, setHydrated] = useState(false);
 
   // Use tRPC query for bounties
   const bountiesQuery = trpc.bounties.list.useQuery({ take: 50 });
 
-  // Fall back to the server-provided list until (or unless) the query resolves.
-  const allBounties: BountyListItem[] = bountiesQuery.data?.bounties ?? bounties;
-
-  const categories = Array.from(
-    new Set(allBounties.map((b) => b.category).filter((c): c is string => Boolean(c))),
+  // Fall back to the server-provided list until (or unless) the query resolves
+  // with rows. An empty database should not blank out the seed board.
+  const remote = bountiesQuery.data?.bounties as RawBounty[] | undefined;
+  const allBounties = useMemo(
+    () => (remote && remote.length > 0 ? remote : (bounties as RawBounty[])).map(normalizeBounty),
+    [remote, bounties],
   );
 
-  const filtered = allBounties.filter((b) => {
-    if (difficulty && b.difficulty !== difficulty) return false;
-    if (category && b.category !== category) return false;
-    return true;
-  });
+  // Restore filters from the URL and saved searches from storage after mount
+  // (reading them during render would mismatch the server HTML).
+  useEffect(() => {
+    setFilters(filtersFromParams(new URLSearchParams(window.location.search)));
+    setSaved(readSavedSearches(window.localStorage));
+    setHydrated(true);
+  }, []);
 
-  const resetFilters = () => { setDifficulty(null); setCategory(null); };
+  // Mirror filters into the URL so searches are shareable and survive reloads.
+  useEffect(() => {
+    if (!hydrated) return;
+    const qs = filtersToParams(filters).toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [filters, hydrated]);
 
-  const difficultyColor: Record<string, string> = {
-    beginner: 'text-green-600',
-    intermediate: 'text-yellow-600',
-    advanced: 'text-orange-600',
-    expert: 'text-red-600',
+  const categories = useMemo(() => collectCategories(allBounties), [allBounties]);
+  const skills = useMemo(() => collectSkills(allBounties), [allBounties]);
+  const filtered = useMemo(() => applyBoardFilters(allBounties, filters), [allBounties, filters]);
+  const activeCount = countActiveFilters(filters);
+
+  const resetFilters = useCallback(() => setFilters((f) => ({ ...EMPTY_FILTERS, sort: f.sort })), []);
+
+  const handleSave = () => {
+    const name = window.prompt('Name this search', describeFilters(filters));
+    if (name === null) return;
+    setSaved(saveSearch(window.localStorage, name, filters));
   };
+
+  const currentQuery = filtersToParams(filters).toString();
+  const isCurrentSaved = saved.some((s) => s.query === currentQuery);
 
   return (
     <>
@@ -246,89 +286,145 @@ export default function BountiesClient({ bounties }: { bounties: Bounty[] }) {
         </div>
       </section>
 
-      {/* Filters */}
-      <section className="border-b border-border py-6 sticky top-16 bg-background/80 backdrop-blur-md z-40">
-        <div className="page-container space-y-3">
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Difficulty:</span>
-            {DIFFICULTIES.map((d) => (
-              <Button 
-                key={d} 
-                size="sm" 
-                variant={difficulty === d ? 'default' : 'outline'} 
-                onClick={() => setDifficulty(difficulty === d ? null : d)}
-                aria-pressed={difficulty === d}
-              >
-                {d}
-              </Button>
-            ))}
+      {/* Toolbar */}
+      <section
+        aria-label="Search and sort bounties"
+        className="border-b border-border py-4 sticky top-16 bg-background/80 backdrop-blur-md z-40"
+      >
+        <div className="page-container flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <label htmlFor="bounty-search" className="sr-only">Search bounties</label>
+            <Input
+              id="bounty-search"
+              type="search"
+              value={filters.q}
+              onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+              placeholder="Search by title, skill or keyword…"
+              className="pl-9"
+            />
           </div>
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Category:</span>
-            {categories.map((c) => (
-              <Button 
-                key={c} 
-                size="sm" 
-                variant={category === c ? 'default' : 'outline'} 
-                onClick={() => setCategory(category === c ? null : c)}
-                aria-pressed={category === c}
-              >
-                {c}
-              </Button>
+          <label htmlFor="bounty-sort" className="sr-only">Sort bounties</label>
+          <select
+            id="bounty-sort"
+            value={filters.sort}
+            onChange={(e) => setFilters({ ...filters, sort: e.target.value as BoardSort })}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            {SORTS.map((s) => (
+              <option key={s} value={s}>{SORT_LABELS[s]}</option>
             ))}
-            {(difficulty || category) && (
-              <Button size="sm" variant="ghost" onClick={resetFilters} aria-label="Reset all filters">Reset Filters</Button>
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="lg:hidden"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            aria-controls="bounty-filters"
+          >
+            <SlidersHorizontal className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Filters{activeCount > 0 ? ` (${activeCount})` : ''}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleSave}
+            disabled={activeCount === 0 || isCurrentSaved}
+          >
+            {isCurrentSaved ? (
+              <Bookmark className="mr-1.5 h-4 w-4 fill-current" aria-hidden="true" />
+            ) : (
+              <BookmarkPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
             )}
-          </div>
+            {isCurrentSaved ? 'Saved' : 'Save search'}
+          </Button>
         </div>
+
+        {saved.length > 0 && (
+          <div className="page-container mt-3">
+            <ul aria-label="Saved searches" className="flex gap-2 overflow-x-auto pb-1">
+              {saved.map((s) => {
+                const active = s.query === currentQuery;
+                return (
+                  <li key={s.id} className="flex shrink-0 items-center">
+                    <button
+                      type="button"
+                      onClick={() => setFilters(filtersFromParams(new URLSearchParams(s.query)))}
+                      aria-pressed={active}
+                      className={`rounded-l-full border px-3 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-ring ${active ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-muted'}`}
+                    >
+                      {s.name}
+                      <span className="ml-1.5 text-muted-foreground">{countMatches(allBounties, s)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaved(deleteSavedSearch(window.localStorage, s.id))}
+                      aria-label={`Delete saved search ${s.name}`}
+                      className="rounded-r-full border border-l-0 border-border px-2 py-1 text-muted-foreground hover:text-destructive focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </section>
 
-      {/* Listing */}
-      <section className="py-12">
-        <div className="page-container">
-          <p className="text-sm text-muted-foreground mb-6">
-            {filtered.length > 0
-              ? `Showing ${filtered.length} bounties`
-              : 'No bounties match the selected filters.'}
-          </p>
+      <section className="py-10">
+        <div className="page-container grid gap-8 lg:grid-cols-[260px_1fr]">
+          <aside
+            id="bounty-filters"
+            aria-label="Bounty filters"
+            className={`${showFilters ? 'block' : 'hidden'} lg:block lg:sticky lg:top-40 lg:self-start`}
+          >
+            <BoardFiltersPanel
+              filters={filters}
+              onChange={setFilters}
+              categories={categories}
+              skills={skills}
+            />
+            {activeCount > 0 && (
+              <Button size="sm" variant="ghost" onClick={resetFilters} aria-label="Reset all filters" className="mt-4">
+                <X className="mr-1 h-4 w-4" aria-hidden="true" />
+                Reset Filters
+              </Button>
+            )}
+          </aside>
 
-          {filtered.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
-              {filtered.map((bounty) => (
-                <div key={bounty.id} className="bg-card border border-border rounded-xl p-6 space-y-4 hover:shadow-md transition-shadow">
-                  <div className="flex justify-between items-start gap-4">
-                    <div>
-                      <h2 className="font-semibold text-foreground">{bounty.title}</h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">{bounty.category}</p>
-                    </div>
-                    <span className="text-lg font-bold text-foreground shrink-0">
-                      ${bounty.budget.toLocaleString()}
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground line-clamp-2">{bounty.description}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <span className={`text-xs font-medium capitalize ${difficultyColor[bounty.difficulty] ?? ''}`}>
-                      {bounty.difficulty}
-                    </span>
-                    {bounty.tags.slice(0, 3).map((tag) => (
-                      <span key={tag} className="text-xs bg-muted px-2 py-0.5 rounded-full text-muted-foreground">{tag}</span>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between pt-2">
-                    <span className="text-xs text-muted-foreground">
-                      {bounty.applicants !== undefined ? `${bounty.applicants} applicants` : ''}
-                    </span>
-                    <Button size="sm" onClick={() => setActiveBounty(bounty)} aria-label={`Apply to ${bounty.title}`}>Apply Now</Button>
-                  </div>
+          <div className="min-w-0 space-y-8">
+            <BountyRecommendations
+              bounties={allBounties}
+              skills={skills}
+              onApply={setActiveBounty}
+              icon={<Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />}
+            />
+
+            <div>
+              <p className="text-sm text-muted-foreground mb-6" aria-live="polite">
+                {filtered.length > 0
+                  ? `Showing ${filtered.length} bounties`
+                  : 'No bounties match the selected filters.'}
+              </p>
+
+              {filtered.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 lg:gap-6">
+                  {filtered.map((bounty) => (
+                    <BountyBoardCard key={bounty.id} bounty={bounty} onApply={setActiveBounty} highlightSkills={filters.skills} />
+                  ))}
                 </div>
-              ))}
+              ) : (
+                <div className="text-center py-16 rounded-xl border border-dashed border-border">
+                  <p className="text-muted-foreground mb-4">Try removing a filter or broadening your search.</p>
+                  <Button variant="outline" onClick={resetFilters}>Reset Filters</Button>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="text-center py-16">
-              <p className="text-muted-foreground mb-4">No bounties match the selected filters.</p>
-              <Button variant="outline" onClick={resetFilters}>Reset Filters</Button>
-            </div>
-          )}
+          </div>
         </div>
       </section>
     </>

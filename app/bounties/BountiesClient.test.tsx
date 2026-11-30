@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
@@ -44,6 +44,13 @@ import { bounties } from '@/lib/services/creators-data';
 
 // A syntactically valid Stellar public key (checksum included).
 const VALID_ADDRESS = 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H';
+
+// Filters are mirrored into the URL and saved searches into localStorage;
+// reset both so one test's filters don't leak into the next.
+beforeEach(() => {
+  window.history.replaceState(null, '', '/bounties');
+  window.localStorage.clear();
+});
 
 function renderBounties() {
   return render(<BountiesClient bounties={bounties} />);
@@ -150,8 +157,10 @@ describe('ApplyModal', () => {
 
   it('pre-fills budget from bounty', () => {
     openModal();
+    const title = screen.getByRole('dialog').getAttribute('aria-label')!.replace(/^Apply to /, '');
+    const bounty = bounties.find((b) => b.title === title)!;
     const input = screen.getByLabelText(/proposed budget/i) as HTMLInputElement;
-    expect(Number(input.value)).toBe(bounties[0].budget);
+    expect(Number(input.value)).toBe(bounty.budget);
   });
 
   it('shows escrow info banner', () => {
