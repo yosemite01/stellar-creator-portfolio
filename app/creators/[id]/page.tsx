@@ -14,6 +14,8 @@ import { CreatorHeroSection, CreatorCtaSection } from '@/components/streaming/cr
 import { CreatorBioSection } from '@/components/streaming/creator-bio-section';
 import { CreatorProjectsSection } from '@/components/streaming/creator-projects-section';
 import { fetchCreatorCore } from '@/lib/streaming/chunk-data';
+import { ReputationPanel } from '@/components/reputation/reputation-badges';
+import { pickReputation } from '@/components/streaming/creator-hero-section';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -64,6 +66,10 @@ async function CreatorProfileShell({ id }: { id: string }) {
         <Suspense fallback={<CreatorBioSkeleton />}>
           <CreatorBioSection id={id} />
         </Suspense>
+
+        <div className="mb-12">
+          <ReputationPanel creator={pickReputation(creator)} />
+        </div>
 
         <section>
           <h2 className="text-xl font-semibold text-foreground mb-6">Projects</h2>

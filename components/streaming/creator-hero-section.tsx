@@ -3,6 +3,50 @@ import { notFound } from 'next/navigation';
 import Image from 'next/image';
 import { HireMeDialog } from '@/components/creators/hire-me-dialog';
 import { SocialShare } from '@/components/common/social-share';
+import { ReputationBadges } from '@/components/reputation/reputation-badges';
+import { formatAvailability, type Creator } from '@/lib/services/creators-data';
+
+/** Public reputation fields only; keeps the client payload small. */
+export function pickReputation(c: Creator) {
+  return {
+    verification: c.verification,
+    rating: c.rating,
+    reviewCount: c.reviewCount,
+    responseTime: c.responseTime,
+    stats: c.stats,
+  };
+}
+
+const AVAILABILITY_DOT: Record<string, string> = {
+  available: 'bg-emerald-500',
+  limited: 'bg-amber-500',
+  unavailable: 'bg-muted-foreground',
+};
+
+function CreatorStats({ creator }: { creator: Creator }) {
+  const items: { label: string; value: string }[] = [];
+  if (creator.rating) {
+    items.push({ label: 'Rating', value: `${creator.rating.toFixed(1)} ★${creator.reviewCount ? ` (${creator.reviewCount})` : ''}` });
+  }
+  if (creator.stats) {
+    items.push({ label: 'Projects', value: String(creator.stats.projects) });
+    items.push({ label: 'Clients', value: String(creator.stats.clients) });
+    items.push({ label: 'Experience', value: `${creator.stats.experience} yrs` });
+  }
+  if (creator.hourlyRate) items.push({ label: 'Rate', value: `$${creator.hourlyRate}/hr` });
+  if (creator.responseTime) items.push({ label: 'Responds in', value: creator.responseTime });
+  if (items.length === 0) return null;
+  return (
+    <dl className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+      {items.map((i) => (
+        <div key={i.label} className="bg-card px-4 py-3">
+          <dt className="text-xs text-muted-foreground">{i.label}</dt>
+          <dd className="text-lg font-semibold tabular-nums text-foreground">{i.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export async function CreatorHeroSection({ id }: { id: string }) {
   const [creator, social] = await Promise.all([fetchCreatorCore(id), fetchCreatorSocial(id)]);
@@ -30,6 +74,15 @@ export async function CreatorHeroSection({ id }: { id: string }) {
           <div className="pb-1">
             <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{social.name}</h1>
             <p className="text-muted-foreground">{social.title} · {social.discipline}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              {creator.availability && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${AVAILABILITY_DOT[creator.availability]}`} />
+                  {formatAvailability(creator.availability)}
+                </span>
+              )}
+              <ReputationBadges creator={pickReputation(creator)} max={4} />
+            </div>
           </div>
           <div className="sm:ml-auto flex flex-wrap items-center gap-3 pb-1">
             <a href={social.linkedIn} target="_blank" rel="noopener noreferrer"
@@ -49,6 +102,7 @@ export async function CreatorHeroSection({ id }: { id: string }) {
             />
           </div>
         </div>
+        <CreatorStats creator={creator} />
       </div>
     </>
   );
