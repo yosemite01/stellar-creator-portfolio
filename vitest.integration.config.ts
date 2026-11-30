@@ -14,5 +14,8 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     include: ['__tests__/integration/**/*.integration.test.ts'],
     testTimeout: 30000,
+    // Suites share one database (and some truncate every table), so run
+    // files one at a time.
+    fileParallelism: false,
   },
 });
