@@ -6,7 +6,8 @@ import { ArrowRight, Linkedin, Twitter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import { buildOptimizationProps, buildSizes } from '@/lib/utils/image-utils';
-import { VerificationBadge, BadgeRow } from '@/components/widgets/verification-badge';
+import { VerificationBadge } from '@/components/widgets/verification-badge';
+import { ReputationBadges } from '@/components/reputation/reputation-badges';
 import { useOptionalComparison } from '@/components/compare/comparison-context';
 
 interface CreatorCardProps {
@@ -87,13 +88,11 @@ export function CreatorCard({ creator }: CreatorCardProps) {
               size="sm"
             />
           )}
-          {creator.verification?.badges && (
-            <BadgeRow badges={creator.verification.badges} size="sm" />
-          )}
         </h3>
         <p className="text-sm text-muted-foreground mb-2">
           {creator.title}
         </p>
+        <ReputationBadges creator={creator} compact max={5} className="mb-2" />
 
         {/* Tagline */}
         <p className="text-sm font-medium text-foreground mb-4 italic">
