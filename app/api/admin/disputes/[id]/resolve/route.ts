@@ -3,6 +3,11 @@ import { getServerSession } from 'next-auth';
 import { z } from 'zod';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
+import {
+  MilestoneError,
+  resolveMilestoneDispute,
+  type MilestoneResolution,
+} from '@/server/services/escrow-milestones';
 
 const RESOLUTIONS = ['release_to_freelancer', 'refund_to_creator', 'split_50_50'] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
@@ -68,6 +73,68 @@ export async function POST(
   }
   if (dispute.status !== 'open') {
     return NextResponse.json({ error: 'Dispute is not open' }, { status: 409 });
+  }
+
+  // A milestone dispute settles only that milestone, off-chain balances
+  // included (server/services/escrow-milestones.ts).
+  if (dispute.milestoneId) {
+    const milestone = await prisma.escrowMilestone.findUnique({
+      where: { id: dispute.milestoneId },
+      select: { amount: true },
+    });
+    if (!milestone) {
+      return NextResponse.json({ error: 'Milestone not found' }, { status: 404 });
+    }
+    let milestoneResolution: MilestoneResolution;
+    if (resolution === 'release_to_freelancer') {
+      milestoneResolution = { outcome: 'release' };
+    } else if (resolution === 'refund_to_creator') {
+      milestoneResolution = { outcome: 'refund' };
+    } else {
+      if (splitAmounts && splitAmounts.freelancer + splitAmounts.creator !== milestone.amount) {
+        return NextResponse.json(
+          { error: 'Split amounts must sum to the milestone amount' },
+          { status: 400 }
+        );
+      }
+      milestoneResolution = {
+        outcome: 'split',
+        creatorAmount: splitAmounts?.freelancer ?? Math.floor(milestone.amount / 2),
+      };
+    }
+    try {
+      const result = await resolveMilestoneDispute(
+        prisma,
+        disputeId,
+        { id: adminId, role },
+        milestoneResolution
+      );
+      await prisma.auditLog.create({
+        data: {
+          userId: adminId,
+          resource: 'dispute',
+          action: `resolve.${resolution}`,
+          resourceId: disputeId,
+          status: 'SUCCESS',
+          payload: {
+            resolution,
+            note: note ?? null,
+            escrowId: dispute.escrowId,
+            milestoneId: dispute.milestoneId,
+            creatorAmount: result.creatorAmount,
+            clientAmount: result.clientAmount,
+          },
+          requestPath: req.nextUrl.pathname,
+          httpMethod: 'POST',
+        },
+      });
+      return NextResponse.json({ ok: true, resolution, onChainTxId: null, milestone: result });
+    } catch (err) {
+      if (err instanceof MilestoneError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      throw err;
+    }
   }
 
   // Validate split amounts against the escrow total when provided.
