@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import { EMBED_FRAME_ORIGINS } from '@/lib/portfolio/embeds';
 
 // ── Protected path prefixes ───────────────────────────────────────────────────
 
@@ -46,8 +47,9 @@ function buildCsp(nonce: string): string {
     // Connections: HTTPS, WebSockets, and specific APIs
     "connect-src 'self' https: wss: https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
     
-    // Frames: only same-origin
-    "frame-src 'self'",
+    // Frames: same-origin plus the fixed portfolio embed providers
+    // (YouTube no-cookie, Vimeo, Loom, Figma, CodePen). See lib/portfolio/embeds.ts.
+    `frame-src 'self' ${EMBED_FRAME_ORIGINS.join(' ')}`,
     
     // Object: none (no plugins)
     "object-src 'none'",
