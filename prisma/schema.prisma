@@ -108,6 +108,7 @@ model User {
   messagesSent        Message[]      @relation("message_sender")
   sep24Transactions   Sep24Transaction[]
   swapSessions        SwapSession[]
+  reputation          CreatorReputation?
 
   @@index([email])
   @@index([suspendedAt])
@@ -189,6 +190,27 @@ model CreatorProfile {
   @@index([acceptingWork])
   @@index([fts], map: "CreatorProfile_fts_idx", type: Gin)
   @@index([displayName(ops: raw("gin_trgm_ops"))], map: "CreatorProfile_displayName_trgm_idx", type: Gin)
+}
+
+/// Reputation snapshot derived from completed bounties, approved reviews,
+/// dispute outcomes and earnings (server/services/reputation.ts). Rebuilt
+/// on read and by the reputation cron; never edited by hand.
+model CreatorReputation {
+  userId            String   @id
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 0-100 composite score.
+  score             Int
+  /// new | rising | trusted | top
+  tier              String
+  completedBounties Int      @default(0)
+  reviewCount       Int      @default(0)
+  averageRating     Float    @default(0)
+  disputesTotal     Int      @default(0)
+  disputesLost      Int      @default(0)
+  totalEarned       Int      @default(0)
+  computedAt        DateTime @default(now())
+
+  @@index([score(sort: Desc)])
 }
 
 /// Immutable audit trail of tier changes
