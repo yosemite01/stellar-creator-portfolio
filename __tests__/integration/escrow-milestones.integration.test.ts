@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@/lib/generated/prisma/client';
+import { NextRequest } from 'next/server';
 import {
   disputeMilestone,
   getEscrowMilestones,
@@ -115,5 +116,32 @@ describe('escrow milestones (Postgres)', () => {
     await expect(
       resolveMilestoneDispute(db, dispute.id, admin, { outcome: 'release' }),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('auto-splits a milestone dispute once its deadline passes', async () => {
+    if (!live) return;
+    const e = await newEscrow(1001);
+    const { milestones } = await setMilestonePlan(db, e.id, client, {
+      milestones: [{ title: 'only', amount: 1001 }],
+    });
+    const { dispute } = await disputeMilestone(db, e.id, milestones[0].id, client, 'deliverable is broken');
+    await db.dispute.update({ where: { id: dispute.id }, data: { deadline: new Date(Date.now() - 1000) } });
+
+    vi.resetModules();
+    vi.doMock('@/lib/prisma', () => ({ prisma: db }));
+    process.env.CRON_SECRET = 'cron-test-secret';
+    const { POST } = await import('@/app/api/admin/cron/dispute-deadlines/route');
+    const res = await POST(
+      new NextRequest('http://localhost/api/admin/cron/dispute-deadlines', {
+        method: 'POST',
+        headers: { 'x-cron-secret': 'cron-test-secret' },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).resolvedIds).toContain(dispute.id);
+    const final = await getEscrowMilestones(db, e.id, admin);
+    expect(final.milestones[0]).toMatchObject({ status: 'split', releasedAmount: 500, refundedAmount: 501 });
+    expect(final.escrow.status).toBe('released');
+    vi.doUnmock('@/lib/prisma');
   });
 });

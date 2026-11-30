@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
+import { resolveMilestoneDispute } from '@/server/services/escrow-milestones';
 
 /**
  * POST /api/admin/cron/dispute-deadlines
@@ -48,6 +49,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // AuditLog.userId references User, so the system actor is recorded in the
+  // payload instead (writing 'system:cron:...' violated the foreign key and
+  // aborted the run after the first dispute).
+  const auditUserId = adminId.startsWith('system:') ? null : adminId;
+
   try {
     const now = new Date();
     // Query open disputes with an expired deadline
@@ -64,6 +70,50 @@ export async function POST(req: NextRequest) {
     const apiBase = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
     for (const dispute of expiredDisputes) {
+      // Milestone disputes settle off-chain: split that milestone 50/50 so
+      // its funds do not stay frozen after the evidence window closes.
+      if (dispute.milestoneId) {
+        const milestone = await prisma.escrowMilestone.findUnique({
+          where: { id: dispute.milestoneId },
+          select: { amount: true },
+        });
+        if (!milestone) continue;
+        try {
+          const result = await resolveMilestoneDispute(
+            prisma,
+            dispute.id,
+            { id: adminId, role: 'ADMIN' },
+            { outcome: 'split', creatorAmount: Math.floor(milestone.amount / 2) }
+          );
+          await prisma.auditLog.create({
+            data: {
+              userId: auditUserId,
+              resource: 'dispute',
+              action: 'resolve.auto_deadline_expired',
+              resourceId: dispute.id,
+              status: 'SUCCESS',
+              payload: {
+                resolution: 'split_50_50',
+                reason: 'deadline_expired',
+                actor: adminId,
+                escrowId: dispute.escrowId,
+                milestoneId: dispute.milestoneId,
+                creatorAmount: result.creatorAmount,
+                clientAmount: result.clientAmount,
+                resolvedAt: now.toISOString(),
+              },
+              requestPath: req.nextUrl.pathname,
+              httpMethod: 'POST',
+            },
+          });
+          resolvedIds.push(dispute.id);
+        } catch (err) {
+          // Another resolver got there first; leave it to them.
+          console.warn('Milestone dispute auto-resolution skipped:', (err as Error).message);
+        }
+        continue;
+      }
+
       // Trigger on-chain resolution via escrow backend if available
       let onChainTxId: string | null = null;
       try {
@@ -90,7 +140,7 @@ export async function POST(req: NextRequest) {
 
       await prisma.auditLog.create({
         data: {
-          userId: adminId,
+          userId: auditUserId,
           resource: 'dispute',
           action: 'resolve.auto_deadline_expired',
           resourceId: dispute.id,
@@ -98,6 +148,7 @@ export async function POST(req: NextRequest) {
           payload: {
             resolution: 'split_50_50',
             reason: 'deadline_expired',
+            actor: adminId,
             escrowId: dispute.escrowId,
             deadline: dispute.deadline,
             resolvedAt: now.toISOString(),
