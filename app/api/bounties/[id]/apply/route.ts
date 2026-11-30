@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getServerSession } from '@/lib/auth/auth';
 import { prisma } from '@/lib/db';
 import { revalidateBounties } from '@/lib/cache/revalidate';
+import { notifyApplicationReceived } from '@/server/services/event-notifications';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
   const bounty = await prisma.bounty.findUnique({
     where: { id: bountyId },
-    select: { id: true, status: true, creatorId: true },
+    select: { id: true, status: true, creatorId: true, title: true },
   });
   if (!bounty) {
     return NextResponse.json({ error: 'Bounty not found' }, { status: 404 });
@@ -84,6 +85,13 @@ export async function POST(req: NextRequest, context: RouteContext) {
       include: teamId ? { team: { include: { members: true } } } : undefined,
     });
     void revalidateBounties(bountyId);
+    void notifyApplicationReceived({
+      bountyId,
+      bountyTitle: bounty.title,
+      ownerId: bounty.creatorId,
+      applicationId: application.id,
+      applicantName: session.user.name ?? null,
+    });
     return NextResponse.json(application, { status: 201 });
   } catch (error: unknown) {
     // Unique(bountyId, applicantId) — already applied to this bounty.

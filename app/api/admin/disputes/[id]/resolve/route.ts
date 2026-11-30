@@ -8,6 +8,7 @@ import {
   resolveMilestoneDispute,
   type MilestoneResolution,
 } from '@/server/services/escrow-milestones';
+import { notifyMilestoneDisputeResolved } from '@/server/services/event-notifications';
 
 const RESOLUTIONS = ['release_to_freelancer', 'refund_to_creator', 'split_50_50'] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
@@ -127,6 +128,13 @@ export async function POST(
           requestPath: req.nextUrl.pathname,
           httpMethod: 'POST',
         },
+      });
+      void notifyMilestoneDisputeResolved({
+        escrowId: dispute.escrowId,
+        clientId: dispute.clientId,
+        creatorId: dispute.creatorId,
+        creatorAmount: result.creatorAmount,
+        clientAmount: result.clientAmount,
       });
       return NextResponse.json({ ok: true, resolution, onChainTxId: null, milestone: result });
     } catch (err) {

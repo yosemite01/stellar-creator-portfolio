@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { revalidateBounties } from '@/lib/cache/revalidate';
 import { errorResponse, readJson, requireActor } from '@/server/api/http';
 import { reviewApplication, reviewApplicationSchema } from '@/server/services/bounty-applications';
+import { notifyApplicationReviewed } from '@/server/services/event-notifications';
 
 type Ctx = { params: Promise<{ id: string; applicationId: string }> };
 
@@ -23,6 +24,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       // Cache revalidation is best-effort.
       await revalidateBounties(id).catch(() => undefined);
     }
+    void notifyApplicationReviewed(outcome);
     return NextResponse.json(outcome);
   } catch (err) {
     return errorResponse(err, 'review application');

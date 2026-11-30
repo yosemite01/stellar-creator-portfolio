@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { errorResponse, readJson, requireActor } from '@/server/api/http';
 import { disputeMilestone, disputeMilestoneSchema } from '@/server/services/escrow-milestones';
+import { notifyMilestoneEvent } from '@/server/services/event-notifications';
 
 type Ctx = { params: Promise<{ id: string; milestoneId: string }> };
 
@@ -16,6 +17,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const { id, milestoneId } = await params;
     const { reason } = await readJson(req, disputeMilestoneSchema);
     const result = await disputeMilestone(prisma, id, milestoneId, actor, reason);
+    void notifyMilestoneEvent('disputed', result, milestoneId, actor.id);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     return errorResponse(err, 'dispute milestone');
