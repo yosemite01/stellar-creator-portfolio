@@ -258,6 +258,17 @@ async function settle(
           ? { status: 'released', releasedAt: now }
           : { status: 'refunded', refundedAt: now },
     });
+    // Paid work completes the bounty it funds (which unlocks reviews and
+    // counts toward reputation); a fully refunded one is cancelled.
+    if (updated.bountyId) {
+      await tx.bounty.updateMany({
+        where: { id: updated.bountyId, status: 'IN_PROGRESS' },
+        data: {
+          status: updated.releasedAmount > 0 ? 'COMPLETED' : 'CANCELLED',
+          version: { increment: 1 },
+        },
+      });
+    }
   }
 }
 
