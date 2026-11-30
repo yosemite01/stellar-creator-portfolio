@@ -99,6 +99,11 @@ export const creators: Creator[] = [
       clients: 20,
       experience: 8,
     },
+    rating: 4.9,
+    reviewCount: 38,
+    responseTime: '1 hour',
+    availability: 'available',
+    hourlyRate: 120,
     projects: [
       {
         id: 'project-1',
@@ -182,6 +187,11 @@ export const creators: Creator[] = [
       clients: 25,
       experience: 10,
     },
+    rating: 4.8,
+    reviewCount: 52,
+    responseTime: '2 hours',
+    availability: 'limited',
+    hourlyRate: 85,
     projects: [
       {
         id: 'project-4',
@@ -251,6 +261,11 @@ export const creators: Creator[] = [
       clients: 35,
       experience: 12,
     },
+    rating: 4.6,
+    reviewCount: 17,
+    responseTime: '6 hours',
+    availability: 'available',
+    hourlyRate: 110,
     projects: [
       {
         id: 'project-7',
@@ -329,6 +344,11 @@ export const creators: Creator[] = [
       clients: 18,
       experience: 7,
     },
+    rating: 4.7,
+    reviewCount: 6,
+    responseTime: '1 day',
+    availability: 'unavailable',
+    hourlyRate: 95,
     projects: [
       {
         id: 'project-10',
