@@ -9,6 +9,7 @@ import { MotionProvider } from '@/components/providers/motion-provider';
 import { SessionProvider } from '@/components/providers/session-provider';
 import { TRPCProvider } from '@/components/providers/trpc-provider';
 import { WalletProvider } from '@/components/wallet/wallet-context';
+import { SkipLink } from '@/components/layout/skip-link';
 import './animations.css';
 import './globals.css';
 
@@ -79,6 +80,7 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className="scroll-smooth">
       <body className="font-sans antialiased transition-smooth">
+        <SkipLink />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

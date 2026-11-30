@@ -293,3 +293,8 @@
     background-clip: text;
   }
 }
+
+/* Skip-link target: focusable for the jump, but no ring around the whole page. */
+#main-content:focus {
+  outline: none;
+}
