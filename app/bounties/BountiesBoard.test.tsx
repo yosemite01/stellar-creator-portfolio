@@ -177,3 +177,38 @@ describe('formatDue', () => {
     expect(formatDue(now + 5 * 86_400_000, now)).toBe('Due in 5 days');
   });
 });
+
+describe('server recommendations', () => {
+  it('prefers profile-based matches and hides ones marked "not for me"', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/bounties/recommended?')) {
+        return new Response(
+          JSON.stringify({
+            recommendations: [
+              { bounty: { id: 'bounty-7', title: 'Server pick A', budget: 900, deadline: null, category: null, tags: [], difficulty: null }, score: 91, reasons: ['Uses your Copywriting skill'], matchedSkills: ['Copywriting'] },
+              { bounty: { id: 'bounty-8', title: 'Server pick B', budget: 2200, deadline: null, category: null, tags: [], difficulty: null }, score: 70, reasons: ['Similar to past work'], matchedSkills: [] },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/bounties/recommended/feedback') {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ bountyId: 'bounty-8', helpful: false });
+        return new Response('{}', { status: 201 });
+      }
+      return new Response('', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      renderBoard();
+      const region = await screen.findByRole('region', { name: /recommended for you/i });
+      expect(await within(region).findByText('Server pick A')).toBeInTheDocument();
+      expect(within(region).getByText('Based on your creator profile')).toBeInTheDocument();
+      fireEvent.click(within(region).getByRole('button', { name: 'Not for me: Server pick B' }));
+      expect(within(region).queryByText('Server pick B')).not.toBeInTheDocument();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/bounties/recommended/feedback', expect.anything()));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
