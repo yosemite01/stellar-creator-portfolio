@@ -16,7 +16,19 @@ export interface Project {
   techStack?: string[];
   /** Longer story for the detail modal; defaults to `description`. */
   detail?: string;
+  /** Case-study narrative sections; shown instead of `detail` when present. */
+  caseStudy?: {
+    challenge?: string;
+    approach?: string;
+    outcome?: string;
+  };
+  /** Extra gallery media. Embeds must be allowlisted (see lib/portfolio/embeds). */
+  media?: ProjectMedia[];
 }
+
+export type ProjectMedia =
+  | { type: 'image'; src: string; alt: string; caption?: string }
+  | { type: 'embed'; url: string; caption?: string };
 
 export interface Service {
   id: string;
@@ -103,6 +115,18 @@ export const creators: Creator[] = [
         techStack: ['Figma', 'Storybook', 'React', 'Design Tokens'],
         detail:
           'Partnered with engineering to ship a token-first system, 120+ documented components, and accessibility baked into every pattern. Cut design–dev handoff time by roughly 35% and stabilized UI consistency across five product lines.',
+        caseStudy: {
+          challenge:
+            'Five product lines had drifted into five visual languages. Engineers rebuilt the same button a dozen times and accessibility fixes never propagated.',
+          approach:
+            'Ran a UI inventory, defined colour, type and spacing tokens with engineering, then shipped components in Figma and Storybook from the same token source. Every pattern got documented keyboard and screen-reader behaviour.',
+          outcome:
+            'Adopted by 40+ squads. Cut design–dev handoff time by roughly 35%. Contrast failures dropped to zero on audited flows.',
+        },
+        media: [
+          { type: 'image', src: '/images/portfolio-showcase.jpg', alt: 'Component library overview', caption: 'Component overview board' },
+          { type: 'image', src: '/images/collaboration-teamwork.jpg', alt: 'Design and engineering workshop', caption: 'Token workshop with engineering' },
+        ],
       },
       {
         id: 'project-2',
@@ -242,6 +266,17 @@ export const creators: Creator[] = [
         techStack: ['DaVinci Resolve', 'After Effects', 'RED Komodo', 'Frame.io'],
         detail:
           'Concept through color grade: storyboards, location shoots, motion supers, and platform-specific cuts (9:16, 1:1, 16:9). Campaign exceeded 2.1M organic views with consistent CTA lift in paid retargeting.',
+        caseStudy: {
+          challenge: 'Launch a product to a crowded market with one shoot budget across paid and organic channels.',
+          approach:
+            'Wrote a five-part story arc, shot everything in one week on location, and cut native versions for each platform ratio with motion supers for sound-off viewing.',
+          outcome: 'Campaign exceeded 2.1M organic views. Paid retargeting saw consistent CTA lift across all five episodes.',
+        },
+        media: [
+          { type: 'embed', url: 'https://vimeo.com/76979871', caption: 'Showreel' },
+          { type: 'image', src: '/images/hero-creative-workspace.jpg', alt: 'Edit suite during the campaign grade', caption: 'Colour grade in progress' },
+          { type: 'image', src: '/images/success-celebration.jpg', alt: 'Launch day with the client team', caption: 'Launch day' },
+        ],
       },
       {
         id: 'project-8',
