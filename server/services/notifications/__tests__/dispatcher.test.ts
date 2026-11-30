@@ -11,6 +11,10 @@ vi.mock('@/lib/prisma', () => ({
     emailDeliveryLog: {
       create: vi.fn().mockResolvedValue({ id: 'email-1' }),
     },
+    pushSubscription: {
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
   },
 }));
 
@@ -19,6 +23,25 @@ import {
   dispatchNotification,
 } from '../dispatcher';
 import { prisma } from '@/lib/prisma';
+import crypto from 'crypto';
+import { generateVapidKeys } from '../web-push';
+
+function subscription(endpoint = 'https://push.example.com/send/abc') {
+  const ua = crypto.createECDH('prime256v1');
+  ua.generateKeys();
+  return {
+    endpoint,
+    p256dh: ua.getPublicKey().toString('base64url'),
+    auth: crypto.randomBytes(16).toString('base64url'),
+  };
+}
+
+function configureVapid() {
+  const keys = generateVapidKeys();
+  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+  process.env.VAPID_SUBJECT = 'mailto:ops@example.com';
+}
 
 describe('UnifiedNotificationDispatcher (#1758)', () => {
   let dispatcher: UnifiedNotificationDispatcher;
@@ -30,6 +53,9 @@ describe('UnifiedNotificationDispatcher (#1758)', () => {
 
   it('delivers to enabled channels and records in outbox', async () => {
     vi.mocked(prisma.notificationPreference.findUnique).mockResolvedValue(null);
+    configureVapid();
+    vi.mocked(prisma.pushSubscription.findMany).mockResolvedValueOnce([subscription()] as any);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 201 }));
 
     const result = await dispatcher.dispatch({
       userId: 'user-123',
@@ -51,6 +77,29 @@ describe('UnifiedNotificationDispatcher (#1758)', () => {
 
     expect(prisma.inAppNotification.create).toHaveBeenCalled();
     expect(prisma.emailDeliveryLog.create).toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [, init] = fetchSpy.mock.calls[0];
+    expect((init as RequestInit).headers).toMatchObject({ 'Content-Encoding': 'aes128gcm' });
+    fetchSpy.mockRestore();
+  });
+
+  it('skips push without subscriptions or VAPID keys, and prunes gone devices', async () => {
+    vi.mocked(prisma.notificationPreference.findUnique).mockResolvedValue(null);
+    configureVapid();
+    const none = await dispatcher.dispatch({ userId: 'u', channels: ['push'], title: 't', body: 'b' });
+    expect(none.results[0]).toMatchObject({ delivered: false, status: 'SKIPPED' });
+
+    const sub = subscription();
+    vi.mocked(prisma.pushSubscription.findMany).mockResolvedValueOnce([sub] as any);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 410 }));
+    const gone = await dispatcher.dispatch({ userId: 'u', channels: ['push'], title: 't', body: 'b' });
+    expect(gone.results[0]).toMatchObject({ delivered: false, status: 'FAILED' });
+    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({ where: { endpoint: sub.endpoint } });
+    fetchSpy.mockRestore();
+
+    delete process.env.VAPID_PRIVATE_KEY;
+    const unconfigured = await dispatcher.dispatch({ userId: 'u', channels: ['push'], title: 't', body: 'b' });
+    expect(unconfigured.results[0]).toMatchObject({ status: 'SKIPPED', reason: 'Web Push is not configured' });
   });
 
   it('respects user channel opt-outs in preferences', async () => {

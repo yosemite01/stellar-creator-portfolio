@@ -8,6 +8,8 @@
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/lib/generated/prisma/client';
 import { PushNotificationService } from './push-service';
+import { getVapidConfig, sendWebPush } from './web-push';
+import { handlePushDeliveryResult } from '@/lib/notifications';
 import type {
   NotificationChannel,
   NotificationType,
@@ -54,6 +56,48 @@ export class UnifiedNotificationDispatcher {
 
   constructor() {
     this.pushService = new PushNotificationService();
+  }
+
+  /**
+   * Send a Web Push message to every subscription the user has registered.
+   * Gone subscriptions (404/410) are pruned; delivery counts as SENT when at
+   * least one device accepted it. Previously this branch reported SENT
+   * without sending anything.
+   */
+  private async deliverWebPush(
+    request: DispatchNotificationRequest,
+    notificationId: string,
+  ): Promise<ChannelDeliveryStatus> {
+    const vapid = getVapidConfig();
+    if (!vapid) {
+      return { channel: 'push', delivered: false, status: 'SKIPPED', reason: 'Web Push is not configured' };
+    }
+    const subs = await prisma.pushSubscription.findMany({
+      where: { userId: request.userId },
+      select: { endpoint: true, p256dh: true, auth: true },
+    });
+    if (subs.length === 0) {
+      return { channel: 'push', delivered: false, status: 'SKIPPED', reason: 'No push subscriptions' };
+    }
+    const payload = {
+      id: notificationId,
+      title: request.title,
+      body: request.body,
+      url: request.actionUrl ?? null,
+      type: request.type ?? null,
+    };
+    const outcomes = await Promise.all(
+      subs.map(async (sub) => {
+        const res = await sendWebPush(sub, payload, vapid, {
+          urgency: request.priority === 'high' ? 'high' : 'normal',
+        });
+        return handlePushDeliveryResult(sub.endpoint, res.status);
+      }),
+    );
+    const sent = outcomes.filter((o) => o === 'success').length;
+    return sent > 0
+      ? { channel: 'push', delivered: true, status: 'SENT', messageId: `push_${notificationId}` }
+      : { channel: 'push', delivered: false, status: 'FAILED', reason: `0/${subs.length} devices accepted` };
   }
 
   /**
@@ -176,7 +220,7 @@ export class UnifiedNotificationDispatcher {
           });
           results.push({ channel, delivered: true, status: 'SENT', messageId: notificationId });
         } else if (channel === 'push') {
-          results.push({ channel, delivered: true, status: 'SENT', messageId: `push_${notificationId}` });
+          results.push(await this.deliverWebPush(request, notificationId));
         } else if (channel === 'email') {
           if (request.recipientEmail) {
             await prisma.emailDeliveryLog.create({
