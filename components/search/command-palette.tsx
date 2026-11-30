@@ -105,31 +105,34 @@ export function CommandPalette() {
   const [dataItems, setDataItems] = useState<PaletteItem[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
 
+  // Every open starts from an empty query.
+  const setOpenFresh = useCallback((next: boolean | ((o: boolean) => boolean)) => {
+    setQuery('');
+    setOpen(next);
+  }, []);
+
   // Global shortcuts: Cmd/Ctrl+K anywhere, "/" when not typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setOpen((o) => !o);
+        setOpenFresh((o) => !o);
       } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !isEditableTarget(e.target)) {
         e.preventDefault();
-        setOpen(true);
+        setOpenFresh(true);
       }
     };
-    const onOpen = () => setOpen(true);
+    const onOpen = () => setOpenFresh(true);
     window.addEventListener('keydown', onKey);
     window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     };
-  }, []);
+  }, [setOpenFresh]);
 
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-      return;
-    }
+    if (!open) return;
     setRecentIds(readRecent(typeof window !== 'undefined' ? window.localStorage : undefined));
     if (dataItems.length === 0) {
       let cancelled = false;
@@ -179,7 +182,7 @@ export function CommandPalette() {
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpenFresh(true)}
         aria-label="Search (Ctrl+K)"
         aria-keyshortcuts="Control+K Meta+K"
         className="hidden lg:inline-flex h-9 w-48 justify-between gap-2 text-muted-foreground font-normal"
@@ -194,7 +197,7 @@ export function CommandPalette() {
         type="button"
         variant="ghost"
         size="icon"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpenFresh(true)}
         aria-label="Search"
         className="lg:hidden"
       >
@@ -203,7 +206,7 @@ export function CommandPalette() {
 
       <CommandDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={setOpenFresh}
         title="Search Tamgora"
         description="Jump to creators, bounties, pages and actions"
         shouldFilter={false}
