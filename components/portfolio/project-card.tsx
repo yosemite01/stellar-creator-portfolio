@@ -3,6 +3,7 @@
 import { Project } from '@/lib/services/creators-data';
 import { ExternalLink } from 'lucide-react';
 import { richTextToPlainText } from '@/lib/rich-text/sanitize';
+import { ProjectCover } from '@/components/portfolio/project-cover';
 
 interface ProjectCardProps {
   project: Project;
@@ -12,15 +13,13 @@ export function ProjectCard({ project }: ProjectCardProps) {
   return (
     <div className="group bg-card border border-border rounded-lg overflow-hidden hover:shadow-lg transition-all duration-300">
       {/* Image */}
-      <div className="aspect-video bg-gradient-to-br from-primary/20 to-accent/20 overflow-hidden relative">
-        {project.image && (
-          <img
-            src={project.image}
-            alt={project.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
-        )}
-      </div>
+      <ProjectCover
+        src={project.image}
+        alt={project.title}
+        label={project.category}
+        className="aspect-video"
+        imgClassName="group-hover:scale-105 transition-transform duration-300"
+      />
 
       {/* Content */}
       <div className="p-5">
