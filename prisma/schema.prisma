@@ -297,6 +297,7 @@ model Bounty {
   applications BountyApplication[]
   testimonials Testimonial[]
   reviews      Review[]
+  escrows      Escrow[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -637,12 +638,47 @@ model Escrow {
   /// SAC contract address of the escrowed token.
   token           String?
 
+  // Milestone plan (server/services/escrow-milestones.ts). When milestones
+  // exist they partition `amount`; these track what has left the escrow.
+  /// Bounty this escrow funds, when known.
+  bountyId        String?
+  bounty          Bounty?  @relation(fields: [bountyId], references: [id], onDelete: SetNull)
+  releasedAmount  Int      @default(0)
+  refundedAmount  Int      @default(0)
+  milestones      EscrowMilestone[]
+
   @@index([creatorId])
   @@index([clientId])
   @@index([status])
   @@index([createdAt])
   @@index([creatorId, status])
   @@index([clientId, status])
+  @@index([bountyId])
+}
+
+/// One tranche of an escrow, released independently of the others.
+/// status: pending | submitted | released | disputed | refunded | split
+model EscrowMilestone {
+  id          String    @id @default(cuid())
+  escrowId    String
+  escrow      Escrow    @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  position    Int
+  title       String
+  description String?
+  amount      Int
+  status      String    @default("pending")
+  /// Creator's delivery note when marking the milestone submitted.
+  submissionNote String?
+  submittedAt DateTime?
+  releasedAt  DateTime?
+  /// Amounts actually paid out of this milestone (a split pays both).
+  releasedAmount Int    @default(0)
+  refundedAmount Int    @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([escrowId, position])
+  @@index([escrowId, status])
 }
 
 model Balance {
@@ -674,6 +710,10 @@ model Transaction {
 model Dispute {
   id        String   @id @default(cuid())
   escrowId  String
+  /// Set when the dispute covers a single milestone rather than the escrow.
+  milestoneId String?
+  /// User who opened the dispute.
+  openedById  String?
   creatorId String
   clientId  String
   status    String   @default("open")
@@ -688,6 +728,7 @@ model Dispute {
   @@index([clientId])
   @@index([status])
   @@index([deadline])
+  @@index([milestoneId])
 }
 
 model DisputeEvidence {
