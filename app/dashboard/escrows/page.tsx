@@ -11,7 +11,7 @@ export default function EscrowsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main id="main-content" className="flex-grow container max-w-4xl mx-auto px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="flex-grow container max-w-4xl mx-auto px-4 py-10">
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight">Escrows</h1>
           <p className="text-muted-foreground mt-1">

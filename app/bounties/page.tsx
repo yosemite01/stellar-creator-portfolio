@@ -21,7 +21,7 @@ export default function BountiesPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-grow">
+      <main id="main-content" tabIndex={-1} className="flex-grow">
         <div className="page-container pt-6">
           <Suspense fallback={<BountiesStatsSkeleton />}>
             <BountiesStatsSection />

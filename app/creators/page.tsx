@@ -56,7 +56,7 @@ export default function CreatorsPage({ searchParams }: CreatorsPageProps) {
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
 
-      <main className="flex-grow">
+      <main id="main-content" tabIndex={-1} className="flex-grow">
         {/* Hero Section */}
         <section className="border-b border-border bg-muted/30 py-12 sm:py-16">
           <div className="page-container">

@@ -37,7 +37,7 @@ export default function DashboardFilesPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-grow py-12 px-4">
+      <main id="main-content" tabIndex={-1} className="flex-grow py-12 px-4">
         <Suspense fallback={<FileBrowserSkeleton />}>
           <PinnedFilesContent />
         </Suspense>

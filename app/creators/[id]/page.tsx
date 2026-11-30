@@ -92,7 +92,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-grow">
+      <main id="main-content" tabIndex={-1} className="flex-grow">
         <Suspense fallback={<CreatorProfileSkeleton />}>
           <CreatorProfileShell id={id} />
         </Suspense>

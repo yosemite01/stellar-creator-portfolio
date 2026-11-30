@@ -53,7 +53,7 @@ export default async function BountyDetailPage({ params }: Props) {
     <div className="min-h-screen flex flex-col bg-background">
       <BountyRealtimeClient bountyId={bounty.id} />
       <Header />
-      <main className="flex-grow container max-w-4xl mx-auto px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="flex-grow container max-w-4xl mx-auto px-4 py-10">
         {/* Header */}
         <div className="mb-6">
           <div className="flex flex-wrap gap-2 mb-3">

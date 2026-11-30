@@ -59,7 +59,7 @@ export default async function LeaderboardPage() {
   }));
 
   return (
-    <main className="min-h-screen bg-[#0b0f19] text-slate-100 pb-16">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[#0b0f19] text-slate-100 pb-16">
       <Suspense fallback={null}>
         <LeaderboardClient creators={creators} currentUserId={currentUserId} />
       </Suspense>

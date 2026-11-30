@@ -223,7 +223,7 @@ export default async function AnalyticsPage() {
   await requireAdmin();
 
   return (
-    <main style={styles.page}>
+    <main id="main-content" tabIndex={-1} style={styles.page}>
       <header style={styles.header}>
         <div>
           <p style={styles.kicker}>Private dashboard</p>

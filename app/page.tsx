@@ -24,7 +24,7 @@ export default function Home() {
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
 
-      <main className="flex-grow">
+      <main id="main-content" tabIndex={-1} className="flex-grow">
         {/* Hero Section */}
         <section className="relative overflow-hidden border-b border-border/40">
           {/* Minimal Background - Professional Look */}

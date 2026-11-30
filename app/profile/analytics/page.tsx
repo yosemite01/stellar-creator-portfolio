@@ -15,7 +15,7 @@ export default function ProfileAnalyticsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-grow container max-w-5xl mx-auto px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="flex-grow container max-w-5xl mx-auto px-4 py-10">
         <div className="mb-8 flex items-start justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
