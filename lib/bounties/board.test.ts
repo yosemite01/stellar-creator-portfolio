@@ -104,10 +104,11 @@ describe('normalizeBounty', () => {
 });
 
 describe('collectors', () => {
-  it('dedupes skills case-insensitively', () => {
+  it('dedupes skills case-insensitively and puts the most requested first', () => {
     const skills = collectSkills(list);
     expect(skills.filter((s) => s.toLowerCase() === 'figma')).toHaveLength(1);
-    expect(skills).toEqual([...skills].sort((a, z) => a.localeCompare(z)));
+    expect(skills[0]).toBe('Figma'); // on logo, ux (as a tag) and done
+    expect(skills.slice(1)).toEqual([...skills.slice(1)].sort((a, z) => a.localeCompare(z)));
   });
 
   it('lists categories sorted', () => {

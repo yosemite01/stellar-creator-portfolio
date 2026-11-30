@@ -109,16 +109,26 @@ export function normalizeBounty(raw: RawBounty): BoardBounty {
   };
 }
 
-/** All skills and tags across the board, de-duplicated case-insensitively, sorted. */
+/**
+ * All skills and tags across the board, de-duplicated case-insensitively.
+ * Most-requested first (ties alphabetical), so short previews show what's in demand.
+ */
 export function collectSkills(bounties: BoardBounty[]): string[] {
-  const seen = new Map<string, string>();
+  const seen = new Map<string, { label: string; count: number }>();
   for (const b of bounties) {
+    const unique = new Set<string>();
     for (const s of [...b.skills, ...b.tags]) {
       const key = s.toLowerCase();
-      if (!seen.has(key)) seen.set(key, s);
+      if (unique.has(key)) continue;
+      unique.add(key);
+      const entry = seen.get(key);
+      if (entry) entry.count += 1;
+      else seen.set(key, { label: s, count: 1 });
     }
   }
-  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+  return Array.from(seen.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .map((e) => e.label);
 }
 
 export function collectCategories(bounties: BoardBounty[]): string[] {
