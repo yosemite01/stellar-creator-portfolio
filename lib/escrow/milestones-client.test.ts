@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  canPlan,
+  checkPlan,
+  splitEvenly,
   allowedActions,
   createEscrowClient,
   EscrowApiError,
@@ -138,5 +141,39 @@ describe('fromSeedStatus', () => {
     expect(fromSeedStatus('in-review')).toBe('submitted');
     expect(fromSeedStatus('accepted')).toBe('released');
     expect(fromSeedStatus('rejected')).toBe('pending');
+  });
+});
+
+describe('plan helpers', () => {
+  it('sends a trimmed plan with PUT', async () => {
+    const f = vi.fn().mockResolvedValue(jsonResponse(200, { escrow: {}, milestones: [] }));
+    await createEscrowClient(f).plan('e1', [{ title: ' Draft ', description: '  ', amount: 400 }, { title: 'Final', amount: 600 }]);
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe('/api/escrows/e1/milestones');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ milestones: [{ title: 'Draft', amount: 400 }, { title: 'Final', amount: 600 }] });
+  });
+
+  it('checks totals, row fields and count', () => {
+    expect(checkPlan([{ title: 'A', amount: 400 }, { title: 'B', amount: 600 }], 1000).valid).toBe(true);
+    expect(checkPlan([{ title: 'A', amount: 400 }], 1000)).toMatchObject({ remaining: 600, error: 'Allocate the remaining 600.', valid: false });
+    expect(checkPlan([{ title: 'A', amount: 1200 }], 1000).error).toBe('Over-allocated by 200.');
+    expect(checkPlan([{ title: ' ', amount: 1000 }], 1000).rowErrors[0]).toMatch(/title/);
+    expect(checkPlan([{ title: 'A', amount: 10.5 }, { title: 'B', amount: 989.5 }], 1000).rowErrors[0]).toMatch(/whole number/);
+    expect(checkPlan([], 1000).error).toMatch(/at least one/);
+    const many = Array.from({ length: 21 }, () => ({ title: 'x', amount: 1 }));
+    expect(checkPlan(many, 21).error).toMatch(/at most 20/);
+  });
+
+  it('splits evenly with the remainder on the last part', () => {
+    expect(splitEvenly(1000, 3)).toEqual([333, 333, 334]);
+    expect(splitEvenly(1000, 0)).toEqual([]);
+  });
+
+  it('only lets the client plan while everything is pending', () => {
+    const data = { escrow: { id: 'e', bountyId: 'b', clientId: 'c', creatorId: 'k', amount: 1, releasedAmount: 0, refundedAmount: 0, heldAmount: 1, status: 'active' }, milestones: [m({ id: 'a' })] };
+    expect(canPlan(data, 'client')).toBe(true);
+    expect(canPlan(data, 'creator')).toBe(false);
+    expect(canPlan({ ...data, milestones: [m({ id: 'a', status: 'submitted' })] }, 'client')).toBe(false);
   });
 });

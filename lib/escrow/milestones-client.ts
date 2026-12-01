@@ -3,6 +3,7 @@
  *
  *   GET  /api/escrows?limit=50
  *   GET  /api/escrows/:id/milestones
+ *   PUT  /api/escrows/:id/milestones               { milestones }   (client, while all pending)
  *   POST /api/escrows/:id/milestones/:mid/submit   { note? }        (creator)
  *   POST /api/escrows/:id/milestones/:mid/release                   (client)
  *   POST /api/escrows/:id/milestones/:mid/dispute  { reason }       (either party)
@@ -116,6 +117,17 @@ export function createEscrowClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
       request<{ escrows: EscrowListItem[] }>(fetchImpl, `/api/escrows?limit=${Math.min(Math.max(1, limit), 100)}`),
     get: (escrowId: string) =>
       request<EscrowWithMilestones>(fetchImpl, `/api/escrows/${enc(escrowId)}/milestones`),
+    plan: (escrowId: string, milestones: PlanItem[]) =>
+      request<EscrowWithMilestones>(fetchImpl, `/api/escrows/${enc(escrowId)}/milestones`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          milestones: milestones.map((m) => ({
+            title: m.title.trim(),
+            ...(m.description?.trim() ? { description: m.description.trim() } : {}),
+            amount: m.amount,
+          })),
+        }),
+      }),
     submit: (escrowId: string, milestoneId: string, note?: string) =>
       request<EscrowWithMilestones>(fetchImpl, `/api/escrows/${enc(escrowId)}/milestones/${enc(milestoneId)}/submit`, {
         method: 'POST',
@@ -135,6 +147,61 @@ export function createEscrowClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
 }
 
 export type EscrowClient = ReturnType<typeof createEscrowClient>;
+
+export interface PlanItem {
+  title: string;
+  description?: string;
+  amount: number;
+}
+
+export const PLAN_MAX_ITEMS = 20;
+export const PLAN_TITLE_MAX = 200;
+export const PLAN_DESCRIPTION_MAX = 2000;
+
+export interface PlanCheck {
+  /** Sum of the amounts entered so far. */
+  allocated: number;
+  /** escrow total minus allocated; negative when over-allocated. */
+  remaining: number;
+  /** Per-row errors, by index. */
+  rowErrors: Record<number, string>;
+  /** Plan-level error (count, total). */
+  error: string | null;
+  valid: boolean;
+}
+
+/** Validate a milestone plan exactly as PUT /api/escrows/:id/milestones does. */
+export function checkPlan(items: PlanItem[], total: number): PlanCheck {
+  const rowErrors: Record<number, string> = {};
+  items.forEach((m, i) => {
+    const title = m.title.trim();
+    if (!title) rowErrors[i] = 'Give this milestone a title.';
+    else if (title.length > PLAN_TITLE_MAX) rowErrors[i] = `Title must be ${PLAN_TITLE_MAX} characters or fewer.`;
+    else if ((m.description?.trim().length ?? 0) > PLAN_DESCRIPTION_MAX) rowErrors[i] = 'Description is too long.';
+    else if (!Number.isInteger(m.amount) || m.amount <= 0) rowErrors[i] = 'Amount must be a whole number above 0.';
+  });
+  const allocated = items.reduce((s, m) => s + (Number.isFinite(m.amount) ? m.amount : 0), 0);
+  const remaining = total - allocated;
+  let error: string | null = null;
+  if (items.length === 0) error = 'Add at least one milestone.';
+  else if (items.length > PLAN_MAX_ITEMS) error = `Use at most ${PLAN_MAX_ITEMS} milestones.`;
+  else if (remaining !== 0) {
+    error = remaining > 0 ? `Allocate the remaining ${remaining}.` : `Over-allocated by ${-remaining}.`;
+  }
+  return { allocated, remaining, rowErrors, error, valid: !error && Object.keys(rowErrors).length === 0 };
+}
+
+/** Split `total` into `n` whole-number parts, putting any remainder on the last one. */
+export function splitEvenly(total: number, n: number): number[] {
+  if (n <= 0 || total <= 0) return [];
+  const base = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? total - base * (n - 1) : base));
+}
+
+/** The client may (re)plan only while the escrow is active and nothing has started. */
+export function canPlan(data: EscrowWithMilestones, role: EscrowRole): boolean {
+  return role === 'client' && data.escrow.status === 'active' && data.milestones.every((m) => m.status === 'pending');
+}
 
 /** Validate a dispute reason the same way the API does. Returns an error or null. */
 export function validateDisputeReason(reason: string): string | null {
