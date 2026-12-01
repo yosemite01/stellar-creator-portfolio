@@ -20,7 +20,7 @@ import { hybridSearchSchema } from '@/lib/search/schema';
 import { hybridSearch, bountyViewSearch, checkClusterHealth } from '@/server/services/search';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
-import { requireAuth } from '@/server/services/authorization';
+import { AuthorizationError, requireAuth } from '@/server/services/authorization';
 
 export const runtime = 'nodejs';
 
@@ -28,15 +28,23 @@ export const runtime = 'nodejs';
  * POST /api/search/hybrid
  *
  * type = "creator" (default) — Elasticsearch + semantic RRF over creator profiles.
- * type = "bounty"            — Postgres materialized-view search over bounty_search_view
- *                              (issue #744). Bypasses the write DB entirely.
+ * type = "bounty"            — live Postgres full-text + trigram search over "Bounty"
+ *                              (generated fts column), with highlighted snippets.
  */
 export async function POST(req: NextRequest) {
   // Require authentication for bounty type searches
   const body = await req.json().catch(() => null);
   if (body?.type === 'bounty') {
     const session = await getServerSession(authOptions);
-    requireAuth({ user: session?.user });
+    try {
+      requireAuth({ user: session?.user });
+    } catch (err) {
+      // requireAuth throws; answer 401 instead of crashing with a 500.
+      if (err instanceof AuthorizationError) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      throw err;
+    }
   }
   
   try {
@@ -67,7 +75,7 @@ export async function POST(req: NextRequest) {
           query,
           limit,
           count: results.length,
-          engine: 'bounty-search-view-v1',
+          engine: 'bounty-fts-v2',
         },
       });
     }

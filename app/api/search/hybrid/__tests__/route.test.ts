@@ -12,6 +12,9 @@ vi.mock('@/server/services/search', () => ({
   checkClusterHealth: vi.fn(),
 }));
 
+const { getServerSession } = vi.hoisted(() => ({ getServerSession: vi.fn() }));
+vi.mock('next-auth', () => ({ getServerSession }));
+
 import { POST } from '../route';
 
 function request(body: unknown) {
@@ -22,6 +25,7 @@ function request(body: unknown) {
 }
 
 beforeEach(() => {
+  getServerSession.mockReset().mockResolvedValue({ user: { id: 'u1', role: 'USER' } });
   hybridSearch.mockReset();
   hybridSearch.mockResolvedValue([]);
   bountyViewSearch.mockReset();
@@ -117,6 +121,13 @@ describe('POST /api/search/hybrid valid requests', () => {
       status: 'OPEN',
       tags: ['svg'],
     });
-    expect((await res.json()).meta.engine).toBe('bounty-search-view-v1');
+    expect((await res.json()).meta.engine).toBe('bounty-fts-v2');
+  });
+
+  it('requires a session for bounty search', async () => {
+    getServerSession.mockResolvedValue(null);
+    const res = await POST(request({ query: 'logo', type: 'bounty' }));
+    expect(res.status).toBe(401);
+    expect(bountyViewSearch).not.toHaveBeenCalled();
   });
 });

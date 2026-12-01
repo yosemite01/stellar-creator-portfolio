@@ -370,11 +370,17 @@ model Bounty {
   escrows      Escrow[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// Full-text search document: a GENERATED ALWAYS tsvector column created in
+  /// migration 20261201000003_bounty_fts and queried with raw SQL by
+  /// server/services/search.ts. Never written by the client.
+  fts         Unsupported("tsvector")? @default(dbgenerated("(((setweight(to_tsvector('english'::regconfig, COALESCE(title, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(immutable_array_to_string(tags, ' '::text), ''::text)), 'A'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(description, ''::text)), 'B'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(category, ''::text)), 'B'::\"char\"))"))
 
   @@index([creatorId])
   @@index([status])
   @@index([category])
   @@index([difficulty])
+  @@index([fts], map: "Bounty_fts_idx", type: Gin)
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "Bounty_title_trgm_idx", type: Gin)
 }
 
 enum BountyDifficulty {

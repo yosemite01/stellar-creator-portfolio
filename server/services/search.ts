@@ -292,6 +292,8 @@ export interface BountySearchResult {
   tags: string[];
   createdAt: Date;
   rank: number;
+  /** Description fragment with matches wrapped in <mark>…</mark>. */
+  snippet?: string | null;
 }
 
 export async function bountyViewSearch(
@@ -303,17 +305,17 @@ export async function bountyViewSearch(
   const tsquery = toPrefixTsQuery(query);
   if (!tsquery) return [];
 
-  const filters: Prisma.Sql[] = [];
-  if (status) filters.push(Prisma.sql`sv.status = ${status}`);
-  if (minBudget !== undefined) filters.push(Prisma.sql`sv.budget >= ${minBudget}`);
-  if (maxBudget !== undefined) filters.push(Prisma.sql`sv.budget <= ${maxBudget}`);
-  if (tags?.length) filters.push(Prisma.sql`sv.tags @> ${tags}::text[]`);
+  // Queries the live "Bounty".fts generated column (20261201000003_bounty_fts)
+  // rather than bounty_search_view, which nothing refreshed: new bounties
+  // never showed up and status/budget filters read stale values.
+  const filters: Prisma.Sql[] = [Prisma.sql`b.status <> 'CANCELLED'`];
+  if (status) filters.push(Prisma.sql`b.status = ${status}::"BountyStatus"`);
+  if (minBudget !== undefined) filters.push(Prisma.sql`b.budget >= ${minBudget}`);
+  if (maxBudget !== undefined) filters.push(Prisma.sql`b.budget <= ${maxBudget}`);
+  if (tags?.length) filters.push(Prisma.sql`b.tags @> ${tags}::text[]`);
+  const where = Prisma.join(filters, ' AND ');
 
-  const whereExtra = filters.length
-    ? Prisma.sql`AND ${Prisma.join(filters, ' AND ')}`
-    : Prisma.empty;
-
-  interface BountyViewRow {
+  interface BountyRow {
     id: string;
     creatorId: string;
     title: string;
@@ -324,25 +326,30 @@ export async function bountyViewSearch(
     tags: string[];
     createdAt: Date;
     rank: number;
+    snippet: string | null;
   }
 
-  const rows = await prisma.$queryRaw<BountyViewRow[]>`
-    SELECT
-      sv.id,
-      sv."creatorId",
-      sv.title,
-      sv.description,
-      sv.budget,
-      sv.status,
-      sv.category,
-      sv.tags,
-      sv."createdAt",
-      ts_rank(sv.search_vector, to_tsquery('english', ${tsquery})) AS rank
-    FROM bounty_search_view sv
-    WHERE sv.search_vector @@ to_tsquery('english', ${tsquery})
-      ${whereExtra}
-    ORDER BY rank DESC, sv."createdAt" DESC
-    LIMIT ${limit}
+  // Lexical rank (cover density, normalised by length) plus a trigram boost
+  // so typos in the title ("sorobn") still match; open bounties first.
+  const rows = await prisma.$queryRaw<BountyRow[]>`
+    WITH q AS (SELECT to_tsquery('english', ${tsquery}) AS tsq),
+    hits AS (
+      SELECT b.id, b."creatorId", b.title, b.description, b.budget,
+             b.status::text AS status, b.category, b.tags, b."createdAt",
+             ts_rank_cd(b.fts, q.tsq, 32) + 0.3 * word_similarity(${query}, b.title) AS rank,
+             q.tsq
+      FROM "Bounty" b, q
+      WHERE (b.fts @@ q.tsq OR ${query} <% b.title) AND ${where}
+      ORDER BY (b.status = 'OPEN') DESC, rank DESC, b."createdAt" DESC
+      LIMIT ${limit}
+    )
+    SELECT id, "creatorId", title, description, budget, status, category, tags, "createdAt", rank,
+           -- HTML-escape first so only our <mark> tags are markup.
+           ts_headline('english',
+             replace(replace(replace(description, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), tsq,
+             'MaxFragments=1, MaxWords=24, MinWords=8, StartSel=<mark>, StopSel=</mark>') AS snippet
+    FROM hits
+    ORDER BY (status = 'OPEN') DESC, rank DESC, "createdAt" DESC
   `;
 
   return rows.map((r) => ({
@@ -356,6 +363,7 @@ export async function bountyViewSearch(
     tags: r.tags ?? [],
     createdAt: r.createdAt,
     rank: Number(r.rank),
+    snippet: r.snippet,
   }));
 }
 
