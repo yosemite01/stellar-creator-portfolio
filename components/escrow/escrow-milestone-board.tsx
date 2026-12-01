@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Circle, Clock, Gavel, Loader2, RotateCcw, Send, Split } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Clock, Gavel, ListOrdered, Loader2, RotateCcw, Send, Split } from 'lucide-react';
+import { MilestonePlanEditor } from '@/components/escrow/milestone-plan-editor';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   allowedActions,
+  canPlan,
   DISPUTE_REASON_MAX,
   EscrowApiError,
   summarizeMilestones,
@@ -86,6 +88,8 @@ interface Props {
   client: EscrowClient;
   onChange: (next: EscrowWithMilestones) => void;
   title?: string;
+  /** Highlight and scroll to this board (deep link from a notification). */
+  highlighted?: boolean;
 }
 
 /**
@@ -94,7 +98,7 @@ interface Props {
  * goes through a confirmation dialog and replaces local state with the
  * server's response, so the UI never drifts from the ledger.
  */
-export function EscrowMilestoneBoard({ data, role, client, onChange, title }: Props) {
+export function EscrowMilestoneBoard({ data, role, client, onChange, title, highlighted }: Props) {
   const { escrow } = data;
   const milestones = [...data.milestones].sort((a, b) => a.position - b.position);
   const totals = summarizeMilestones(milestones, escrow.amount);
@@ -103,6 +107,8 @@ export function EscrowMilestoneBoard({ data, role, client, onChange, title }: Pr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const plannable = canPlan(data, role);
 
   const open = (action: MilestoneAction, milestone: EscrowMilestone) => {
     setPending({ action, milestone });
@@ -145,7 +151,15 @@ export function EscrowMilestoneBoard({ data, role, client, onChange, title }: Pr
   };
 
   return (
-    <section aria-label={title ?? 'Escrow milestones'} className="space-y-5 rounded-xl border border-border bg-card p-5">
+    <section
+      id={`escrow-${escrow.id}`}
+      tabIndex={-1}
+      aria-label={title ?? 'Escrow milestones'}
+      className={cn(
+        'scroll-mt-24 space-y-5 rounded-xl border bg-card p-5',
+        highlighted ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+      )}
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold">{title ?? 'Escrow milestones'}</h3>
@@ -161,8 +175,27 @@ export function EscrowMilestoneBoard({ data, role, client, onChange, title }: Pr
           <Link href={`/bounties/${escrow.bountyId}`} className="text-xs text-primary hover:underline">
             View bounty
           </Link>
+          {plannable && !planning && (
+            <Button size="sm" variant="outline" onClick={() => setPlanning(true)}>
+              <ListOrdered className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              {milestones.length <= 1 ? 'Split into milestones' : 'Edit plan'}
+            </Button>
+          )}
         </div>
       </header>
+
+      {planning && (
+        <MilestonePlanEditor
+          data={data}
+          client={client}
+          onCancel={() => setPlanning(false)}
+          onSaved={(next) => {
+            onChange(next);
+            setPlanning(false);
+            setNotice(`Plan saved: ${next.milestones.length} milestones.`);
+          }}
+        />
+      )}
 
       <EscrowFundsBar milestones={milestones} total={escrow.amount} />
 

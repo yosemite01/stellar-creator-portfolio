@@ -33,6 +33,12 @@ export function EscrowDashboard({ client: injected }: { client?: EscrowClient })
   const client = useMemo(() => injected ?? createEscrowClient(), [injected]);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [role, setRole] = useState<RoleFilter>('all');
+  // Notifications link to /dashboard/escrows?escrow=<id>.
+  const [focusId, setFocusId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFocusId(new URLSearchParams(window.location.search).get('escrow'));
+  }, []);
 
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
@@ -49,6 +55,16 @@ export function EscrowDashboard({ client: injected }: { client?: EscrowClient })
   useEffect(() => {
     void load();
   }, [load]);
+
+  const ready = state.kind === 'ready';
+  useEffect(() => {
+    if (!ready || !focusId) return;
+    const el = document.getElementById(`escrow-${focusId}`);
+    if (el) {
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      el.focus?.();
+    }
+  }, [ready, focusId]);
 
   if (state.kind === 'loading') {
     return (
@@ -99,7 +115,11 @@ export function EscrowDashboard({ client: injected }: { client?: EscrowClient })
   const visible = items
     .map((it, index) => ({ it, index }))
     .filter(({ it }) => role === 'all' || it.role === role)
-    .sort((a, b) => Number(needsAttention(b.it)) - Number(needsAttention(a.it)));
+    .sort(
+      (a, b) =>
+        Number(b.it.escrow.id === focusId) - Number(a.it.escrow.id === focusId) ||
+        Number(needsAttention(b.it)) - Number(needsAttention(a.it)),
+    );
 
   const held = items.reduce((s, it) => s + it.escrow.heldAmount, 0);
   const released = items.reduce((s, it) => s + summarizeMilestones(it.milestones, it.escrow.amount).released, 0);
@@ -161,6 +181,7 @@ export function EscrowDashboard({ client: injected }: { client?: EscrowClient })
             role={it.role}
             client={client}
             title={needsAttention(it) ? 'Needs your attention' : `Escrow ${it.escrow.id.slice(0, 8)}`}
+            highlighted={it.escrow.id === focusId}
             onChange={(next) => update(index, { ...it, ...next })}
           />
         ))

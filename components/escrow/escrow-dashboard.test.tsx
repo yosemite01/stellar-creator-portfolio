@@ -136,3 +136,54 @@ describe('EscrowDashboard with escrows', () => {
     expect(screen.queryByRole('button', { name: /submit for review/i })).not.toBeInTheDocument();
   });
 });
+
+describe('milestone planning and deep links', () => {
+  const single = escrow('e9', 'client', [ms({ id: 'full', position: 0, title: 'Full delivery', amount: 1000 })]);
+
+  it('splits a single-milestone escrow into a balanced plan', async () => {
+    const plan = vi.fn().mockImplementation(async (_id: string, items: { title: string; amount: number }[]) => ({
+      escrow: single.escrow,
+      milestones: items.map((it, i) => ms({ id: `n${i}`, position: i, title: it.title, amount: it.amount })),
+    }));
+    render(<EscrowDashboard client={makeClient({ list: vi.fn().mockResolvedValue({ escrows: [single] }), plan })} />);
+    fireEvent.click(await screen.findByRole('button', { name: /split into milestones/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /add milestone/i }));
+    fireEvent.change(screen.getByLabelText('Milestone 1 title'), { target: { value: 'Drafts' } });
+    fireEvent.change(screen.getByLabelText('Milestone 2 title'), { target: { value: 'Final files' } });
+    // The new row starts with the unallocated remainder (0 here), which the API rejects.
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }));
+    expect(await screen.findByText('Amount must be a whole number above 0.')).toBeInTheDocument();
+    expect(plan).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /split evenly/i }));
+    expect(screen.getByText('Balanced')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }));
+    await waitFor(() =>
+      expect(plan).toHaveBeenCalledWith('e9', [
+        { title: 'Drafts', description: '', amount: 500 },
+        { title: 'Final files', description: '', amount: 500 },
+      ]),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent('Plan saved: 2 milestones.');
+    expect(screen.getByText('Final files')).toBeInTheDocument();
+  });
+
+  it('does not offer planning to the creator or once work has started', async () => {
+    const started = escrow('e10', 'client', [ms({ id: 's', position: 0, status: 'submitted' })]);
+    const asCreator = escrow('e11', 'creator', [ms({ id: 'c', position: 0 })]);
+    render(<EscrowDashboard client={makeClient({ list: vi.fn().mockResolvedValue({ escrows: [started, asCreator] }) })} />);
+    await screen.findAllByRole('region');
+    expect(screen.queryByRole('button', { name: /split into milestones|edit plan/i })).not.toBeInTheDocument();
+  });
+
+  it('puts the escrow named in ?escrow= first and highlights it', async () => {
+    window.history.replaceState(null, '', '/dashboard/escrows?escrow=e11');
+    const a = escrow('e10', 'client', [ms({ id: 's', position: 0, status: 'submitted' })]);
+    const b = escrow('e11', 'creator', [ms({ id: 'c', position: 0, status: 'released' })]);
+    render(<EscrowDashboard client={makeClient({ list: vi.fn().mockResolvedValue({ escrows: [a, b] }) })} />);
+    await waitFor(() => expect(screen.getAllByRole('region')[0]).toHaveAttribute('id', 'escrow-e11'));
+    expect(screen.getAllByRole('region')[0].className).toMatch(/ring-2/);
+    window.history.replaceState(null, '', '/');
+  });
+});
