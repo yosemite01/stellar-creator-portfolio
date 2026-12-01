@@ -41,6 +41,7 @@ export const PAGE_ITEMS: PaletteItem[] = [
   { id: 'page:leaderboard', group: 'Pages', title: 'Leaderboard', href: '/leaderboard', keywords: ['top', 'ranking'] },
   { id: 'page:compare', group: 'Pages', title: 'Compare creators', href: '/compare' },
   { id: 'page:messages', group: 'Pages', title: 'Messages', href: '/messages', keywords: ['chat', 'inbox'] },
+  { id: 'page:my-bounties', group: 'Pages', title: 'My bounties', href: '/dashboard/bounties', keywords: ['applications', 'applicants', 'hire', 'review'] },
   { id: 'page:escrows', group: 'Pages', title: 'Escrows', href: '/dashboard/escrows', keywords: ['milestones', 'release', 'dispute', 'payments'] },
   { id: 'page:earnings', group: 'Pages', title: 'Earnings', href: '/dashboard/earnings', keywords: ['payouts', 'income'] },
   { id: 'page:analytics', group: 'Pages', title: 'Analytics', href: '/profile/analytics', keywords: ['stats', 'charts'] },
