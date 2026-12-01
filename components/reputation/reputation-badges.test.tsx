@@ -64,3 +64,39 @@ describe('ReputationPanel', () => {
     expect(screen.getByText('47 more projects')).toBeInTheDocument();
   });
 });
+
+describe('ReputationPanel with a platform score', () => {
+  it('prefers the server score when the creator exists', async () => {
+    const { vi } = await import('vitest');
+    const { waitFor } = await import('@testing-library/react');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ creatorId: 'c1', score: 77, tier: 'trusted', completedBounties: 9, reviewCount: 5, averageRating: 4.8, disputesTotal: 2, disputesLost: 1, computedAt: '2026-01-01T00:00:00Z', components: { quality: 0.9, volume: 0.5, reliability: 0.8 } }),
+          { status: 200 },
+        ),
+      ),
+    );
+    try {
+      render(<ReputationPanel creator={newcomer} creatorId="c1" />);
+      await waitFor(() => expect(screen.getByRole('img', { name: 'Reputation score 77 out of 100, Trusted tier' })).toBeInTheDocument());
+      expect(screen.getByText('Disputes lost')).toBeInTheDocument();
+      expect(screen.getByText(/Platform score/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the local estimate when the creator is not in the database', async () => {
+    const { vi } = await import('vitest');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"nf"}', { status: 404 })));
+    try {
+      render(<ReputationPanel creator={strong} creatorId="alex-studio" />);
+      expect(await screen.findByText('Estimated from profile stats')).toBeInTheDocument();
+      expect(screen.getByText('Client ratings')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

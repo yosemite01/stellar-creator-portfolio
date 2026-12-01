@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Award, BadgeCheck, Briefcase, Heart, Lock, Medal, Star, TrendingUp, Zap } from 'lucide-react';
 import type { Creator } from '@/lib/services/creators-data';
 import {
@@ -11,6 +12,7 @@ import {
   type ReputationBadge,
 } from '@/lib/reputation/badges';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { fetchServerReputation, SERVER_TIER_LABEL, type ServerReputation } from '@/lib/reputation/reputation-client';
 import { cn } from '@/lib/utils';
 
 const ICONS: Record<BadgeId, typeof Star> = {
@@ -102,14 +104,43 @@ const TIER_STYLE: Record<string, string> = {
   Silver: 'text-slate-400',
   Bronze: 'text-orange-600',
   New: 'text-muted-foreground',
+  Top: 'text-indigo-500',
+  Trusted: 'text-amber-500',
+  Rising: 'text-emerald-500',
 };
 
 /**
  * Profile reputation card: score ring with tier, score breakdown, earned
  * badges and locked badges with progress toward earning them.
  */
-export function ReputationPanel({ creator }: { creator: CreatorRep }) {
-  const { score, tier, breakdown } = computeReputationScore(creator);
+export function ReputationPanel({ creator, creatorId }: { creator: CreatorRep; creatorId?: string }) {
+  const [server, setServer] = useState<ServerReputation | null>(null);
+
+  // Prefer the platform's ledger-backed score when this creator exists in
+  // the database; seed/demo profiles keep the locally derived estimate.
+  useEffect(() => {
+    if (!creatorId) return;
+    let cancelled = false;
+    fetchServerReputation(creatorId).then((r) => {
+      if (!cancelled) setServer(r);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [creatorId]);
+
+  const local = computeReputationScore(creator);
+  const score = server ? server.score : local.score;
+  const tier = server ? SERVER_TIER_LABEL[server.tier] ?? 'New' : local.tier;
+  const breakdown = server
+    ? [
+        { label: 'Quality', points: Math.round(server.components.quality * 100), max: 100 },
+        { label: 'Volume', points: Math.round(server.components.volume * 100), max: 100 },
+        { label: 'Reliability', points: Math.round(server.components.reliability * 100), max: 100 },
+        { label: 'Bounties completed', points: server.completedBounties, max: server.completedBounties },
+        { label: 'Disputes lost', points: server.disputesLost, max: server.disputesTotal },
+      ]
+    : local.breakdown;
   const badges = computeBadges(creator);
   const locked = badges.filter((b) => !b.earned);
   const next = nextBadge(creator);
@@ -118,7 +149,14 @@ export function ReputationPanel({ creator }: { creator: CreatorRep }) {
 
   return (
     <section aria-labelledby="reputation-heading" className="rounded-xl border border-border bg-card p-6">
-      <h2 id="reputation-heading" className="mb-4 text-lg font-semibold">Reputation</h2>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="reputation-heading" className="text-lg font-semibold">Reputation</h2>
+        <span className="text-xs text-muted-foreground">
+          {server
+            ? `Platform score from completed bounties, reviews and disputes${server.computedAt ? ` · updated ${new Date(server.computedAt).toLocaleDateString()}` : ''}`
+            : 'Estimated from profile stats'}
+        </span>
+      </div>
       <div className="flex flex-col gap-6 sm:flex-row">
         <div className="flex shrink-0 flex-col items-center gap-1">
           <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={`Reputation score ${score} out of 100, ${tier} tier`}>

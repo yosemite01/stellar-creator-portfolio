@@ -68,7 +68,7 @@ async function CreatorProfileShell({ id }: { id: string }) {
         </Suspense>
 
         <div className="mb-12">
-          <ReputationPanel creator={pickReputation(creator)} />
+          <ReputationPanel creator={pickReputation(creator)} creatorId={creator.id} />
         </div>
 
         <section>
