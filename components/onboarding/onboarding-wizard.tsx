@@ -29,6 +29,7 @@ import { CreatorCard } from '@/components/cards/creator-card';
 import { creators, bounties } from '@/lib/services/creators-data';
 import { trackEvent, trackConversion } from '@/lib/analytics/analytics';
 import { isValidStellarAddress } from '@/lib/utils/stellar-address';
+import { readMySkills, writeMySkills } from '@/lib/bounties/board';
 
 const TOTAL_STEPS = 3;
 
@@ -157,6 +158,16 @@ export function OnboardingWizard() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role, profile }),
     });
+
+    // Creators land on the bounty board: seed its "Recommended for you"
+    // with the skills they just picked so matches show up immediately.
+    if (role === 'CREATOR') {
+      const picked = (profile as { skills?: unknown }).skills;
+      if (Array.isArray(picked)) {
+        const skills = picked.filter((x): x is string => typeof x === 'string');
+        writeMySkills(window.localStorage, [...readMySkills(window.localStorage), ...skills]);
+      }
+    }
 
     trackConversion('signup', { role, skippedFeatured: skipFeatured });
     trackEvent('onboarding_complete', { role });
