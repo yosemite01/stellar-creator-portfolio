@@ -183,6 +183,7 @@ model CreatorProfile {
   tierHistory    TierHistory[]
   availabilities Availability[]
   endorsements   Endorsement[]
+  profileViews   ProfileView[]
 
   @@index([userId])
   @@index([discipline])
@@ -211,6 +212,26 @@ model CreatorReputation {
   computedAt        DateTime @default(now())
 
   @@index([score(sort: Desc)])
+}
+
+/// One deduplicated portfolio view: at most one row per viewer per profile
+/// per UTC day (server/services/portfolio-analytics.ts). `viewerHash` is a
+/// salted SHA-256 of the viewer's user id or IP + user agent, never the raw
+/// values.
+model ProfileView {
+  id               String         @id @default(cuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  viewerHash       String
+  /// Set when the viewer was signed in.
+  viewerUserId     String?
+  /// Host of the referring page, if any (e.g. "twitter.com").
+  referrerHost     String?
+  day              DateTime       @db.Date
+  createdAt        DateTime       @default(now())
+
+  @@unique([creatorProfileId, viewerHash, day])
+  @@index([creatorProfileId, day])
 }
 
 /// Immutable audit trail of tier changes
