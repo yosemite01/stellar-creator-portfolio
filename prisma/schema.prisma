@@ -109,6 +109,7 @@ model User {
   sep24Transactions   Sep24Transaction[]
   swapSessions        SwapSession[]
   reputation          CreatorReputation?
+  moderationReports   ModerationReport[] @relation("moderation_reporter")
 
   @@index([email])
   @@index([suspendedAt])
@@ -232,6 +233,32 @@ model ProfileView {
 
   @@unique([creatorProfileId, viewerHash, day])
   @@index([creatorProfileId, day])
+}
+
+/// A user's report of a bounty, review, creator profile or message, triaged
+/// in the admin moderation queue (server/services/moderation.ts).
+/// targetType: bounty | review | creator | message
+/// reason:     spam | scam | abuse | plagiarism | inappropriate | other
+/// status:     open | actioned | dismissed
+model ModerationReport {
+  id             String    @id @default(cuid())
+  reporterId     String
+  reporter       User      @relation("moderation_reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType     String
+  targetId       String
+  reason         String
+  details        String?   @db.Text
+  status         String    @default("open")
+  /// remove | suspend_owner | dismiss, set when resolved.
+  action         String?
+  resolutionNote String?   @db.Text
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
 }
 
 /// Immutable audit trail of tier changes
