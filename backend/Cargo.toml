@@ -34,7 +34,7 @@ repository = "https://github.com/stellar/stellar-platform"
 
 [workspace.dependencies]
 # Soroban SDK
-soroban-sdk = "29.0.1"
+soroban-sdk = "30.0.0"
 
 # Web & HTTP
 actix-web = "4.4"
@@ -64,7 +64,7 @@ oauth2 = "5"
 # determine the process-level CryptoProvider"). `rust_crypto` matches the
 # pure-Rust crypto stack already used elsewhere in this workspace (ed25519-dalek,
 # hmac, sha2) rather than pulling in aws-lc-rs's C build dependency.
-jsonwebtoken = { version = "11", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 actix-web-httpauth = "0.8"
 
 # Utilities

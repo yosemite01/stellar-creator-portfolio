@@ -24,7 +24,7 @@ anyhow.workspace = true
 dotenvy.workspace = true
 totp-lite = "2.0"
 base32 = "0.5"
-qrcode = "0.14"
+qrcode = "0.15"
 sha2.workspace = true
 hex.workspace = true
 thiserror.workspace = true
@@ -36,11 +36,11 @@ ed25519-dalek = { version = "3.0", features = ["rand_core"] }
 # automatically determine the process-level CryptoProvider". Pure-Rust backend
 # chosen to match the crate's existing deps (ed25519-dalek, sha2, rand) and
 # avoid an aws-lc-rs C/cmake build dependency.
-jsonwebtoken = { version = "11.1", features = ["use_pem", "rust_crypto"] }
+jsonwebtoken = { version = "12.0", features = ["use_pem", "rust_crypto"] }
 sqlx.workspace = true
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = "0.4"
 oauth2.workspace = true
 reqwest.workspace = true
 # For JWKS verification
-base64-url = "3"
+base64-url = "4"
