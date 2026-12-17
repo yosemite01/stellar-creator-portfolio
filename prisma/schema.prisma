@@ -89,6 +89,7 @@ model User {
   matchFeedback       MatchFeedback[]
   matchNotifications  MatchNotification[]
   auditLogs           AuditLog[]
+  adminWebAuthnCredentials AdminWebAuthnCredential[]
   adminSkills         AdminSkill[]
   skillSynonyms       SkillSynonym[]
   bountyTemplates     BountyTemplate[]
@@ -1650,4 +1651,21 @@ model LegacyTestimonial {
   @@index([creatorId], map: "idx_testimonials_creator")
   @@index([featured, status], map: "idx_testimonials_featured")
   @@map("testimonials")
+}
+
+/// WebAuthn credentials registered by admins for step-up auth on privileged actions (#1904).
+model AdminWebAuthnCredential {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// base64url credential id as returned by the authenticator.
+  credentialId String    @unique
+  /// base64 DER SubjectPublicKeyInfo of the P-256 (ES256) public key.
+  publicKey    String    @db.Text
+  counter      Int       @default(0)
+  label        String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
 }
