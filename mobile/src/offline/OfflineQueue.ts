@@ -186,6 +186,12 @@ export async function requeueFromDead(id: string): Promise<void> {
   await writeQueue(queue);
 }
 
+/** Discard a single dead-lettered operation, keeping all the others. */
+export async function removeDeadLetterOp(id: string): Promise<void> {
+  const dlq = await readDLQ();
+  await writeDLQ(dlq.filter((o) => o.id !== id));
+}
+
 /** Discard all dead-lettered operations. */
 export async function clearDeadLetter(): Promise<void> {
   await AsyncStorage.removeItem(DLQ_KEY);

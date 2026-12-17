@@ -145,6 +145,23 @@ describe('OfflineQueue', () => {
       expect(pending).toHaveLength(1);
       expect(pending[0].retries).toBe(0); // Reset retry count
     });
+
+    it('discarding one dead-lettered op keeps the others persisted', async () => {
+      for (const endpoint of ['/api/a', '/api/b', '/api/c']) {
+        await OfflineQueue.enqueue({ type: 'create' as const, endpoint });
+      }
+      for (const op of await OfflineQueue.getPendingOps()) {
+        await OfflineQueue.deadLetter(op.id);
+      }
+      const dlq = await OfflineQueue.getDeadLetterOps();
+      expect(dlq).toHaveLength(3);
+
+      await OfflineQueue.removeDeadLetterOp(dlq[1].id);
+
+      // Re-read from storage, as after an app reload.
+      const remaining = await OfflineQueue.getDeadLetterOps();
+      expect(remaining.map((o) => o.id)).toEqual([dlq[0].id, dlq[2].id]);
+    });
   });
 
   describe('queue metrics', () => {

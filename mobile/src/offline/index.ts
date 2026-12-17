@@ -10,7 +10,7 @@ export { OfflineStatusBadge } from './OfflineStatusBadge';
 export type { OfflineStatusBadgeProps } from './OfflineStatusBadge';
 
 // Offline data layer
-export { enqueue, dequeue, markRetry, getRetryableOps, getPendingOps, getDeadLetterOps, requeueFromDead, clearDeadLetter, clearQueue, pendingCount, deadLetterCount } from './OfflineQueue';
+export { enqueue, dequeue, markRetry, getRetryableOps, getPendingOps, getDeadLetterOps, requeueFromDead, removeDeadLetterOp, clearDeadLetter, clearQueue, pendingCount, deadLetterCount } from './OfflineQueue';
 export { setCache, getCache, invalidateCache, invalidateAll } from './OfflineStore';
 
 // Offline conflict resolution

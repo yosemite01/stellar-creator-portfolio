@@ -36,6 +36,7 @@ import {
   markRetry,
   requeueFromDead,
   clearDeadLetter,
+  removeDeadLetterOp,
 } from './OfflineQueue';
 import {
   Colors,
@@ -149,11 +150,9 @@ export function OfflineQueueVisualizer({ onDismiss }: OfflineQueueVisualizerProp
 
   const handleDiscardDLQOp = useCallback(async (id: string) => {
     await Haptics.selectionAsync();
-    const dlq = await getDeadLetterOps();
-    await clearDeadLetter();
-    // Need to clear and re-add remaining ops - simplified for now
-    setDeadLetterOps(dlq.filter(op => op.id !== id));
-  }, []);
+    await removeDeadLetterOp(id);
+    await loadOps();
+  }, [loadOps]);
 
   const handleClearDLQ = useCallback(async () => {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

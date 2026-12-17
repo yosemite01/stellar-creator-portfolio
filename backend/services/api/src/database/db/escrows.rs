@@ -103,7 +103,9 @@ pub fn create_escrow(request: EscrowCreateRequest) -> Escrow {
         amount: request.amount,
         token: request.token,
         status: "pending".to_string(),
-        transaction_hash: Some(format!("tx_escrow_{}", escrow_id)),
+        // No on-chain transaction exists yet; the real hash is recorded via
+        // `set_transaction_hash` once the submitted transaction is confirmed.
+        transaction_hash: None,
         timelock: request.timelock,
         created_at: chrono_now(),
     };
@@ -115,7 +117,8 @@ pub fn release_escrow(escrow_id: u64) -> Option<Escrow> {
     let mut store = escrow_store().lock().unwrap();
     let escrow = store.iter_mut().find(|e| e.id == escrow_id)?;
     escrow.status = "released".to_string();
-    escrow.transaction_hash = Some(format!("tx_release_{}", escrow_id));
+    // Clear any previous hash; the release tx hash is set once confirmed.
+    escrow.transaction_hash = None;
     Some(escrow.clone())
 }
 
@@ -123,13 +126,21 @@ pub fn refund_escrow(escrow_id: u64, _authorizer_address: String) -> Option<Escr
     let mut store = escrow_store().lock().unwrap();
     let escrow = store.iter_mut().find(|e| e.id == escrow_id)?;
     escrow.status = "refunded".to_string();
-    escrow.transaction_hash = Some(format!("tx_refund_{}", escrow_id));
+    // Clear any previous hash; the refund tx hash is set once confirmed.
+    escrow.transaction_hash = None;
+    Some(escrow.clone())
+}
+
+/// Record the real, submitted on-chain transaction hash for an escrow.
+pub fn set_transaction_hash(escrow_id: u64, tx_hash: String) -> Option<Escrow> {
+    let mut store = escrow_store().lock().unwrap();
+    let escrow = store.iter_mut().find(|e| e.id == escrow_id)?;
+    escrow.transaction_hash = Some(tx_hash);
     Some(escrow.clone())
 }
 
 fn chrono_now() -> String {
-    // Stable timestamp placeholder — real impl would use chrono or time crate
-    "2026-01-01T00:00:00Z".to_string()
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 #[cfg(test)]
@@ -148,6 +159,15 @@ mod tests {
     }
 
     #[test]
+    fn created_escrows_get_real_timestamps() {
+        let a = create_escrow(sample_request());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let b = create_escrow(sample_request());
+        assert_ne!(a.created_at, "2026-01-01T00:00:00Z");
+        assert_ne!(a.created_at, b.created_at);
+    }
+
+    #[test]
     fn get_escrow_by_id_returns_none_for_unknown_id() {
         assert!(get_escrow_by_id(9999).is_none());
     }
@@ -157,14 +177,14 @@ mod tests {
         let created = create_escrow(sample_request());
         assert_eq!(created.status, "pending");
         assert_eq!(created.timelock, None);
-        assert!(created.transaction_hash.is_some());
+        assert!(created.transaction_hash.is_none());
     }
 
     #[test]
     fn release_escrow_updates_status_for_existing_escrow() {
         let released = release_escrow(1).expect("escrow 1 exists in store");
         assert_eq!(released.status, "released");
-        assert_eq!(released.transaction_hash, Some("tx_release_1".to_string()));
+        assert_eq!(released.transaction_hash, None);
     }
 
     #[test]
@@ -184,7 +204,9 @@ mod tests {
     fn refund_escrow_updates_status_for_existing_escrow() {
         let refunded = refund_escrow(2, "GAUTHORIZER".to_string()).expect("escrow 2 exists in store");
         assert_eq!(refunded.status, "refunded");
-        assert_eq!(refunded.transaction_hash, Some("tx_refund_2".to_string()));
+        assert_eq!(refunded.transaction_hash, None);
+        let updated = set_transaction_hash(2, "abc123".to_string()).expect("escrow 2 exists");
+        assert_eq!(updated.transaction_hash, Some("abc123".to_string()));
     }
 
     #[test]
