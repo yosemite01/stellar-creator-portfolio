@@ -931,6 +931,9 @@ impl BountyContract {
 }
 
 #[cfg(test)]
+mod refund_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use soroban_sdk::testutils::Address as _;
