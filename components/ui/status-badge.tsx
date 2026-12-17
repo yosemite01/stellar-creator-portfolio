@@ -30,6 +30,7 @@ const DEFAULT_COLORS: Record<string, string> = {
   dismissed: 'bg-muted text-muted-foreground border-border',
   escalated: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
   removed: 'bg-purple-500/10 text-purple-700 border-purple-500/20',
+  actioned: 'bg-purple-500/10 text-purple-700 border-purple-500/20',
   // Dispute statuses
   closed: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
 };

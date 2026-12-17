@@ -1,19 +1,21 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useCallback, Fragment } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Search, Flag, CheckCircle, Trash2, AlertTriangle } from 'lucide-react';
-import {
-  mockBounties, mockAuditLogs, addAuditLog,
-  type AdminBounty, type BountyStatus, type AuditLog,
-} from '@/lib/services/admin-service';
+import type { AdminBounty } from '@/lib/services/admin-service';
 import { StatusBadge } from '@/components/ui/status-badge';
 
+type ModerationAction = 'flag' | 'approve' | 'delete';
+
 export default function AdminBountiesPage() {
-  const [bounties, setBounties] = useState<AdminBounty[]>(mockBounties);
-  const [logs, setLogs] = useState<AuditLog[]>(mockAuditLogs);
+  const [bounties, setBounties] = useState<AdminBounty[]>([]);
+  const [total, setTotal] = useState(0);
+  const [flaggedCount, setFlaggedCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -24,39 +26,67 @@ export default function AdminBountiesPage() {
     setTimeout(() => setToast(null), 3000);
   }
 
-  function log(action: Parameters<typeof addAuditLog>[1], bounty: AdminBounty, note?: string) {
-    setLogs((prev) => addAuditLog(prev, action, bounty.id, bounty.title, note));
-  }
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ limit: '100' });
+      if (search.trim()) params.set('q', search.trim());
+      if (statusFilter !== 'All') params.set('status', statusFilter);
+      const res = await fetch(`/api/admin/bounties?${params.toString()}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+      setBounties(data.items);
+      setTotal(data.total);
+      setFlaggedCount(data.flaggedCount);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load bounties');
+    } finally {
+      setLoading(false);
+    }
+  }, [search, statusFilter]);
 
-  const filtered = useMemo(() => {
-    return bounties.filter((b) => {
-      const matchSearch = b.title.toLowerCase().includes(search.toLowerCase()) ||
-        b.postedBy.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = statusFilter === 'All' || b.status === statusFilter;
-      return matchSearch && matchStatus;
+  useEffect(() => {
+    const t = setTimeout(load, 250);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  async function moderate(bounty: AdminBounty, action: ModerationAction, note?: string): Promise<boolean> {
+    const res = await fetch(`/api/admin/bounties/${encodeURIComponent(bounty.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ...(note ? { note } : {}) }),
     });
-  }, [bounties, search, statusFilter]);
-
-  function updateBounty(id: string, patch: Partial<AdminBounty>) {
-    setBounties((prev) => prev.map((b) => b.id === id ? { ...b, ...patch } : b));
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      notify(`Failed: ${data.error ?? res.statusText}`);
+      return false;
+    }
+    return true;
   }
 
-  function flagBounty(bounty: AdminBounty) {
-    updateBounty(bounty.id, { status: 'flagged', flagReason: 'Flagged by admin for review' });
-    log('bounty.flag', bounty);
-    notify(`"${bounty.title}" flagged.`);
+  // Search and status filtering happen server-side.
+  const filtered = bounties;
+
+  async function flagBounty(bounty: AdminBounty) {
+    if (await moderate(bounty, 'flag', 'Flagged by admin for review')) {
+      notify(`"${bounty.title}" flagged.`);
+      await load();
+    }
   }
 
-  function approveBounty(bounty: AdminBounty) {
-    updateBounty(bounty.id, { status: 'open', flagReason: undefined });
-    log('bounty.approve', bounty);
-    notify(`"${bounty.title}" approved.`);
+  async function approveBounty(bounty: AdminBounty) {
+    if (await moderate(bounty, 'approve')) {
+      notify(`"${bounty.title}" approved.`);
+      await load();
+    }
   }
 
-  function deleteBounty(bounty: AdminBounty) {
-    setBounties((prev) => prev.filter((b) => b.id !== bounty.id));
-    log('bounty.delete', bounty);
-    notify(`"${bounty.title}" deleted.`);
+  async function deleteBounty(bounty: AdminBounty) {
+    if (await moderate(bounty, 'delete')) {
+      notify(`"${bounty.title}" cancelled.`);
+      await load();
+    }
   }
 
   function toggleSelect(id: string) {
@@ -67,25 +97,29 @@ export default function AdminBountiesPage() {
     });
   }
 
-  function bulkDelete() {
+  async function bulkDelete() {
     const targets = bounties.filter((b) => selected.has(b.id));
-    targets.forEach((b) => log('bounty.delete', b, 'Bulk action'));
-    setBounties((prev) => prev.filter((b) => !selected.has(b.id)));
+    const results = await Promise.all(targets.map((b) => moderate(b, 'delete', 'Bulk action')));
     setSelected(new Set());
-    notify(`${targets.length} bounties deleted.`);
+    notify(`${results.filter(Boolean).length} of ${targets.length} bounties cancelled.`);
+    await load();
   }
-
-  const flaggedCount = bounties.filter((b) => b.status === 'flagged').length;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold mb-1">Bounty Moderation</h1>
-        <p className="text-muted-foreground text-sm">{bounties.length} total bounties</p>
+        <p className="text-muted-foreground text-sm">{total} total bounties</p>
       </div>
 
       {toast && (
         <div className="px-4 py-3 rounded-lg bg-primary/10 text-primary text-sm border border-primary/20">{toast}</div>
+      )}
+
+      {error && (
+        <div role="alert" className="px-4 py-3 rounded-lg bg-red-500/5 text-red-600 text-sm border border-red-500/20">
+          {error} <Button size="sm" variant="ghost" onClick={load}>Retry</Button>
+        </div>
       )}
 
       {flaggedCount > 0 && (
@@ -142,9 +176,12 @@ export default function AdminBountiesPage() {
                 </tr>
               </thead>
               <tbody>
+                {loading && filtered.length === 0 && (
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">Loading bounties…</td></tr>
+                )}
                 {filtered.map((bounty) => (
-                  <>
-                    <tr key={bounty.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
+                  <Fragment key={bounty.id}>
+                    <tr className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
                       <td className="px-4 py-3">
                         <input type="checkbox" aria-label={`Select ${bounty.title}`} checked={selected.has(bounty.id)} onChange={() => toggleSelect(bounty.id)} />
                       </td>
@@ -182,9 +219,9 @@ export default function AdminBountiesPage() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
-                {filtered.length === 0 && (
+                {!loading && !error && filtered.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8">
                       <div className="text-center space-y-3">
