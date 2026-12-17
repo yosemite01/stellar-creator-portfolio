@@ -66,7 +66,7 @@ export type RootStackParamList = {
   MainTabs: undefined;
   Dashboard: undefined;
   FocusTimer: undefined;
-  DetailsView: undefined;
+  DetailsView: { itemId?: string } | undefined;
   LanguageSettings: undefined;
   PortfolioUpload: undefined;
   CreatorProfile: { creatorId: string };

@@ -215,8 +215,8 @@ export function AppNavigator() {
           name="DetailsView"
           options={{ animation: ScreenTransitions.DetailsView }}
         >
-          {({ navigation }: NativeStackScreenProps<RootStackParamList, 'DetailsView'>) => (
-            <DetailsView onBack={() => navigation.goBack()} />
+          {({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'DetailsView'>) => (
+            <DetailsView itemId={route.params?.itemId} onBack={() => navigation.goBack()} />
           )}
         </Stack.Screen>
         <Stack.Screen
