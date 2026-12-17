@@ -8,6 +8,7 @@ import { creatorCardSelect, toCreator } from './creator-mapper';
 import { getJwtSecret } from './jwt-secret';
 import jwt from 'jsonwebtoken';
 import { TRPCError } from '@trpc/server';
+import { verifyReviewProof } from '@/lib/zk-review-verify.server';
 import { sanitizeRichText, hasRichTextContent } from '@/lib/rich-text/sanitize';
 
 // Root router with Prisma-backed queries
@@ -527,6 +528,27 @@ export const appRouter = router({
 
   // Identity/ZK endpoints
   identity: router({
+    /** Server-side verification of an anonymous review proof (#1905). */
+    verifyReviewProof: publicProcedure
+      .input(
+        z.object({
+          proof: z.string().min(1).max(20_000),
+          publicSignals: z.array(z.string().max(512)).min(2).max(32),
+          nullifier: z.string().regex(/^[0-9a-f]{64}$/),
+        })
+      )
+      .use(rateLimit({ windowMs: 60_000, max: 10 }))
+      .mutation(async ({ input }) => {
+        const verdict = await verifyReviewProof(input);
+        if (!verdict.ok) {
+          throw new TRPCError({
+            code: verdict.reason === 'verifier_unavailable' ? 'INTERNAL_SERVER_ERROR' : 'BAD_REQUEST',
+            message: `Review proof rejected: ${verdict.reason}`,
+          });
+        }
+        return { verified: true as const };
+      }),
+
     verifyZk: publicProcedure
       .input(
         z.object({

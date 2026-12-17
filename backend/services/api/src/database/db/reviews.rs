@@ -286,8 +286,7 @@ pub fn submit_review(submission: ReviewSubmission) -> Result<Review, String> {
 }
 
 fn chrono_now() -> String {
-    // Stable timestamp placeholder — real impl would use chrono or time crate
-    "2026-01-01T00:00:00Z".to_string()
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 #[cfg(test)]

@@ -1,110 +1,72 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { getServerSession } from '@/lib/auth/auth';
 import { prisma } from '@/lib/prisma';
+import {
+  enqueueDataExport,
+  getLatestDataExport,
+  processDataExportJob,
+} from '@/lib/data-export-job';
 
 /**
- * GET /api/user/data-export
+ * /api/user/data-export — GDPR/CCPA right-to-access (#811, #1539).
  *
- * Issue #811 — GDPR/CCPA right-to-access (data portability).
- * Issue #1539 — include every user-linked model in the archive.
- * Returns a complete JSON archive of all data held for the authenticated user.
- * Logs the request to AuditLog for compliance.
+ * Issue #1919: exports run as an async job so large accounts no longer hit
+ * the HTTP timeout.
  *
- * In a production deployment this would dispatch an async job and email a
- * download link; for now it returns the payload inline (acceptable for
- * datasets under the HTTP timeout threshold) and marks the response as a
- * JSON download attachment.
+ *   POST  enqueue an export (202). The archive is written to private object
+ *         storage and the user is emailed a signed link that expires after
+ *         24 hours. A second request while one is in flight re-uses it.
+ *   GET   status of the latest export; includes `downloadUrl` while the
+ *         link is valid.
  */
-export async function GET(req: NextRequest) {
+
+async function currentUserId(): Promise<string | null> {
   const session = await getServerSession();
-  if (!session?.user?.email) {
+  if (!session?.user?.email) return null;
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true },
+  });
+  return user?.id ?? null;
+}
+
+export async function POST(req: NextRequest) {
+  const userId = await currentUserId();
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    include: {
-      creatorProfile: true,
-      clientProfile: true,
-      bounties: true,
-      applications: true,
-      notifications: true,
-      messagesSent: true,
-      kycSubmission: true,
-      auditLogs: {
-        orderBy: { createdAt: 'desc' },
-        take: 1000,
-      },
-    },
-  });
+  const job = await enqueueDataExport(userId, req.headers.get('x-forwarded-for'));
 
-  if (!user) {
-    return NextResponse.json({ error: 'User not found' }, { status: 404 });
+  if (!job.reused) {
+    // Run after the response is sent; the cron route retries on failure.
+    after(async () => {
+      try {
+        await processDataExportJob(job.id);
+      } catch (err) {
+        console.error('[data-export] background processing failed', job.id, err);
+      }
+    });
   }
 
-  // Reviews are linked by user id rather than a relation on User.
-  const reviews = await prisma.review.findMany({
-    where: { OR: [{ reviewerId: user.id }, { creatorId: user.id }] },
-  });
-
-  // Log the data-export request itself
-  await prisma.auditLog.create({
-    data: {
-      userId: user.id,
-      action: 'GDPR_DATA_EXPORT_REQUESTED',
-      resource: 'user',
-      resourceId: user.id,
-      httpMethod: 'GET',
-      payload: { requestedAt: new Date().toISOString(), ip: req.headers.get('x-forwarded-for') ?? 'unknown' },
+  return NextResponse.json(
+    {
+      jobId: job.id,
+      status: job.status,
+      message: 'Your export is being prepared. We will email you a download link when it is ready.',
     },
-  });
+    { status: 202, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
 
-  // Build the archive — strip sensitive server-side fields
-  const archive = {
-    exportedAt: new Date().toISOString(),
-    profile: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-      creatorProfile: user.creatorProfile,
-      clientProfile: user.clientProfile,
-    },
-    bounties: user.bounties,
-    applications: user.applications,
-    // Message bodies are end-to-end encrypted; export metadata only.
-    messages: user.messagesSent.map((m) => ({
-      id: m.id, threadId: m.threadId, senderId: m.senderId, recipientId: m.recipientId,
-      status: m.status, createdAt: m.createdAt,
-    })),
-    reviews: reviews.map((r) => ({
-      id: r.id, bountyId: r.bountyId, reviewerId: r.reviewerId, creatorId: r.creatorId,
-      rating: r.rating, title: r.title, body: r.body, createdAt: r.createdAt,
-    })),
-    notifications: user.notifications.map((n) => ({
-      id: n.id, title: n.title, body: n.body, type: n.type,
-      createdAt: n.createdAt, readAt: n.readAt,
-    })),
-    kycSubmission: user.kycSubmission
-      ? {
-          id: user.kycSubmission.id,
-          status: user.kycSubmission.status,
-          documentType: user.kycSubmission.documentType,
-          uploadedAt: user.kycSubmission.uploadedAt,
-          reviewedAt: user.kycSubmission.adminReviewedAt,
-        }
-      : null,
-    auditLogs: user.auditLogs,
-  };
-
-  return new NextResponse(JSON.stringify(archive, null, 2), {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json',
-      'Content-Disposition': `attachment; filename="stellar-data-export-${user.id}.json"`,
-      'Cache-Control': 'no-store',
-    },
-  });
+export async function GET() {
+  const userId = await currentUserId();
+  if (!userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const latest = await getLatestDataExport(userId);
+  if (!latest) {
+    return NextResponse.json({ error: 'No export requested' }, { status: 404 });
+  }
+  return NextResponse.json(latest, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -65,3 +65,30 @@ describe('processStripeWebhookEvent', () => {
     expect(findEscrowByPaymentIntent('pi_xyz')?.status).toBe('funded_authorized')
   })
 })
+
+describe('processStripeWebhookEvent idempotency (#1907)', () => {
+  beforeEach(() => {
+    __resetEscrowStoreForTests()
+  })
+
+  it('applies payment_intent.succeeded once even if delivered twice', async () => {
+    const e = createEscrow({ bountyId: 'b-dup', clientUserId: 'u1', amountCents: 1000 })
+    attachPaymentIntent(e.id, 'pi_dup')
+    const event = {
+      id: 'evt_dup',
+      object: 'event',
+      type: 'payment_intent.succeeded',
+      data: {
+        object: { id: 'pi_dup', object: 'payment_intent', metadata: { escrowId: e.id }, latest_charge: null },
+      },
+    } as unknown as Stripe.Event
+
+    const first = await processStripeWebhookEvent(event)
+    expect(first?.status).toBe('released')
+    const releasedAt = getEscrow(e.id)?.updatedAt
+
+    const second = await processStripeWebhookEvent(event)
+    expect(second).toBeNull()
+    expect(getEscrow(e.id)?.updatedAt).toBe(releasedAt)
+  })
+})

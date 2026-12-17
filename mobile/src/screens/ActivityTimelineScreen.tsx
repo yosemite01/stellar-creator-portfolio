@@ -18,6 +18,7 @@
 
 import React, {
   useCallback,
+  useEffect,
   useMemo,
   useState,
 } from 'react';
@@ -53,35 +54,13 @@ import {
   ActivitySummary,
 } from '../types';
 import { useI18n } from '../i18n/I18nProvider';
+import { useOfflineData } from '../hooks/useOfflineData';
+import { fetchActivityEvents, markActivityRead } from '../services/screenDataApi';
 
-// ─── Mock Data ─────────────────────────────────────────────────────────────────
-
-const EVENT_TYPES: ActivityEventType[] = [
-  'bounty_posted', 'bounty_applied', 'bounty_accepted', 'bounty_rejected', 'bounty_completed',
-  'review_received', 'review_left', 'payment_received', 'payment_sent',
-  'message_received', 'profile_viewed', 'match_found', 'dispute_opened', 'dispute_resolved',
-];
-
-const MOCK_NAMES = [
-  'Alice Chen', 'Bob Martinez', 'Sarah Johnson', 'David Kim', 'Emma Wilson',
-];
-
-function buildMockEvents(): ActivityEvent[] {
-  return Array.from({ length: 50 }, (_, i) => ({
-    id: `evt-${i}`,
-    type: EVENT_TYPES[i % EVENT_TYPES.length],
-    title: EVENT_TYPES[i % EVENT_TYPES.length].replace(/_/g, ' '),
-    subtitle: i % 4 === 0 ? 'Logo design for Tamgora platform' : undefined,
-    amount: [4, 7, 11].includes(i % 12) ? 250 + i * 10 : undefined,
-    relatedId: `item-${i}`,
-    relatedName: [MOCK_NAMES[i % MOCK_NAMES.length], 'Stellar Bounty #42', undefined, 'Project Alpha'][i % 4] ?? undefined,
-    avatarUrl: undefined,
-    read: i > 15,
-    createdAt: new Date(Date.now() - i * 3_600_000 * 6).toISOString(),
-  }));
-}
-
-const INITIAL_EVENTS = buildMockEvents();
+// Events come from the notifications API (#1926) and are cached for offline use.
+const TIMELINE_CACHE_KEY = 'activity-timeline-events';
+const FETCH_LIMIT = 100;
+const fetchTimeline = () => fetchActivityEvents(FETCH_LIMIT, 0);
 
 // ─── Filter Mapping ────────────────────────────────────────────────────────────
 
@@ -136,7 +115,16 @@ function groupIntoSections(
 export function ActivityTimelineScreen() {
   const { t } = useI18n();
 
-  const [events, setEvents]             = useState<ActivityEvent[]>(INITIAL_EVENTS);
+  const {
+    data: fetched,
+    isLoading,
+    error: loadError,
+    refetch,
+  } = useOfflineData<ActivityEvent[]>(TIMELINE_CACHE_KEY, fetchTimeline, { ttlMs: 60 * 1000 });
+  const [events, setEvents]             = useState<ActivityEvent[]>([]);
+  useEffect(() => {
+    if (fetched) setEvents(fetched);
+  }, [fetched]);
   const [filter, setFilter]             = useState<ActivityFilterType>('all');
   const [page, setPage]                 = useState(1);
   const [loadingMore, setLoadingMore]   = useState(false);
@@ -198,8 +186,11 @@ export function ActivityTimelineScreen() {
 
   const handleMarkAllRead = useCallback(async () => {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const unread = events.filter((e) => !e.read);
     setEvents((prev) => prev.map((e) => ({ ...e, read: true })));
-  }, []);
+    // Persist server-side; a failure is retried on the next refresh.
+    await Promise.allSettled(unread.map((e) => markActivityRead(e.id)));
+  }, [events]);
 
   const handleFilterChange = useCallback(
     async (f: ActivityFilterType) => {
@@ -214,7 +205,6 @@ export function ActivityTimelineScreen() {
   const handleLoadMore = useCallback(async () => {
     if (loadingMore || visible.length >= filtered.length) return;
     setLoadingMore(true);
-    await new Promise((r) => setTimeout(r, 400));
     setPage((p) => p + 1);
     setLoadingMore(false);
   }, [loadingMore, visible.length, filtered.length]);
@@ -222,15 +212,16 @@ export function ActivityTimelineScreen() {
   const handleRefresh = useCallback(async () => {
     if (refreshing) return;
     setRefreshing(true);
-    await new Promise((r) => setTimeout(r, 600));
+    await refetch();
     setRefreshing(false);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  }, [refreshing]);
+  }, [refreshing, refetch]);
 
   const handleEventPress = useCallback(async (event: ActivityEvent) => {
     await Haptics.selectionAsync();
     // Mark as read
     setEvents((prev) => prev.map((e) => (e.id === event.id ? { ...e, read: true } : e)));
+    if (!event.read) markActivityRead(event.id).catch(() => undefined);
     Alert.alert(event.type.replace(/_/g, ' '), event.relatedName ?? event.id);
   }, []);
 
@@ -324,11 +315,17 @@ export function ActivityTimelineScreen() {
         ListHeaderComponent={ListHeader}
         ListFooterComponent={ListFooter}
         ListEmptyComponent={
-          <ActivityEmptyState
-            icon="📭"
-            title={t('activity.noActivity')}
-            subtitle={t('activity.noActivitySub')}
-          />
+          isLoading ? (
+            <ActivityEmptyState icon="⏳" title={t('common.loading')} subtitle="" />
+          ) : loadError ? (
+            <ActivityEmptyState icon="⚠️" title={t('common.error')} subtitle={loadError} />
+          ) : (
+            <ActivityEmptyState
+              icon="📭"
+              title={t('activity.noActivity')}
+              subtitle={t('activity.noActivitySub')}
+            />
+          )
         }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}

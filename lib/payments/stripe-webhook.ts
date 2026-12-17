@@ -2,10 +2,12 @@ import type Stripe from 'stripe'
 import {
   findEscrowByPaymentIntent,
   getEscrow,
+  hasProcessedProviderEvent,
   markFailed,
   markFundedAuthorized,
   markRefunded,
   markReleased,
+  recordProcessedProviderEvent,
   type EscrowRecord,
 } from './escrow-service'
 
@@ -24,6 +26,20 @@ function receiptUrlOf(pi: Stripe.PaymentIntent): string | undefined {
 }
 
 /**
+ * Applies a verified Stripe event to the escrow state machine, at most once
+ * per Stripe event id (#1907). This Next.js handler is the single owner of
+ * Stripe webhooks; the Rust `/webhooks/payment` placeholder was removed.
+ * If applying throws, the event is not recorded, the route returns 500 and
+ * Stripe retries.
+ */
+export async function processStripeWebhookEvent(event: Stripe.Event): Promise<EscrowRecord | null> {
+  if (event.id && hasProcessedProviderEvent(event.id)) return null
+  const result = await applyStripeEvent(event)
+  if (event.id) recordProcessedProviderEvent(event.id)
+  return result
+}
+
+/**
  * Applies a verified Stripe event to the escrow state machine.
  *
  * Escrow PaymentIntents use manual capture, so the lifecycle is:
@@ -35,7 +51,7 @@ function receiptUrlOf(pi: Stripe.PaymentIntent): string | undefined {
  * Events for PaymentIntents that don't belong to an escrow are ignored.
  * Returns the updated escrow, or null when nothing changed.
  */
-export async function processStripeWebhookEvent(event: Stripe.Event): Promise<EscrowRecord | null> {
+async function applyStripeEvent(event: Stripe.Event): Promise<EscrowRecord | null> {
   switch (event.type) {
     case 'payment_intent.amount_capturable_updated': {
       const pi = event.data.object

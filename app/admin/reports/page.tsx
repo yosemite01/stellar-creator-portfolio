@@ -1,28 +1,49 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
-  CheckCircle, XCircle, Flag, MessageSquare, User, Briefcase,
-  AlertTriangle, ArrowUpRight, Trash2, Image,
+  XCircle, Flag, MessageSquare, User, Briefcase, Star,
+  AlertTriangle, Ban, Trash2,
 } from 'lucide-react';
-import {
-  mockReports, mockAuditLogs, addAuditLog,
-  type ContentReport, type ReportStatus, type AuditLog,
-} from '@/lib/services/admin-service';
 import { StatusBadge } from '@/components/ui/status-badge';
 
-const TYPE_ICON: Record<ContentReport['type'], React.ElementType> = {
+/** Shape returned by GET /api/admin/moderation (server/services/moderation.ts). */
+interface QueueReport {
+  id: string;
+  reason: string;
+  details: string | null;
+  createdAt: string;
+  action: string | null;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  reporter: { id: string; name: string | null };
+}
+interface QueueItem {
+  targetType: 'bounty' | 'review' | 'creator' | 'message';
+  targetId: string;
+  reportCount: number;
+  latestAt: string;
+  reasons: Record<string, number>;
+  target: { ownerId: string; preview: string } | null;
+  reports: QueueReport[];
+}
+type ResolveAction = 'dismiss' | 'remove' | 'suspend_owner';
+
+/** Content with this many reports is auto-blurred pending review. */
+const AUTO_BLUR_THRESHOLD = 3;
+
+const TYPE_ICON: Record<QueueItem['targetType'], React.ElementType> = {
   bounty: Briefcase,
-  profile: User,
+  creator: User,
   message: MessageSquare,
-  portfolio: Image,
+  review: Star,
 };
 
 // ── Filter tabs ───────────────────────────────────────────────────────────────
 
-const FILTERS = ['open', 'resolved', 'dismissed', 'escalated', 'removed', 'All'] as const;
+const FILTERS = ['open', 'actioned', 'dismissed'] as const;
 type FilterValue = typeof FILTERS[number];
 
 // ── Dialogs ───────────────────────────────────────────────────────────────────
@@ -73,15 +94,13 @@ function ReasonDialog({ title, label, onConfirm, onCancel }: ReasonDialogProps) 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminReportsPage() {
-  const [reports, setReports] = useState<ContentReport[]>(mockReports);
-  const [logs, setLogs] = useState<AuditLog[]>(mockAuditLogs);
+  const [items, setItems] = useState<QueueItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterValue>('open');
   const [toast, setToast] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<
-    | { type: 'escalate'; reportId: string }
-    | { type: 'remove'; reportId: string }
-    | null
-  >(null);
+  const [dialog, setDialog] = useState<{ action: ResolveAction; item: QueueItem } | null>(null);
   const [startDate, setStartDate] = useState<string>(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30); // Default: 30 days ago
@@ -97,61 +116,44 @@ export default function AdminReportsPage() {
     setTimeout(() => setToast(null), 3500);
   }
 
-  function updateReport(id: string, status: ReportStatus, extra?: Partial<ContentReport>) {
-    setReports((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status, ...extra } : r))
-    );
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/moderation?status=${filter}&limit=100`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+      setItems(data.items);
+      setTotal(data.total);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load reports');
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  /** Resolves every open report on the target; audited server-side. */
+  async function resolve(item: QueueItem, action: ResolveAction, note: string) {
+    const res = await fetch('/api/admin/moderation/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetType: item.targetType, targetId: item.targetId, action, note }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      notify(`Failed: ${data.error ?? res.statusText}`);
+      return;
+    }
+    const label = action === 'dismiss' ? 'dismissed' : action === 'remove' ? 'removed' : 'owner suspended';
+    notify(`${data.resolvedReports} report(s) resolved: ${label}.`);
+    await load();
   }
 
-  function resolve(id: string) {
-    const report = reports.find((r) => r.id === id);
-    if (!report) return;
-    updateReport(id, 'resolved');
-    setLogs((prev) => addAuditLog(prev, 'report.resolve', id, report.targetTitle));
-    notify('Report resolved. Content remains visible.');
-  }
-
-  function dismiss(id: string) {
-    const report = reports.find((r) => r.id === id);
-    if (!report) return;
-    updateReport(id, 'dismissed');
-    setLogs((prev) => addAuditLog(prev, 'report.dismiss', id, report.targetTitle));
-    notify('Report dismissed.');
-  }
-
-  function remove(id: string, reason: string) {
-    const report = reports.find((r) => r.id === id);
-    if (!report) return;
-    updateReport(id, 'removed', { removalReason: reason });
-    setLogs((prev) =>
-      addAuditLog(prev, 'report.remove', id, report.targetTitle, reason)
-    );
-    // In production, send in-app notification to creator here.
-    notify('Content removed. Creator notified with reason.');
-  }
-
-  function escalate(id: string, reason: string) {
-    const report = reports.find((r) => r.id === id);
-    if (!report) return;
-    updateReport(id, 'escalated', { escalateReason: reason });
-    setLogs((prev) =>
-      addAuditLog(prev, 'report.escalate', id, report.targetTitle, reason)
-    );
-    notify('Report escalated to the legal team.');
-  }
-
-  const filtered = useMemo(
-    () => (filter === 'All' ? reports : reports.filter((r) => r.status === filter)),
-    [reports, filter]
-  );
-
-  const counts: Record<string, number> = {
-    open: reports.filter((r) => r.status === 'open').length,
-    resolved: reports.filter((r) => r.status === 'resolved').length,
-    dismissed: reports.filter((r) => r.status === 'dismissed').length,
-    escalated: reports.filter((r) => r.status === 'escalated').length,
-    removed: reports.filter((r) => r.status === 'removed').length,
-  };
+  const filtered = items;
 
   const handleExport = async (reportType: string, format: 'csv' | 'json') => {
     try {
@@ -185,8 +187,7 @@ export default function AdminReportsPage() {
       <div>
         <h1 className="text-2xl font-bold mb-1">Content Moderation Queue</h1>
         <p className="text-muted-foreground text-sm">
-          {counts.open} open · {counts.resolved} resolved · {counts.dismissed} dismissed ·{' '}
-          {counts.escalated} escalated · {counts.removed} removed
+          {loading ? 'Loading…' : `${total} reported item${total === 1 ? '' : 's'} (${filter})`}
         </p>
       </div>
 
@@ -201,8 +202,14 @@ export default function AdminReportsPage() {
         </div>
       )}
 
+      {error && (
+        <div role="alert" className="px-4 py-3 rounded-lg bg-red-500/5 text-red-600 text-sm border border-red-500/20">
+          {error} <Button size="sm" variant="ghost" onClick={load}>Retry</Button>
+        </div>
+      )}
+
       {/* Auto-blur notice */}
-      {reports.some((r) => r.isAutoBlurred && r.status === 'open') && (
+      {filter === 'open' && items.some((i) => i.reportCount >= AUTO_BLUR_THRESHOLD) && (
         <div
           role="note"
           className="flex items-start gap-2 px-4 py-3 rounded-lg bg-amber-500/10 text-amber-700 text-sm border border-amber-500/20"
@@ -230,8 +237,8 @@ export default function AdminReportsPage() {
             }`}
           >
             {s.charAt(0).toUpperCase() + s.slice(1)}
-            {s !== 'All' && counts[s] !== undefined && (
-              <span className="ml-1.5 text-xs opacity-70">{counts[s]}</span>
+            {filter === s && !loading && (
+              <span className="ml-1.5 text-xs opacity-70">{total}</span>
             )}
           </button>
         ))}
@@ -300,10 +307,13 @@ export default function AdminReportsPage() {
 
       {/* Report cards */}
       <div className="space-y-3" role="tabpanel" aria-label={`${filter} reports`}>
-        {filtered.map((report) => {
-          const Icon = TYPE_ICON[report.type];
+        {filtered.map((item) => {
+          const Icon = TYPE_ICON[item.targetType] ?? Flag;
+          const key = `${item.targetType}:${item.targetId}`;
+          const title = item.target?.preview ?? `[deleted ${item.targetType}]`;
+          const latest = item.reports[0];
           return (
-            <Card key={report.id}>
+            <Card key={key}>
               <CardContent className="pt-4 pb-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
@@ -311,70 +321,54 @@ export default function AdminReportsPage() {
                       <Icon size={14} className="text-muted-foreground" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      {/* Title row */}
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className="font-medium text-sm">{report.targetTitle}</span>
-                        <StatusBadge status={report.status} />
-                        <span className="text-xs text-muted-foreground capitalize">
-                          {report.type}
-                        </span>
-                        {/* Auto-blur badge */}
-                        {report.isAutoBlurred && report.status === 'open' && (
+                        <span className="font-medium text-sm">{title}</span>
+                        <StatusBadge status={filter} />
+                        <span className="text-xs text-muted-foreground capitalize">{item.targetType}</span>
+                        {filter === 'open' && item.reportCount >= AUTO_BLUR_THRESHOLD && (
                           <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 border border-amber-500/20 font-medium">
                             <AlertTriangle size={10} aria-hidden="true" />
                             Auto-blurred
                           </span>
                         )}
-                        {/* Flag count */}
                         <span
                           className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-                          aria-label={`${report.flagCount} flags`}
+                          aria-label={`${item.reportCount} reports`}
                         >
                           <Flag size={10} aria-hidden="true" />
-                          {report.flagCount}
+                          {item.reportCount}
                         </span>
                       </div>
 
-                      {/* Reason */}
-                      <p className="text-sm text-foreground mb-1">{report.reason}</p>
+                      <p className="text-sm text-foreground mb-1">
+                        {Object.entries(item.reasons).map(([r, n]) => `${r} (${n})`).join(' · ')}
+                      </p>
+                      {latest?.details && (
+                        <p className="text-sm text-muted-foreground mb-1">&ldquo;{latest.details}&rdquo;</p>
+                      )}
 
-                      {/* Meta */}
                       <p className="text-xs text-muted-foreground">
-                        Reported by <strong>{report.reportedBy}</strong> · Creator:{' '}
-                        <strong>{report.creatorName}</strong> · {report.createdAt}
+                        Latest by <strong>{latest?.reporter.name ?? 'Unknown'}</strong> ·{' '}
+                        {new Date(item.latestAt).toISOString().slice(0, 10)}
+                        {item.target && <> · Owner: <strong>{item.target.ownerId}</strong></>}
                       </p>
 
-                      {/* Escalation / removal reason if set */}
-                      {report.escalateReason && (
-                        <p className="text-xs text-amber-700 mt-1">
-                          Escalation note: {report.escalateReason}
-                        </p>
-                      )}
-                      {report.removalReason && (
+                      {latest?.resolutionNote && (
                         <p className="text-xs text-purple-700 mt-1">
-                          Removal reason sent to creator: {report.removalReason}
+                          Resolution ({latest.action}): {latest.resolutionNote}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  {/* Action buttons — only shown on open reports */}
-                  {report.status === 'open' && (
+                  {filter === 'open' && (
                     <div className="flex flex-wrap gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        className="h-7 text-xs gap-1"
-                        onClick={() => resolve(report.id)}
-                        aria-label={`Approve and keep visible: ${report.targetTitle}`}
-                      >
-                        <CheckCircle size={12} aria-hidden="true" /> Approve
-                      </Button>
                       <Button
                         size="sm"
                         variant="destructive"
                         className="h-7 text-xs gap-1"
-                        onClick={() => setDialog({ type: 'remove', reportId: report.id })}
-                        aria-label={`Remove content and notify creator: ${report.targetTitle}`}
+                        onClick={() => setDialog({ action: 'remove', item })}
+                        aria-label={`Remove content: ${title}`}
                       >
                         <Trash2 size={12} aria-hidden="true" /> Remove
                       </Button>
@@ -382,17 +376,17 @@ export default function AdminReportsPage() {
                         size="sm"
                         variant="outline"
                         className="h-7 text-xs gap-1"
-                        onClick={() => setDialog({ type: 'escalate', reportId: report.id })}
-                        aria-label={`Escalate to legal team: ${report.targetTitle}`}
+                        onClick={() => setDialog({ action: 'suspend_owner', item })}
+                        aria-label={`Suspend owner of: ${title}`}
                       >
-                        <ArrowUpRight size={12} aria-hidden="true" /> Escalate
+                        <Ban size={12} aria-hidden="true" /> Suspend owner
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
                         className="h-7 text-xs gap-1"
-                        onClick={() => dismiss(report.id)}
-                        aria-label={`Dismiss report: ${report.targetTitle}`}
+                        onClick={() => setDialog({ action: 'dismiss', item })}
+                        aria-label={`Dismiss reports: ${title}`}
                       >
                         <XCircle size={12} aria-hidden="true" /> Dismiss
                       </Button>
@@ -404,32 +398,26 @@ export default function AdminReportsPage() {
           );
         })}
 
-        {filtered.length === 0 && (
+        {!loading && !error && filtered.length === 0 && (
           <div className="text-center py-12 text-muted-foreground text-sm">
             No reports in this category
           </div>
         )}
       </div>
 
-      {/* Reason dialogs */}
-      {dialog?.type === 'remove' && (
+      {/* Resolution note dialog (note is required and stored in the audit log) */}
+      {dialog && (
         <ReasonDialog
-          title="Remove Content"
-          label="Reason (sent to creator)"
-          onConfirm={(reason) => {
-            remove(dialog.reportId, reason);
+          title={
+            dialog.action === 'remove' ? 'Remove Content'
+              : dialog.action === 'suspend_owner' ? 'Suspend Content Owner'
+              : 'Dismiss Reports'
+          }
+          label="Resolution note"
+          onConfirm={(note) => {
+            const { item, action } = dialog;
             setDialog(null);
-          }}
-          onCancel={() => setDialog(null)}
-        />
-      )}
-      {dialog?.type === 'escalate' && (
-        <ReasonDialog
-          title="Escalate to Legal Team"
-          label="Escalation reason"
-          onConfirm={(reason) => {
-            escalate(dialog.reportId, reason);
-            setDialog(null);
+            void resolve(item, action, note);
           }}
           onCancel={() => setDialog(null)}
         />

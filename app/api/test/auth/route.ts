@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isTestAuthEnabled } from '@/lib/auth/test-auth-guard';
+
+function notFound() {
+  // 404 (not 403) so the endpoint is indistinguishable from a missing route.
+  return NextResponse.json({ error: 'Not found' }, { status: 404 });
+}
 
 /**
- * Test-only sign-in route guarded by NODE_ENV=test (Issue #1579).
+ * Test-only sign-in route (Issue #1579). Requires NODE_ENV=test|development
+ * AND E2E_TEST_AUTH=1 (Issue #1912); also blocked by the proxy middleware.
  * Provides mock authentication sessions for Playwright end-to-end tests
  * without depending on live third-party wallets or OAuth providers.
  */
 export async function POST(req: NextRequest) {
-  if (process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') {
-    return NextResponse.json({ error: 'Endpoint only available in test environments' }, { status: 403 });
+  if (!isTestAuthEnabled()) {
+    return notFound();
   }
 
   let body: { role?: 'client' | 'creator' | 'admin'; email?: string; name?: string } = {};
@@ -49,8 +56,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET() {
-  if (process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') {
-    return NextResponse.json({ error: 'Endpoint only available in test environments' }, { status: 403 });
+  if (!isTestAuthEnabled()) {
+    return notFound();
   }
 
   return NextResponse.json({
