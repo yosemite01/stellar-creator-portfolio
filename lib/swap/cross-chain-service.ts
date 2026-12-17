@@ -10,6 +10,7 @@
  * @see https://github.com/yosemite01/stellar-creator-portfolio/issues/1725
  */
 
+import { z } from 'zod'
 import { type PrismaClient, type SwapPhase, type SwapSession, type SwapStatus } from '@/lib/generated/prisma/client'
 
 // Re-export types for convenience
@@ -29,45 +30,170 @@ export interface SwapQuoteParams {
   slippageBps?: number
 }
 
+// ─── Quotes (#1917) ───────────────────────────────────────────────────────────
+
+export interface SwapHop {
+  chain: string
+  protocol: string
+  /** Proportional fee charged by this hop, in basis points. */
+  feeBps: number
+}
+
+/**
+ * A route and price from a real quote source. `rate` is destination units
+ * received per source unit *before* hop fees; `fixedFee` is a flat fee in
+ * destination units (bridge/relayer gas) deducted after hop fees.
+ */
+export interface ProviderQuote {
+  routeId: string
+  hops: SwapHop[]
+  rate: string
+  fixedFee: string
+}
+
+export interface SwapQuoteProvider {
+  quote(params: SwapQuoteParams): Promise<ProviderQuote>
+}
+
+/** Cross-chain swaps are disabled or no quote source is configured. */
+export class SwapUnavailableError extends Error {
+  constructor(message = 'Cross-chain swaps are currently unavailable.') {
+    super(message)
+    this.name = 'SwapUnavailableError'
+  }
+}
+
+/** The quote's server-side expiry has passed; it can no longer be executed. */
+export class QuoteExpiredError extends Error {
+  constructor() {
+    super('Quote has expired. Please request a new quote.')
+    this.name = 'QuoteExpiredError'
+  }
+}
+
+const ProviderQuoteSchema = z.object({
+  routeId: z.string().min(1),
+  hops: z
+    .array(
+      z.object({
+        chain: z.string().min(1),
+        protocol: z.string().min(1),
+        feeBps: z.number().int().min(0).max(10_000),
+      }),
+    )
+    .min(1),
+  rate: z.string().regex(/^\d+(\.\d+)?$/),
+  fixedFee: z.string().regex(/^\d+(\.\d+)?$/),
+})
+
+/**
+ * Quote source backed by an HTTP endpoint (`CROSS_CHAIN_QUOTE_URL`) that
+ * accepts the quote params as JSON and returns a `ProviderQuote`.
+ */
+export function httpQuoteProvider(url: string, fetchImpl: typeof fetch = fetch): SwapQuoteProvider {
+  return {
+    async quote(params) {
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!res.ok) throw new SwapUnavailableError(`Quote source responded ${res.status}`)
+      const parsed = ProviderQuoteSchema.safeParse(await res.json())
+      if (!parsed.success) throw new SwapUnavailableError('Quote source returned an invalid quote')
+      return parsed.data
+    },
+  }
+}
+
+/**
+ * The configured quote source, or `null` when cross-chain swaps are off.
+ * Swaps are enabled only with `CROSS_CHAIN_SWAPS_ENABLED=true` *and* a
+ * `CROSS_CHAIN_QUOTE_URL`; there is no built-in fallback price.
+ */
+export function getSwapQuoteProvider(env: NodeJS.ProcessEnv = process.env): SwapQuoteProvider | null {
+  if (env.CROSS_CHAIN_SWAPS_ENABLED !== 'true') return null
+  const url = env.CROSS_CHAIN_QUOTE_URL
+  return url ? httpQuoteProvider(url) : null
+}
+
+// Fixed-point helpers: amounts are decimal strings; math runs on bigint at
+// 1e-8 precision so fees and slippage never pick up float error.
+const DECIMALS = 8
+const SCALE = BigInt(10) ** BigInt(DECIMALS)
+const BPS = BigInt(10_000)
+
+function toUnits(value: string): bigint {
+  if (!/^\d+(\.\d+)?$/.test(value)) throw new Error(`Invalid decimal amount: ${value}`)
+  const [whole, frac = ''] = value.split('.')
+  return BigInt(whole) * SCALE + BigInt(frac.slice(0, DECIMALS).padEnd(DECIMALS, '0'))
+}
+
+function fromUnits(units: bigint): string {
+  const negative = units < BigInt(0)
+  const abs = negative ? -units : units
+  const frac = (abs % SCALE).toString().padStart(DECIMALS, '0').replace(/0+$/, '')
+  return `${negative ? '-' : ''}${abs / SCALE}${frac ? `.${frac}` : ''}`
+}
+
+/**
+ * Destination amount and minimum output for `fromAmount` under a provider
+ * quote: gross = fromAmount × rate, minus each hop's fee (compounded), minus
+ * the fixed fee; `minOut` applies the user's slippage tolerance to that.
+ * Results round down so the user is never promised more than the route pays.
+ */
+export function computeQuoteAmounts(
+  fromAmount: string,
+  quote: Pick<ProviderQuote, 'rate' | 'hops' | 'fixedFee'>,
+  slippageBps: number,
+): { toAmount: string; minOut: string; totalFeeBps: number } {
+  let out = (toUnits(fromAmount) * toUnits(quote.rate)) / SCALE
+  for (const hop of quote.hops) {
+    out = (out * (BPS - BigInt(hop.feeBps))) / BPS
+  }
+  out -= toUnits(quote.fixedFee)
+  if (out <= BigInt(0)) {
+    throw new SwapUnavailableError('Amount is too small to cover swap fees.')
+  }
+  const minOut = (out * (BPS - BigInt(slippageBps))) / BPS
+  const totalFeeBps = quote.hops.reduce((s, h) => s + h.feeBps, 0)
+  return { toAmount: fromUnits(out), minOut: fromUnits(minOut), totalFeeBps }
+}
+
 /**
  * Create a new swap session with a quote.
  *
- * Generates an HTLC hash and sets the quote expiry.
+ * Fetches a real quote from `provider`, derives `toAmount`/`minOut` from it
+ * and sets the server-side quote expiry.
  *
  * @param prisma - Prisma client instance
  * @param params - Quote parameters
  * @param userId - User ID
  * @param ttlSeconds - Quote expiry in seconds (default: 300)
+ * @param provider - Quote source (default: the configured one)
  * @returns Created swap session
+ * @throws SwapUnavailableError when swaps are disabled or no quote can be had
  */
 export async function createSwapSession(
   prisma: PrismaClient,
   params: SwapQuoteParams,
   userId: string,
   ttlSeconds = 300, // 5 minutes default
+  provider: SwapQuoteProvider | null = getSwapQuoteProvider(),
 ): Promise<SwapSession> {
+  if (!provider) throw new SwapUnavailableError()
   const { fromChain, toChain, fromAmount, slippageBps = 50 } = params
+
+  const quote = await provider.quote({ fromChain, toChain, fromAmount, slippageBps })
+  const { toAmount, minOut } = computeQuoteAmounts(fromAmount, quote, slippageBps)
 
   // Generate HTLC preimage and hash
   const secret = crypto.randomUUID()
   const hash = await sha256(secret)
 
-  // Calculate minOut with slippage tolerance
-  const fromAmountNum = parseFloat(fromAmount)
-  const slippageFactor = 1 - (slippageBps / 10_000)
-  const minOut = (fromAmountNum * slippageFactor).toFixed(4)
-
   // Calculate expiry timestamp
   const quoteExpiry = new Date(Date.now() + ttlSeconds * 1000)
-
-  // Get route (simplified - in production use real routing logic)
-  const route = {
-    id: `${fromChain}-${toChain}-route`,
-    hops: [
-      { chain: fromChain, protocol: 'HTLC', feeBps: 10 },
-      { chain: toChain, protocol: 'AMM', feeBps: 5 },
-    ],
-  }
 
   const session = await prisma.swapSession.create({
     data: {
@@ -75,11 +201,11 @@ export async function createSwapSession(
       fromChain,
       toChain,
       fromAmount,
-      toAmount: fromAmount, // Will be updated when quote is confirmed
+      toAmount,
       minOut,
       quoteExpiry,
-      routeId: route.id,
-      hops: route.hops,
+      routeId: quote.routeId,
+      hops: quote.hops.map((h) => ({ chain: h.chain, protocol: h.protocol, feeBps: h.feeBps })),
       htlcHash: hash,
       status: 'initiated',
       phase: 'initiated',
@@ -89,6 +215,18 @@ export async function createSwapSession(
   })
 
   return session
+}
+
+/**
+ * Mark an expired, not-yet-started session as failed so it can never be
+ * executed later, then throw `QuoteExpiredError`.
+ */
+export async function expireQuote(prisma: PrismaClient, sessionId: string): Promise<never> {
+  await prisma.swapSession.updateMany({
+    where: { id: sessionId, status: { in: ['initiated'] } },
+    data: { status: 'failed', phase: 'error', completedAt: new Date() },
+  })
+  throw new QuoteExpiredError()
 }
 
 /**
@@ -114,9 +252,9 @@ export async function validateQuote(
     throw new Error(`Swap session ${sessionId} not found`)
   }
 
-  // Check expiry
+  // Check expiry (server clock is authoritative)
   if (new Date() > session.quoteExpiry) {
-    throw new Error('Quote has expired. Please request a new quote.')
+    await expireQuote(prisma, sessionId)
   }
 
   // Check if quote changed significantly (> 1% difference)

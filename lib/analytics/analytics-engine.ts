@@ -256,13 +256,15 @@ export function computePeerComparison(
   userMetrics: Record<string, number>,
   platformAverages: Record<string, number>,
 ): PeerComparison[] {
-  return Object.keys(userMetrics).map((metric) => {
-    const you = userMetrics[metric]
-    const avg = platformAverages[metric] || 1
-    // Simplified percentile: ratio-based (capped at 99)
-    const percentile = Math.min(99, Math.round((you / avg) * 50))
-    return { metric, you, average: avg, percentile }
-  })
+  return Object.keys(userMetrics)
+    .filter((metric) => metric in platformAverages)
+    .map((metric) => {
+      const you = userMetrics[metric]
+      const avg = platformAverages[metric] || 1
+      // Simplified percentile: ratio-based (capped at 99)
+      const percentile = Math.min(99, Math.round((you / avg) * 50))
+      return { metric, you, average: avg, percentile }
+    })
 }
 
 // ─── Predictive trends ───────────────────────────────────────────────────────
@@ -415,12 +417,99 @@ export function generateMockApplications(
   return records
 }
 
-// ─── Platform averages (mock) ─────────────────────────────────────────────────
+// ─── Platform averages (#1916) ─────────────────────────────────────────────────
 
-export const MOCK_PLATFORM_AVERAGES: Record<string, number> = {
-  'Completion Rate': 62,
-  'Acceptance Rate': 35,
-  'Avg Earnings': 28000, // cents = $280
-  'Active Bounties': 3,
-  'Rating': 4.2,
+/**
+ * Minimum number of creators (users with at least one bounty) a platform
+ * average must be built from before it is shown. Below this the benchmark
+ * is statistically meaningless and could reveal individual users' numbers.
+ */
+export const MIN_PEER_SAMPLE = 5
+
+export interface ReviewRecord {
+  creatorId: string
+  rating: number            // 1–5
+}
+
+export interface PlatformAverages {
+  metrics: Record<string, number>
+  /** Creators the averages were computed over. */
+  sampleSize: number
+  computedAt: string        // ISO-8601
+}
+
+function mean(values: number[]): number {
+  return values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0
+}
+
+function round(value: number, dp = 0): number {
+  const f = 10 ** dp
+  return Math.round(value * f) / f
+}
+
+/**
+ * Platform-wide averages of the same per-user metrics the analytics route
+ * shows for the signed-in user, computed from real records: each creator's
+ * metrics are derived with the same engine functions, then averaged across
+ * creators (so one prolific creator does not dominate the benchmark).
+ *
+ * Returns `null` when fewer than `minSample` creators exist, so callers
+ * hide the comparison instead of showing a misleading benchmark.
+ */
+export function computePlatformAverages(
+  bounties: BountyRecord[],
+  applications: ApplicationRecord[],
+  reviews: ReviewRecord[],
+  minSample = MIN_PEER_SAMPLE,
+  now: Date = new Date(),
+): PlatformAverages | null {
+  const bountiesByCreator = new Map<string, BountyRecord[]>()
+  for (const b of bounties) {
+    const list = bountiesByCreator.get(b.creatorId) ?? []
+    list.push(b)
+    bountiesByCreator.set(b.creatorId, list)
+  }
+  const sampleSize = bountiesByCreator.size
+  if (sampleSize < minSample) return null
+
+  const appsByApplicant = new Map<string, ApplicationRecord[]>()
+  for (const a of applications) {
+    const list = appsByApplicant.get(a.applicantId) ?? []
+    list.push(a)
+    appsByApplicant.set(a.applicantId, list)
+  }
+
+  const completionRates: number[] = []
+  const activeCounts: number[] = []
+  const avgEarnings: number[] = []
+  for (const own of bountiesByCreator.values()) {
+    const perf = computePerformanceMetrics(own, [])
+    completionRates.push(perf.completionRate)
+    activeCounts.push(perf.activeBounties)
+    const completed = own.filter((b) => b.status === 'completed')
+    if (completed.length) avgEarnings.push(mean(completed.map((b) => b.budget)))
+  }
+
+  const acceptanceRates = [...appsByApplicant.values()].map(
+    (apps) => computePerformanceMetrics([], apps).acceptanceRate,
+  )
+
+  const ratingsByCreator = new Map<string, number[]>()
+  for (const r of reviews) {
+    const list = ratingsByCreator.get(r.creatorId) ?? []
+    list.push(r.rating)
+    ratingsByCreator.set(r.creatorId, list)
+  }
+  const ratings = [...ratingsByCreator.values()].map(mean)
+
+  const metrics: Record<string, number> = {
+    'Completion Rate': round(mean(completionRates)),
+    'Acceptance Rate': round(mean(acceptanceRates)),
+    'Avg Earnings': round(mean(avgEarnings)),
+    'Active Bounties': round(mean(activeCounts), 1),
+  }
+  // Only benchmark rating when enough creators have been rated.
+  if (ratings.length >= minSample) metrics.Rating = round(mean(ratings), 2)
+
+  return { metrics, sampleSize, computedAt: now.toISOString() }
 }

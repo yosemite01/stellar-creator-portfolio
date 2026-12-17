@@ -12,6 +12,20 @@ const { getServerSession } = vi.hoisted(() => ({ getServerSession: vi.fn() }))
 
 vi.mock('next-auth', () => ({ getServerSession }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
+// Platform benchmark comes from the database (#1916); stub it here.
+vi.mock('@/server/services/platform-averages', () => ({
+  getPlatformAverages: vi.fn().mockResolvedValue({
+    metrics: {
+      'Completion Rate': 60,
+      'Acceptance Rate': 40,
+      'Avg Earnings': 25000,
+      'Active Bounties': 2,
+      Rating: 4.1,
+    },
+    sampleSize: 12,
+    computedAt: '2026-01-01T00:00:00.000Z',
+  }),
+}))
 
 import { GET } from '@/app/api/analytics/route'
 import { NextRequest } from 'next/server'
