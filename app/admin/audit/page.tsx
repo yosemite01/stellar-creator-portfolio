@@ -59,12 +59,40 @@ function formatTimestamp(iso: string) {
   });
 }
 
-// Real API-based data fetching (replace mock when backend ready)
-async function fetchAuditLogs(): Promise<AuditLogEntry[]> {
-  // TODO: Replace with actual API call when backend is ready
-  // const res = await fetch('/api/admin/audit/logs');
-  // return res.json();
-  return [];
+interface AuditFilters {
+  actor: string;
+  action: string;
+  from: string;
+  to: string;
+}
+
+interface AuditLogPage {
+  items: AuditLogEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+const PAGE_SIZE = 25;
+
+async function fetchAuditLogs(page: number, filters: AuditFilters): Promise<AuditLogPage> {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  if (filters.actor) params.set('actor', filters.actor);
+  if (filters.action) params.set('action', filters.action);
+  if (filters.from) params.set('from', new Date(filters.from).toISOString());
+  if (filters.to) {
+    // Inclusive end of the selected day.
+    const end = new Date(filters.to);
+    end.setHours(23, 59, 59, 999);
+    params.set('to', end.toISOString());
+  }
+  const res = await fetch(`/api/admin/audit/logs?${params.toString()}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Failed to load audit logs (${res.status})`);
+  }
+  return res.json();
 }
 
 async function verifyAuditChain(): Promise<{
@@ -72,7 +100,7 @@ async function verifyAuditChain(): Promise<{
   tamperedEntries: string[];
   message: string;
 }> {
-  const res = await fetch('/api/admin/audit/verify');
+  const res = await fetch('/api/admin/audit');
   const data = await res.json();
   return data;
 }
@@ -88,23 +116,57 @@ export default function AdminAuditPage() {
   } | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isAnchoring, setIsAnchoring] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [filters, setFilters] = useState<AuditFilters>({ actor: '', action: '', from: '', to: '' });
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadData() {
-      const fetchedLogs = await fetchAuditLogs();
-      setLogs(fetchedLogs);
-      
-      // Auto-verify on load
-      runVerification();
-    }
-    loadData();
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
+    fetchAuditLogs(page, filters)
+      .then((result) => {
+        if (cancelled) return;
+        setLogs(result.items);
+        setTotal(result.total);
+        setTotalPages(result.totalPages);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setLoadError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, filters]);
+
+  useEffect(() => {
+    // Auto-verify on load
+    runVerification();
   }, []);
+
+  function updateFilter(key: keyof AuditFilters, value: string) {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  }
 
   async function runVerification() {
     setIsVerifying(true);
     try {
       const result = await verifyAuditChain();
-      setVerification(result);
+      setVerification({
+        isValid: Boolean(result.isValid),
+        tamperedEntries: result.tamperedEntries ?? [],
+        message: result.message ?? 'Unable to verify audit chain',
+        verifiedAt: (result as { verifiedAt?: string }).verifiedAt,
+      });
+    } catch {
+      setVerification({ isValid: false, tamperedEntries: [], message: 'Unable to verify audit chain' });
     } finally {
       setIsVerifying(false);
     }
@@ -113,7 +175,7 @@ export default function AdminAuditPage() {
   async function anchorChain() {
     setIsAnchoring(true);
     try {
-      await fetch('/api/admin/audit/anchor', { method: 'POST' });
+      await fetch('/api/admin/audit', { method: 'POST' });
       await runVerification();
     } finally {
       setIsAnchoring(false);
@@ -223,15 +285,51 @@ export default function AdminAuditPage() {
         </Card>
       )}
 
-      <div className="relative max-w-sm">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input placeholder="Search logs..." className="pl-9 h-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder="Search this page..." className="pl-9 h-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <Input
+          aria-label="Filter by actor"
+          placeholder="Actor (name, email or id)"
+          className="h-9 w-56"
+          value={filters.actor}
+          onChange={(e) => updateFilter('actor', e.target.value)}
+        />
+        <select
+          aria-label="Filter by action"
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          value={filters.action}
+          onChange={(e) => updateFilter('action', e.target.value)}
+        >
+          <option value="">All actions</option>
+          {Object.entries(ACTION_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <label className="flex flex-col text-xs text-muted-foreground">
+          From
+          <Input type="date" className="h-9" value={filters.from} onChange={(e) => updateFilter('from', e.target.value)} />
+        </label>
+        <label className="flex flex-col text-xs text-muted-foreground">
+          To
+          <Input type="date" className="h-9" value={filters.to} onChange={(e) => updateFilter('to', e.target.value)} />
+        </label>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-lg bg-red-100 px-4 py-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400">
+          {loadError}
+        </div>
+      )}
 
       <Card>
         <CardContent className="p-0">
           <div className="divide-y divide-border">
-            {filtered.length > 0 ? (
+            {isLoading ? (
+              <div className="px-4 py-8 text-center text-muted-foreground text-sm">Loading audit logs...</div>
+            ) : filtered.length > 0 ? (
               filtered.map((log) => (
                 <div key={log.id} className="flex items-start justify-between gap-4 px-4 py-3 hover:bg-muted/30 transition-colors group">
                   <div className="min-w-0 flex-1">
@@ -279,6 +377,27 @@ export default function AdminAuditPage() {
           </div>
         </CardContent>
       </Card>
+
+      <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <span>{total} entr{total === 1 ? 'y' : 'ies'}</span>
+        <div className="flex items-center gap-2">
+          <button
+            className="px-3 py-1.5 rounded-lg border border-border disabled:opacity-50"
+            disabled={page <= 1 || isLoading}
+            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+          >
+            Previous
+          </button>
+          <span>Page {page} of {totalPages}</span>
+          <button
+            className="px-3 py-1.5 rounded-lg border border-border disabled:opacity-50"
+            disabled={page >= totalPages || isLoading}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Next
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

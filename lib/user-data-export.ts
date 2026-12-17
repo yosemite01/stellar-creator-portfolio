@@ -21,6 +21,7 @@ export const USER_LINKED_MODELS = [
   'CSPViolation',
   'ClientProfile',
   'CreatorProfile',
+  'DataExportJob',
   'DisputeEvidence',
   'EmailDeliveryLog',
   'Endorsement',

@@ -62,12 +62,16 @@ function signedUrlTtl(): number {
   return Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_SIGNED_URL_TTL_SECONDS;
 }
 
-/** Signed GET URL for an existing object. */
-export async function getDownloadUrl(key: string): Promise<string> {
+/**
+ * Signed GET URL for an existing object. `expiresInSeconds` overrides the
+ * default TTL (S3 caps presigned URLs at 7 days).
+ */
+export async function getDownloadUrl(key: string, expiresInSeconds?: number): Promise<string> {
   return getSignedUrl(getClient(), new GetObjectCommand({ Bucket: getBucket(), Key: key }), {
-    expiresIn: signedUrlTtl(),
+    expiresIn: expiresInSeconds ?? signedUrlTtl(),
   });
 }
+
 
 export interface UploadObjectInput {
   key: string;
