@@ -33,55 +33,89 @@ import {
 
 import { useTheme } from '../theme/ThemeProvider';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '../theme/tokens';
+import { useOfflineData } from '../hooks/useOfflineData';
+import { fetchDetails, type DetailsItem } from '../services/screenDataApi';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
-interface DetailsItem {
-  id: string;
-  title: string;
-  description: string;
-  images?: string[];
-  metrics?: Array<{ label: string; value: string | number }>;
-  tags?: string[];
-}
-
-// Mock data for a project/portfolio item
-const MOCK_DETAILS: DetailsItem = {
-  id: 'project-1',
-  title: 'E-Commerce Dashboard Redesign',
-  description: 'A comprehensive redesign of an existing e-commerce platform dashboard, focusing on improving user experience, accessibility, and performance.',
-  images: [
-    'https://via.placeholder.com/400x300?text=Dashboard+1',
-    'https://via.placeholder.com/400x300?text=Dashboard+2',
-    'https://via.placeholder.com/400x300?text=Dashboard+3',
-  ],
-  metrics: [
-    { label: 'Timeline', value: '3 months' },
-    { label: 'Team Size', value: '5 people' },
-    { label: 'Impact', value: '45% ↑ conversion' },
-    { label: 'Users Impacted', value: '50K+' },
-  ],
-  tags: ['UI/UX Design', 'Web App', 'E-commerce', 'Dashboard', 'Figma', 'Design System'],
-};
-
 interface DetailsScreenProps {
+  /** Pre-loaded item; when omitted the item is fetched by `itemId`. */
   item?: DetailsItem;
+  /** Bounty/project id to load from the API (#1927). */
+  itemId?: string;
   onBack?: () => void;
 }
 
-export function DetailsView({ item = MOCK_DETAILS, onBack }: DetailsScreenProps) {
+export function DetailsView({ item: itemProp, itemId, onBack }: DetailsScreenProps) {
+  const { colors } = useTheme();
+  const fetcher = useCallback(() => fetchDetails(itemId as string), [itemId]);
+  const { data, isLoading, error, refetch } = useOfflineData<DetailsItem>(
+    `details-${itemId ?? 'none'}`,
+    fetcher,
+    { ttlMs: 10 * 60 * 1000, skipFetch: !!itemProp || !itemId },
+  );
+  const item = itemProp ?? data;
+
+  if (!item) {
+    const message = isLoading && itemId
+      ? null
+      : error
+        ? `Couldn't load details. ${error}`
+        : 'Nothing to show yet.';
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
+        {message === null ? (
+          <ActivityIndicator color={colors.primary} size="large" />
+        ) : (
+          <View style={{ alignItems: 'center', gap: Spacing.md, padding: Spacing.lg }} accessibilityRole="alert">
+            <Text style={{ color: error ? colors.error : colors.textSecondary, textAlign: 'center' }}>{message}</Text>
+            {itemId ? (
+              <Pressable onPress={refetch} accessibilityRole="button" accessibilityLabel="Retry">
+                <Text style={{ color: colors.primary }}>Retry</Text>
+              </Pressable>
+            ) : null}
+            {onBack ? (
+              <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Go back">
+                <Text style={{ color: colors.primary }}>Back</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <DetailsContent
+      item={item}
+      onBack={onBack}
+      onRefreshData={itemProp ? undefined : refetch}
+    />
+  );
+}
+
+function DetailsContent({
+  item,
+  onBack,
+  onRefreshData,
+}: {
+  item: DetailsItem;
+  onBack?: () => void;
+  onRefreshData?: () => Promise<void>;
+}) {
   const { colors, isDark } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['overview']));
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      await onRefreshData?.();
+    } finally {
       setRefreshing(false);
-    }, 1200);
-  }, []);
+    }
+  }, [onRefreshData]);
 
   const toggleSection = (sectionId: string) => {
     const newExpanded = new Set(expandedSections);
