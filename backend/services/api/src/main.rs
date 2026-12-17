@@ -1487,7 +1487,7 @@ async fn main() -> std::io::Result<()> {
     // One store shared by every worker: creating it inside the factory gave
     // each worker thread its own map, so an alert created on one worker was
     // invisible (404) to requests served by the others.
-    let alert_store = web::Data::new(alerts::AlertStore::new());
+    let alert_store = web::Data::new(alerts::AlertStore::from_env());
 
     HttpServer::new(move || {
         App::new()
