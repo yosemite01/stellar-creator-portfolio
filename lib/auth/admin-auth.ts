@@ -23,6 +23,11 @@ import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 
 import { canAccess, hasPermission, type AdminAction, type AdminRole } from './admin-roles';
+import { writeAuditLog } from '@/server/services/audit';
+import { isValidStepUpToken, StepUpRequiredError, stepUpCookieName, type StepUpAction } from './step-up';
+
+export { StepUpRequiredError };
+export type { StepUpAction };
 
 // Role helpers live in ./admin-roles so client components can use them
 // without pulling Prisma and next-auth into the browser bundle.
@@ -110,21 +115,35 @@ export async function requirePermission(
 }
 
 /**
- * Step-up authentication required for sensitive operations.
- * Uses WebAuthn for money-moving actions.
+ * Step-up authentication required for sensitive operations (#1904).
+ *
+ * Requires a valid, unexpired step-up token for this admin + action, issued
+ * by POST /api/admin/step-up after a server-verified WebAuthn assertion
+ * (see lib/auth/step-up.ts). Throws a typed 403 `StepUpRequiredError`
+ * otherwise. Every check is audit-logged.
  */
 export async function requireStepUpAuthentication(
   userId: string,
-  action: 'PAYOUT_APPROVAL' | 'ACCOUNT_SUSPENSION' | 'ROLE_PROMOTION'
+  action: StepUpAction,
+  token?: string | null,
 ): Promise<void> {
-  // In production, this would verify WebAuthn credential
-  // For now, log the requirement
-  console.log(`Step-up auth required for ${action} by user ${userId}`);
-  
-  // TODO: Implement WebAuthn verification
-  // 1. Generate challenge
-  // 2. Verify credential response
-  // 3. Reject if invalid
-  
-  // For now, allow (TODO: remove this comment when implemented)
+  let proof = token;
+  if (proof === undefined) {
+    const { cookies } = await import('next/headers');
+    const store = await cookies();
+    proof = store.get(stepUpCookieName(action))?.value ?? null;
+  }
+
+  const ok = isValidStepUpToken(proof, userId, action);
+  await writeAuditLog({
+    userId,
+    resource: 'admin_step_up',
+    action: `require:${action}`,
+    status: ok ? 'SUCCESS' : 'DENIED',
+    errorMessage: ok ? null : proof ? 'invalid or expired step-up token' : 'missing step-up token',
+  });
+
+  if (!ok) {
+    throw new StepUpRequiredError(action, proof ? 'invalid or expired step-up token' : 'missing step-up token');
+  }
 }

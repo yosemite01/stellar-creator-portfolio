@@ -89,7 +89,7 @@ model User {
   matchFeedback       MatchFeedback[]
   matchNotifications  MatchNotification[]
   auditLogs           AuditLog[]
-  dataExportJobs      DataExportJob[]
+  adminWebAuthnCredentials AdminWebAuthnCredential[]
   adminSkills         AdminSkill[]
   skillSynonyms       SkillSynonym[]
   bountyTemplates     BountyTemplate[]
@@ -1653,33 +1653,19 @@ model LegacyTestimonial {
   @@map("testimonials")
 }
 
-/// Asynchronous GDPR data export (#1919). The archive is written to object
-/// storage and the user is emailed an expiring signed download link.
-model DataExportJob {
-  id          String              @id @default(cuid())
-  userId      String
-  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status      DataExportJobStatus @default(PENDING)
-  /// Object-storage key of the finished archive.
-  storageKey  String?
-  sizeBytes   Int?
-  attempts    Int                 @default(0)
-  error       String?             @db.Text
-  /// When the download link (and stored archive) expire.
-  expiresAt   DateTime?
-  startedAt   DateTime?
-  completedAt DateTime?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+/// WebAuthn credentials registered by admins for step-up auth on privileged actions (#1904).
+model AdminWebAuthnCredential {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// base64url credential id as returned by the authenticator.
+  credentialId String    @unique
+  /// base64 DER SubjectPublicKeyInfo of the P-256 (ES256) public key.
+  publicKey    String    @db.Text
+  counter      Int       @default(0)
+  label        String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
 
-  @@index([userId, createdAt])
-  @@index([status, createdAt])
-}
-
-enum DataExportJobStatus {
-  PENDING
-  PROCESSING
-  COMPLETED
-  FAILED
-  EXPIRED
+  @@index([userId])
 }
