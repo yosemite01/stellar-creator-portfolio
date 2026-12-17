@@ -31,6 +31,8 @@ export interface EscrowRecord {
 type Store = {
   escrows: Map<string, EscrowRecord>
   byPaymentIntent: Map<string, string>
+  /** Provider event ids already applied (idempotency for webhook redelivery). */
+  processedEvents?: Set<string>
 }
 
 function getStore(): Store {
@@ -151,4 +153,16 @@ export function __resetEscrowStoreForTests(): void {
     escrows: new Map(),
     byPaymentIntent: new Map(),
   }
+}
+
+/** True when a provider event (e.g. Stripe `evt_...`) was already applied. */
+export function hasProcessedProviderEvent(eventId: string): boolean {
+  return getStore().processedEvents?.has(eventId) ?? false
+}
+
+/** Record a provider event as applied. Call only after the escrow change succeeded. */
+export function recordProcessedProviderEvent(eventId: string): void {
+  const store = getStore()
+  store.processedEvents ??= new Set()
+  store.processedEvents.add(eventId)
 }

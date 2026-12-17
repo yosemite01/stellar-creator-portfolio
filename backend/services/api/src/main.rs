@@ -1474,10 +1474,9 @@ async fn main() -> std::io::Result<()> {
 
     let business_metrics = web::Data::new(business_metrics);
 
-    // `webhooks::payment_webhook` extracts `web::Data<deadpool_redis::Pool>`
-    // for idempotency; without it registered actix rejected every webhook
-    // with a 500 before the handler ran. Pool creation is lazy, so a Redis
-    // outage only degrades idempotency (the handler tolerates it).
+    // The Soroban webhook handlers extract `web::Data<deadpool_redis::Pool>`;
+    // without it registered actix rejects those requests with a 500 before
+    // the handler runs. Pool creation is lazy.
     let redis_url =
         std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379/".to_string());
     let redis_pool = deadpool_redis::Config::from_url(redis_url)
@@ -1526,10 +1525,6 @@ async fn main() -> std::io::Result<()> {
                     .route("/freelancers", web::get().to(list_freelancers))
                     .route("/freelancers/{address}", web::get().to(get_freelancer))
                     .route("/escrow/{id}", web::get().to(get_escrow))
-                    .route(
-                        "/webhooks/payment",
-                        web::post().to(webhooks::payment_webhook),
-                    )
                     .route(
                         "/payments/{id}/status",
                         web::get().to(ml_handlers::payment_status_update),

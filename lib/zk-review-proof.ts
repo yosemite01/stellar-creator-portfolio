@@ -31,6 +31,37 @@ export interface ZkReviewInput {
 
 let wasmModule: WebAssembly.Instance | null = null;
 
+/**
+ * Explicit injection point for tests (#1905). There is no silent fallback:
+ * when the prover WASM is unavailable, proof generation fails unless a test
+ * prover has been injected, and injection is refused outside NODE_ENV=test.
+ */
+export type TestProver = (
+  witness: { credential: string; subjectId: string; rating: number; nullifier: string },
+) => Promise<{ proof: string; publicSignals: string[] }>;
+
+let testProver: TestProver | null = null;
+
+export function setTestProver(prover: TestProver | null): void {
+  if (prover && process.env.NODE_ENV !== 'test') {
+    throw new Error('setTestProver is only available when NODE_ENV=test');
+  }
+  testProver = prover;
+}
+
+/** Deterministic, clearly-fake prover for unit tests. Never accepted server-side. */
+export const mockTestProver: TestProver = async (w) => ({
+  proof: await mockProof(JSON.stringify(w)),
+  publicSignals: [w.subjectId, String(w.rating), w.nullifier],
+});
+
+export class ZkProverUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(`ZK review prover is unavailable: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'ZkProverUnavailableError';
+  }
+}
+
 async function loadWasm(): Promise<WebAssembly.Instance> {
   if (wasmModule) return wasmModule;
 
@@ -72,7 +103,15 @@ export async function generateReviewProof(
   onStatusChange?: (status: ProofStatus) => void,
 ): Promise<ZkProofResult> {
   onStatusChange?.('loading_wasm');
-  const wasm = await loadWasm();
+  let wasm: WebAssembly.Instance | null = null;
+  if (!(testProver && process.env.NODE_ENV === 'test')) {
+    try {
+      wasm = await loadWasm();
+    } catch (err) {
+      onStatusChange?.('failed');
+      throw new ZkProverUnavailableError(err);
+    }
+  }
 
   onStatusChange?.('proving');
 
@@ -100,32 +139,37 @@ export async function generateReviewProof(
   let proof: string;
   let publicSignals: string[];
 
-  try {
-    const exports = wasm.exports as Record<string, CallableFunction>;
-    if (typeof exports.prove !== 'function') {
-      throw new Error('WASM module does not export a `prove` function');
+  if (!wasm) {
+    // Only reachable with an injected test prover under NODE_ENV=test.
+    const out = await testProver!({ ...JSON.parse(witness) });
+    proof = out.proof;
+    publicSignals = out.publicSignals;
+  } else {
+    try {
+      const exports = wasm.exports as Record<string, CallableFunction>;
+      if (typeof exports.prove !== 'function') {
+        throw new Error('WASM module does not export a `prove` function');
+      }
+
+      // Write witness into WASM memory and call prove().
+      const memory = wasm.exports.memory as WebAssembly.Memory;
+      const witnessBytes = encoder.encode(witness);
+      const ptr: number = (exports.alloc as CallableFunction)(witnessBytes.length) as number;
+      new Uint8Array(memory.buffer, ptr, witnessBytes.length).set(witnessBytes);
+
+      const resultPtr: number = exports.prove(ptr, witnessBytes.length) as number;
+      const resultView = new DataView(memory.buffer, resultPtr);
+      const resultLen = resultView.getUint32(0, true);
+      const resultBytes = new Uint8Array(memory.buffer, resultPtr + 4, resultLen);
+      const resultJson = new TextDecoder().decode(resultBytes);
+      const parsed = JSON.parse(resultJson) as { proof: string; publicSignals: string[] };
+
+      proof = parsed.proof;
+      publicSignals = parsed.publicSignals;
+    } catch (err) {
+      onStatusChange?.('failed');
+      throw new ZkProverUnavailableError(err);
     }
-
-    // Write witness into WASM memory and call prove().
-    const memory = wasm.exports.memory as WebAssembly.Memory;
-    const witnessBytes = encoder.encode(witness);
-    const ptr: number = (exports.alloc as CallableFunction)(witnessBytes.length) as number;
-    new Uint8Array(memory.buffer, ptr, witnessBytes.length).set(witnessBytes);
-
-    const resultPtr: number = exports.prove(ptr, witnessBytes.length) as number;
-    const resultView = new DataView(memory.buffer, resultPtr);
-    const resultLen = resultView.getUint32(0, true);
-    const resultBytes = new Uint8Array(memory.buffer, resultPtr + 4, resultLen);
-    const resultJson = new TextDecoder().decode(resultBytes);
-    const parsed = JSON.parse(resultJson) as { proof: string; publicSignals: string[] };
-
-    proof = parsed.proof;
-    publicSignals = parsed.publicSignals;
-  } catch {
-    // WASM not available (e.g. test environment) – fall back to a mock proof
-    // so the UI can still be exercised without a real circuit binary.
-    proof = await mockProof(witness);
-    publicSignals = [input.subjectId, String(input.rating), nullifier];
   }
 
   onStatusChange?.('verified');
@@ -134,9 +178,9 @@ export async function generateReviewProof(
 }
 
 /**
- * Verifies that a proof is well-formed before allowing form submission.
- * In production this would call the on-chain verifier contract or a local
- * snarkjs verifyProof() call.
+ * Cheap client-side shape check before submission. This is NOT verification:
+ * the server verifies the Groth16 proof and the nullifier in
+ * lib/zk-review-verify.server.ts before accepting a review.
  */
 export function verifyProofLocally(result: ZkProofResult): boolean {
   return (
@@ -156,7 +200,7 @@ function bufferToHex(buffer: ArrayBuffer): string {
     .join('');
 }
 
-/** Deterministic mock proof used when the WASM binary is unavailable. */
+/** Deterministic fake proof for the injected test prover only. */
 async function mockProof(witness: string): Promise<string> {
   const encoder = new TextEncoder();
   const hash = await crypto.subtle.digest('SHA-256', encoder.encode(witness));
