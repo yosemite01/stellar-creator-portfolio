@@ -54,6 +54,8 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: {
     command: 'pnpm run dev',
+    // Enables /api/test/auth for E2E sign-in (#1912)
+    env: { E2E_TEST_AUTH: '1' },
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
