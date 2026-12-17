@@ -15,7 +15,7 @@
  *  - Zero frame drops with optimized rendering
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -30,47 +30,68 @@ import {
 import { Avatar, StatusBadge } from '../components/profile';
 import { useTheme } from '../theme/ThemeProvider';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '../theme/tokens';
+import { useProfileData } from '../hooks/useProfileData';
 
-// Mock user data
-const MOCK_USER = {
-  id: 'user-1',
-  name: 'Sarah Anderson',
-  title: 'Senior UI/UX Designer',
-  bio: 'Passionate about creating beautiful and functional designs that solve real problems.',
-  avatar: undefined, // Using initials fallback: SA
-  initials: 'SA',
-  onlineStatus: 'online' as const,
-  badges: [
-    { type: 'verified' as const, label: 'Verified' },
-    { type: 'expert' as const, label: 'Expert' },
-    { type: 'top-rated' as const, label: 'Top Rated' },
-  ],
-  stats: [
-    { label: 'Followers', value: '1.2K' },
-    { label: 'Projects', value: '42' },
-    { label: 'Rating', value: '4.9' },
-  ],
-  skills: [
-    'UI Design',
-    'UX Research',
-    'Prototyping',
-    'Design Systems',
-    'Figma',
-    'Adobe XD',
-  ],
-};
+interface ProfileScreenProps {
+  /** Profile to show; defaults to the signed-in user. */
+  userId?: string;
+}
 
-export function ProfileScreen() {
+export function ProfileScreen({ userId }: ProfileScreenProps = {}) {
   const { colors, isDark } = useTheme();
+  const { data: user, isLoading, isStale, error, refetch, isSignedIn } = useProfileData(userId);
   const [refreshing, setRefreshing] = useState(false);
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      await refetch();
+    } finally {
       setRefreshing(false);
-    }, 1000);
-  }, []);
+    }
+  }, [refetch]);
+
+  if (!user) {
+    let content: React.ReactNode;
+    if (isLoading) {
+      content = (
+        <ActivityIndicator
+          color={colors.primary}
+          size="large"
+          accessibilityLabel="Loading profile"
+          testID="profile-loading"
+        />
+      );
+    } else if (error) {
+      content = (
+        <>
+          <Text style={[styles.stateTitle, { color: colors.text }]} accessibilityRole="alert">
+            Could not load your profile
+          </Text>
+          <Text style={[styles.stateBody, { color: colors.textSecondary }]}>{error}</Text>
+          <Pressable
+            onPress={onRefresh}
+            style={[styles.button, styles.primaryButton, styles.stateButton, { backgroundColor: colors.primary }]}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading profile"
+          >
+            <Text style={[styles.buttonText, { color: colors.textInverse }]}>Retry</Text>
+          </Pressable>
+        </>
+      );
+    } else {
+      content = (
+        <Text style={[styles.stateTitle, { color: colors.text }]} testID="profile-empty">
+          {isSignedIn ? 'No profile yet' : 'Sign in to see your profile'}
+        </Text>
+      );
+    }
+    return (
+      <SafeAreaView style={[styles.container, styles.stateContainer, { backgroundColor: colors.background }]}>
+        {content}
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -92,15 +113,24 @@ export function ProfileScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {isStale && (
+          <Text
+            style={[styles.staleBanner, { color: colors.textSecondary, backgroundColor: colors.surface }]}
+            accessibilityRole="alert"
+          >
+            Showing saved profile — pull to refresh
+          </Text>
+        )}
+
         {/* Header Section */}
         <View style={[styles.headerSection, { backgroundColor: colors.surface }]}>
           {/* Avatar */}
           <View style={styles.avatarContainer}>
             <Avatar
-              initials={MOCK_USER.initials}
+              source={user.avatar ? { uri: user.avatar } : undefined}
+              initials={user.initials}
               size="xl"
-              onlineStatus={MOCK_USER.onlineStatus}
-              showStatusIndicator={true}
+              showStatusIndicator={false}
               borderWidth={3}
               borderColor={colors.primary}
             />
@@ -116,7 +146,7 @@ export function ProfileScreen() {
             ]}
             accessibilityRole="header"
           >
-            {MOCK_USER.name}
+            {user.name}
           </Text>
           <Text
             style={[
@@ -127,12 +157,12 @@ export function ProfileScreen() {
             ]}
             accessibilityRole="text"
           >
-            {MOCK_USER.title}
+            {user.title}
           </Text>
 
           {/* Badges */}
           <View style={styles.badgesContainer}>
-            {MOCK_USER.badges.map((badge) => (
+            {user.badges.map((badge) => (
               <StatusBadge
                 key={`${badge.type}-${badge.label}`}
                 type={badge.type}
@@ -153,13 +183,13 @@ export function ProfileScreen() {
             ]}
             accessibilityRole="text"
           >
-            {MOCK_USER.bio}
+            {user.bio}
           </Text>
         </View>
 
         {/* Stats Section */}
         <View style={[styles.statsSection, { backgroundColor: colors.surface }]}>
-          {MOCK_USER.stats.map((stat) => (
+          {user.stats.map((stat) => (
             <View key={stat.label} style={styles.statItem}>
               <Text
                 style={[
@@ -254,7 +284,7 @@ export function ProfileScreen() {
           </Text>
 
           <View style={styles.skillsGrid}>
-            {MOCK_USER.skills.map((skill) => (
+            {user.skills.map((skill) => (
               <View
                 key={skill}
                 style={[
@@ -282,59 +312,6 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        {/* Recent Activity Section */}
-        <View style={styles.activitySection}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                color: colors.text,
-              },
-            ]}
-            accessibilityRole="header"
-          >
-            Recent Activity
-          </Text>
-
-          {[
-            { label: 'Completed project: E-commerce Dashboard', time: '2 days ago' },
-            { label: 'Got premium verified badge', time: '5 days ago' },
-            { label: 'Started following Alice Johnson', time: '1 week ago' },
-          ].map((activity, index) => (
-            <View
-              key={index}
-              style={[
-                styles.activityItem,
-                {
-                  borderBottomColor: colors.border,
-                },
-              ]}
-              accessibilityRole="text"
-              accessibilityLabel={`Activity: ${activity.label} ${activity.time}`}
-            >
-              <Text
-                style={[
-                  styles.activityLabel,
-                  {
-                    color: colors.text,
-                  },
-                ]}
-              >
-                {activity.label}
-              </Text>
-              <Text
-                style={[
-                  styles.activityTime,
-                  {
-                    color: colors.textTertiary,
-                  },
-                ]}
-              >
-                {activity.time}
-              </Text>
-            </View>
-          ))}
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -343,6 +320,30 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  stateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+  },
+  stateTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  stateBody: {
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    marginBottom: Spacing.base,
+  },
+  stateButton: {
+    alignSelf: 'stretch',
+  },
+  staleBanner: {
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    paddingVertical: Spacing.sm,
   },
   scrollView: {
     flex: 1,
