@@ -1,5 +1,5 @@
 /**
- * Abuse controls for the paymaster relay (#1510, #1731).
+ * Abuse controls for the paymaster relay (#1510, #1731, #1961).
  *
  * Threat closed: the relay signs fee-bumps with the platform fee account, so
  * an open endpoint lets anyone submit arbitrary or very many transactions and
@@ -17,6 +17,9 @@
  *  5. (#1731) a per-operation fee ceiling (`STELLAR_SPONSOR_MAX_FEE_PER_OP`,
  *     default 10 000 stroops) so callers cannot bid outrageously high fees
  *     and bill them to the platform.
+ *  6. (#1961) a per-user daily cap on the number of sponsored transactions
+ *     (`STELLAR_SPONSOR_DAILY_TX_CAP`, default 50) so a single user cannot
+ *     spam the relay even while staying under the stroop budget.
  *
  * Usage is process-local, like the other limiters in this repo; use a shared
  * store behind the same functions if the app runs on several instances.
@@ -32,6 +35,11 @@ const BALANCE_CACHE_MS = 60_000;
 /** Max stroops of fees a single user may have sponsored per UTC day (default 0.1 XLM). */
 function dailyBudget(): bigint {
   return BigInt(process.env.STELLAR_SPONSOR_DAILY_BUDGET ?? 1_000_000);
+}
+
+/** (#1961) Max sponsored transactions a single user may submit per UTC day. */
+function dailyTxCap(): number {
+  return parseInt(process.env.STELLAR_SPONSOR_DAILY_TX_CAP ?? '50', 10);
 }
 
 /**
@@ -115,6 +123,8 @@ export function assertAllowedOperations(tx: Transaction): void {
 
 interface Usage {
   stroops: bigint;
+  /** (#1961) Sponsored transactions charged today. */
+  txCount: number;
   /** Inner transactions already charged today; each can only land on-chain once. */
   seen: Set<string>;
 }
@@ -125,6 +135,9 @@ const usage = new Map<string, Usage>();
  * Charge `stroops` to the user's daily budget, rejecting with 429 when it
  * would be exceeded.  A repeated inner transaction is not charged twice, which
  * also keeps the fallback relay from double-billing a retried transaction.
+ *
+ * (#1961) Also enforces a per-user daily cap on the number of sponsored
+ * transactions so a user cannot spam the relay with tiny fees.
  */
 export function reserveSponsorBudget(
   userId: string,
@@ -138,13 +151,28 @@ export function reserveSponsorBudget(
   }
 
   const key = `${day}:${userId}`;
-  const entry = usage.get(key) ?? { stroops: 0n, seen: new Set<string>() };
+  const entry = usage.get(key) ?? { stroops: 0n, txCount: 0, seen: new Set<string>() };
   if (entry.seen.has(innerHash)) return;
 
+  if (entry.txCount >= dailyTxCap()) {
+    logger.warn('[paymaster] daily sponsorship transaction cap exceeded', {
+      userId,
+      txCount: entry.txCount,
+      cap: dailyTxCap(),
+    });
+    throw new SponsorError('Daily sponsorship transaction cap exceeded', 429);
+  }
+
   if (entry.stroops + stroops > dailyBudget()) {
+    logger.warn('[paymaster] daily sponsorship budget exceeded', {
+      userId,
+      stroops: (entry.stroops + stroops).toString(),
+      budget: dailyBudget().toString(),
+    });
     throw new SponsorError('Daily sponsorship budget exhausted', 429);
   }
   entry.stroops += stroops;
+  entry.txCount += 1;
   entry.seen.add(innerHash);
   usage.set(key, entry);
 }
@@ -207,7 +235,7 @@ export function authorizeFallback(userId: string, inner: Transaction): void {
 }
 
 /** Test helper: reset usage and the cached fee account balance. */
-export function resetSponsorPolicy(): void {
+export function resetSponsorPolicyForTests(): void {
   usage.clear();
   balanceCache = null;
 }
