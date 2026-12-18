@@ -1,8 +1,8 @@
 name: Mobile E2E (Maestro)
 
-# Issue #1623: sign-in and bounty-browsing flows, run against a real
+# Issue #1623: sign-in, bounty-browsing, and payment flows, run against a real
 # Android emulator in CI (not a simulator/unit-test mock) so a regression
-# in either flow is actually caught, not just in the JS logic.
+# in any of these flows is actually caught, not just in the JS logic.
 #
 # Builds a debug APK from the "e2e" eas.json build profile — locally
 # (`expo prebuild` + Gradle), not an EAS cloud build, so this job needs no
@@ -19,10 +19,16 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/mobile-e2e.yml'
+      - 'app/api/payments/**'
+      - 'app/api/payouts/**'
+      - 'components/payments/**'
   pull_request:
     paths:
       - 'mobile/**'
       - '.github/workflows/mobile-e2e.yml'
+      - 'app/api/payments/**'
+      - 'app/api/payouts/**'
+      - 'components/payments/**'
 
 concurrency:
   group: mobile-e2e-${{ github.ref }}
@@ -97,6 +103,7 @@ jobs:
             adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
             maestro test mobile/.maestro/sign-in-flow.yaml
             maestro test mobile/.maestro/browse-bounties-flow.yaml
+            maestro test mobile/.maestro/payment-complete-flow.yaml
 
       - name: Upload Maestro debug artifacts
         if: failure()
