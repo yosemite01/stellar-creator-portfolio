@@ -22,11 +22,12 @@ import {
   markSequenceUsed,
   releaseSequenceBack,
   purgeStaleReservations,
-} from './sequence-manager-v2';
+} from './sequence-manager';
 
 const DRAIN_INTERVAL_MS = 100;
 const BATCH_SIZE = 20;   // max tx per drainer tick
 const MAX_ATTEMPTS = 5;
+const DEFAULT_STALE_SUBMITTING_MS = 30_000;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -151,7 +152,7 @@ function isBadSequenceError(err: unknown): boolean {
 
 // ── Per-account drainer ────────────────────────────────────────────────────────
 
-async function drainAccount(accountId: string): Promise<void> {
+export async function drainAccount(accountId: string): Promise<void> {
   if (inFlight.has(accountId)) return; // already draining this account
   inFlight.add(accountId);
 
@@ -168,11 +169,25 @@ async function drainAccount(accountId: string): Promise<void> {
     }
 
     let sequence: bigint | null = null;
+    const nextAttempts = tx.attempts + 1;
+    const maxAttempts = tx.maxAttempts ?? MAX_ATTEMPTS;
 
     try {
       sequence = await acquireSequence(accountId, {
         fetchNetworkSequence: () =>
           fetchNetworkSequenceForAccount(accountId),
+      });
+
+      // Persist transition to 'submitting' before hitting RPC so a mid-submit crash
+      // is detectable and recoverable on startup without double-submitting.
+      await prisma.transactionQueue.update({
+        where: { id: tx.id },
+        data: {
+          status: 'submitting',
+          sequence,
+          submittedAt: new Date(),
+          attempts: nextAttempts,
+        },
       });
 
       const txHash = await submitToSorobanRPC({
@@ -191,9 +206,8 @@ async function drainAccount(accountId: string): Promise<void> {
             status: 'confirmed',
             txHash,
             sequence,
-            submittedAt: new Date(),
             confirmedAt: new Date(),
-            attempts: tx.attempts + 1,
+            error: null,
           },
         }),
         // Persist SorobanTransaction record
@@ -227,8 +241,7 @@ async function drainAccount(accountId: string): Promise<void> {
         }
       }
 
-      const nextAttempts = tx.attempts + 1;
-      const exhausted = nextAttempts >= MAX_ATTEMPTS;
+      const exhausted = nextAttempts >= maxAttempts;
 
       await prisma.transactionQueue.update({
         where: { id: tx.id },
@@ -265,7 +278,74 @@ async function drainAccount(accountId: string): Promise<void> {
 let drainerTimer: ReturnType<typeof setInterval> | null = null;
 let startedAt: number | null = null;
 
-async function drainerTick(): Promise<void> {
+/**
+ * Recovers transactions left in `'submitting'` state after an unclean process
+ * crash. Rows whose `txHash` was already recorded are marked `'confirmed'`;
+ * rows that have exhausted `maxAttempts` are marked `'failed'`; all others are
+ * returned to `'pending'` so the drainer retries them without dropping work.
+ */
+export async function recoverStaleTransactions(
+  staleThresholdMs: number = DEFAULT_STALE_SUBMITTING_MS,
+): Promise<{ requeued: number; failed: number; confirmed: number }> {
+  const cutoff = new Date(Date.now() - staleThresholdMs);
+  const stale = await prisma.transactionQueue.findMany({
+    where: {
+      status: 'submitting',
+      OR: [
+        { submittedAt: null },
+        { submittedAt: { lte: cutoff } },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  let requeued = 0;
+  let failed = 0;
+  let confirmed = 0;
+
+  for (const tx of stale) {
+    if (tx.txHash) {
+      await prisma.transactionQueue.update({
+        where: { id: tx.id },
+        data: {
+          status: 'confirmed',
+          confirmedAt: tx.confirmedAt ?? new Date(),
+          error: null,
+        },
+      });
+      confirmed += 1;
+      continue;
+    }
+
+    const maxAttempts = tx.maxAttempts ?? MAX_ATTEMPTS;
+    if (tx.attempts >= maxAttempts) {
+      await prisma.transactionQueue.update({
+        where: { id: tx.id },
+        data: {
+          status: 'failed',
+          error: 'Recovered after crash: max submission attempts exhausted',
+        },
+      });
+      failed += 1;
+    } else {
+      await prisma.transactionQueue.update({
+        where: { id: tx.id },
+        data: {
+          status: 'pending',
+          error: 'Recovered from interrupted submission after crash',
+        },
+      });
+      if (tx.sequence != null) {
+        await releaseSequenceBack(tx.accountId, tx.sequence);
+      }
+      requeued += 1;
+    }
+  }
+
+  return { requeued, failed, confirmed };
+}
+
+export async function drainerTick(): Promise<void> {
   const redis = getRedisClient();
   const lockKey = 'soroban:drainer:lock';
   let lockAcquired = false;
@@ -312,6 +392,10 @@ async function drainerTick(): Promise<void> {
 export function startDrainer(): void {
   if (drainerTimer != null) return;
   startedAt = Date.now();
+  // Recover any transactions left in 'submitting' from a prior crash
+  recoverStaleTransactions(0).catch((e) =>
+    console.error('[drainer] startup recovery failed:', e),
+  );
   drainerTimer = setInterval(() => {
     drainerTick().catch((e) => console.error('[drainer] uncaught:', e));
   }, DRAIN_INTERVAL_MS);

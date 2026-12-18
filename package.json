@@ -33,6 +33,7 @@
     "prepare": "husky",
     "postinstall": "prisma generate",
     "contracts:bindings": "./scripts/generate-contract-bindings.sh",
+    "contracts:bindings:check": "./scripts/generate-contract-bindings.sh && test -z \"$(git status --porcelain -- packages/contracts-ts)\"",
     "kyc:rotate-key": "tsx scripts/rotate-kyc-key.ts",
     "kyc:rekey": "tsx server/jobs/rekey-kyc.ts",
     "kyc:cleanup-uploads": "tsx server/jobs/cleanup-kyc-uploads.ts",
