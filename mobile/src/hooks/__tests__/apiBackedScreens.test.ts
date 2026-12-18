@@ -103,6 +103,32 @@ describe('freelancer directory', () => {
   });
 });
 
+describe('translation', () => {
+  it('posts arbitrary text to /api/translate', async () => {
+    respond(200, { translatedText: 'Hola' });
+
+    await expect(
+      apiClient.translateMessage({ text: 'Hello world', sourceLocale: 'en', targetLocale: 'es' }),
+    ).resolves.toEqual({ translatedText: 'Hola' });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/translate$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({
+      text: 'Hello world',
+      sourceLocale: 'en',
+      targetLocale: 'es',
+    });
+  });
+
+  it('surfaces backend failures to the translation service', async () => {
+    respond(503, { error: 'Translation unavailable' });
+    await expect(
+      apiClient.translateMessage({ text: 'Hello', targetLocale: 'es' }),
+    ).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
 describe('release build', () => {
   it.each(['MessagingScreen.tsx', 'FreelancerDirectoryScreen.tsx'])('%s has no MOCK_ constants', (file) => {
     const src = fs.readFileSync(path.join(__dirname, '../../screens', file), 'utf8');

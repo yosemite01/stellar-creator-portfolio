@@ -203,7 +203,7 @@ const de = {
     translate: 'Übersetzen',
     showOriginal: 'Original anzeigen',
     translating: 'Übersetze…',
-    translationFailed: 'Übersetzung fehlgeschlagen',
+    translationUnavailable: 'Übersetzung nicht verfügbar',
     translateTo: 'Übersetzen nach',
     activeNow: 'Jetzt aktiv',
     typing: 'tippt…',
