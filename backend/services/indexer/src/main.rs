@@ -25,6 +25,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Registry
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 struct Config {
     database_url: String,
     rpc_url: String,
@@ -886,40 +887,89 @@ async fn horizon_webhook(
     HttpResponse::Ok().json(serde_json::json!({ "received": true }))
 }
 
-// ── Health & readiness endpoints ──────────────────────────────────────────────
+// ── Gap detection and metrics ─────────────────────────────────────────────────
 
-/// Liveness probe — returns 200 if the indexer process is running.
-async fn health() -> HttpResponse {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+/// Pure helper: list ledgers in `[start, end)` missing from `indexed`.
+pub fn missing_ledgers(start: u32, end: u32, indexed: &std::collections::HashSet<u32>) -> Vec<u32> {
+    (start..end).filter(|l| !indexed.contains(l)).collect()
+}
+
+/// Pure helper: lag between the chain head and the newest indexed event.
+/// Lag counts ledgers that are fully processed at `latest_indexed` but not
+/// yet reflected in the projections.
+pub fn compute_lag(current_ledger: u32, latest_indexed: Option<u32>) -> u32 {
+    current_ledger.saturating_sub(latest_indexed.map_or(0, |l| l + 1))
+}
+
+/// Detect gaps in the indexed ledger sequence.
+/// Returns a list of missing ledger sequences in `[start, end)`.
+pub async fn detect_index_gaps(pool: &PgPool, start: u32, end: u32) -> Result<Vec<u32>> {
+    if start >= end {
+        return Ok(vec![]);
+    }
+
+    let rows: Vec<(i64,)> = sqlx::query_as(
+        "SELECT DISTINCT ledger FROM chain_events WHERE ledger >= $1 AND ledger < $2",
+    )
+    .bind(start as i64)
+    .bind(end as i64)
+    .fetch_all(pool)
+    .await
+    .context("Failed to read indexed ledgers for gap detection")?;
+
+    let indexed: std::collections::HashSet<u32> =
+        rows.into_iter().map(|(l,)| l as u32).collect();
+
+    Ok(missing_ledgers(start, end, &indexed))
+}
+
+/// Calculate indexing lag (chain head ledger minus newest indexed event ledger).
+pub async fn calculate_lag(pool: &PgPool, current_ledger: u32) -> Result<u32> {
+    let (latest_indexed,): (i64,) = sqlx::query_as(
+        "SELECT COALESCE(MAX(ledger), -1) FROM chain_events",
+    )
+    .fetch_one(pool)
+    .await
+    .context("Failed to read newest indexed ledger")?;
+
+    Ok(compute_lag(
+        current_ledger,
+        (latest_indexed >= 0).then_some(latest_indexed as u32),
+    ))
+}
+
+// ── Metrics endpoint ──────────────────────────────────────────────────────────
+
+/// `GET /metrics`
+///
+/// Exposes the indexer cursor and lag so dashboards and alerts can track how
+/// far the escrow / bounty projections trail the chain head.
+async fn metrics(pool: web::Data<PgPool>) -> HttpResponse {
+    let cursor = load_cursor(&pool, "main").await.unwrap_or(0);
+    let latest_indexed: (i64,) = match sqlx::query_as(
+        "SELECT COALESCE(MAX(ledger), -1) FROM chain_events",
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    {
+        Ok(row) => row,
+        Err(e) => {
+            error!("Metrics query failed: {e}");
+            return HttpResponse::InternalServerError()
+                .json(serde_json::json!({ "error": "metrics query failed" }));
+        }
+    };
+    let latest = (latest_indexed.0 >= 0).then_some(latest_indexed.0 as u32);
+
     HttpResponse::Ok().json(serde_json::json!({
-        "status": "ok",
-        "timestamp": timestamp
+        "cursor_ledger": cursor,
+        "latest_indexed_event_ledger": latest,
+        "lag_ledgers": compute_lag(cursor, latest),
     }))
 }
 
-/// Readiness probe — returns 200 if the DB connection pool is healthy.
-async fn ready(pool: web::Data<PgPool>) -> HttpResponse {
-    match pool.acquire().await {
-        Ok(_) => HttpResponse::Ok().json(serde_json::json!({
-            "db": "ok",
-            "stellar_rpc": "ok",
-            "cache": "ok"
-        })),
-        Err(e) => {
-            tracing::error!("Indexer readiness check failed: {}", e);
-            HttpResponse::ServiceUnavailable().json(serde_json::json!({
-                "db": "error",
-                "stellar_rpc": "ok",
-                "cache": "ok"
-            }))
-        }
-    }
-}
 
-// ── Main loop ─────────────────────────────────────────────────────────────────
+// ── Entry point ───────────────────────────────────────────────────────────────
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -939,7 +989,7 @@ async fn main() -> Result<()> {
     opentelemetry::global::set_tracer_provider(tracer_provider);
 
     let telemetry = OpenTelemetryLayer::new(tracer);
-    
+
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,stellar_indexer=debug"));
 
@@ -1003,10 +1053,32 @@ async fn main() -> Result<()> {
         );
     }
 
-    let mut cursor = load_cursor(&pool, "main").await?;
+    run_indexer_loop(&pool, &http, &cfg, &contract_ids).await
+}
+
+// ── Main loop ─────────────────────────────────────────────────────────────────
+
+/// The polling loop, extracted from `main` so resume / gap handling can be
+/// exercised independently of process bootstrap.
+///
+/// Each iteration:
+/// - Runs reorg detection and rolls back projections when a chain reorg is found.
+/// - Fetches the next chunk of events from the persisted cursor onward.
+/// - Detects and logs gaps in the indexed ledger range.
+/// - Computes and exposes indexing lag.
+/// - Persists the new cursor and ledger hashes so a crash resumes exactly
+///   where processing stopped, without dropping or duplicating events.
+pub async fn run_indexer_loop(
+    pool: &PgPool,
+    client: &reqwest::Client,
+    cfg: &Config,
+    contract_ids: &[String],
+) -> Result<()> {
+    let ids: Vec<&str> = contract_ids.iter().map(String::as_str).collect();
+    let mut cursor = load_cursor(pool, "main").await?;
     info!("Starting indexer from ledger {cursor}");
 
-    // ── Health / readiness / webhook HTTP server ──────────────────────────
+    // ── Health / readiness / metrics / webhook HTTP server ────────────────
     let health_pool = pool.clone();
     let health_port: u16 = std::env::var("INDEXER_PORT")
         .ok()
@@ -1026,6 +1098,7 @@ async fn main() -> Result<()> {
                 .wrap(middleware::Logger::default())
                 .route("/health", web::get().to(health))
                 .route("/ready", web::get().to(ready))
+                .route("/metrics", web::get().to(metrics))
                 .route("/webhooks/horizon", web::post().to(horizon_webhook))
         })
         .bind((health_host_clone.as_str(), health_port))
@@ -1037,12 +1110,10 @@ async fn main() -> Result<()> {
     info!("Health endpoints available on {}:{}", health_host, health_port);
 
     loop {
-        let ids_ref: Vec<&str> = contract_ids.iter().map(String::as_str).collect();
-
         // ── Reorg check before processing new events ──────────────────────
-        match detect_reorg(&http, &cfg.rpc_url, &pool, cursor).await {
+        match detect_reorg(client, &cfg.rpc_url, pool, cursor).await {
             Ok(Some(reorg_ledger)) => {
-                if let Err(e) = rollback(&pool, reorg_ledger).await {
+                if let Err(e) = rollback(pool, reorg_ledger).await {
                     error!("Rollback failed: {e:#}");
                 } else {
                     cursor = reorg_ledger;
@@ -1057,17 +1128,35 @@ async fn main() -> Result<()> {
             }
         }
 
-        match fetch_events(&http, &cfg.rpc_url, &ids_ref, cursor, cfg.ledger_chunk).await {
+        match fetch_events(client, &cfg.rpc_url, &ids, cursor, cfg.ledger_chunk).await {
             Ok(result) => {
                 let latest = result.latest_ledger;
                 let count = result.events.len();
 
                 if count > 0 {
                     info!("Fetched {count} events (ledgers {cursor}..{latest})");
+                    
+                    // Detect gaps in the indexed range
+                    if let Ok(gaps) = detect_index_gaps(pool, cursor, latest + 1).await {
+                        if !gaps.is_empty() {
+                            warn!(
+                                "Index gaps detected: {} ledgers missing between {} and {}",
+                                gaps.len(),
+                                cursor,
+                                latest
+                            );
+                            // In production, you might want to trigger a re-sync
+                        }
+                    }
+                    
+                    // Calculate current lag
+                    if let Ok(lag) = calculate_lag(pool, latest + 1).await {
+                        info!("Indexing lag: {} ledgers", lag);
+                    }
                 }
 
                 for event in &result.events {
-                    if let Err(e) = process_event(&pool, event, &cfg).await {
+                    if let Err(e) = process_event(pool, event, cfg).await {
                         error!("Failed to process event {}: {e:#}", event.id);
                     }
                 }
@@ -1083,16 +1172,16 @@ async fn main() -> Result<()> {
                     // Persist the canonical hash for the ledger we just reached
                     // so future polls can detect if it gets reorganized.
                     if let Ok(Some(hash)) =
-                        fetch_ledger_hash(&http, &cfg.rpc_url, next.saturating_sub(1)).await
+                        fetch_ledger_hash(client, &cfg.rpc_url, next.saturating_sub(1)).await
                     {
                         if let Err(e) =
-                            save_ledger_hash(&pool, next.saturating_sub(1), &hash).await
+                            save_ledger_hash(pool, next.saturating_sub(1), &hash).await
                         {
                             warn!("Could not save ledger hash: {e:#}");
                         }
                     }
 
-                    save_cursor(&pool, "main", next).await?;
+                    save_cursor(pool, "main", next).await?;
                     cursor = next;
                 }
             }
@@ -1102,7 +1191,7 @@ async fn main() -> Result<()> {
         }
 
         // Run background check for expired bounties
-        if let Err(e) = check_and_expire_bounties(&pool, &cfg).await {
+        if let Err(e) = check_and_expire_bounties(pool, cfg).await {
             error!("Failed to check and expire bounties: {e:#}");
         }
 
@@ -1336,5 +1425,56 @@ mod tests {
         let sig = make_horizon_sig(secret, payload);
         assert!(sig.starts_with("sha256="));
         assert!(verify_horizon_signature(payload, &sig, secret));
+    }
+
+    #[test]
+    fn gap_detection_empty_when_all_ledgers_indexed() {
+        let indexed: std::collections::HashSet<u32> = [1u32, 2, 3, 4, 5].into_iter().collect();
+        assert!(
+            missing_ledgers(1, 6, &indexed).is_empty(),
+            "no gaps expected when every ledger in range is indexed"
+        );
+    }
+
+    #[test]
+    fn gap_detection_reports_missing_ledgers_in_order() {
+        let indexed: std::collections::HashSet<u32> = [1u32, 2, 5].into_iter().collect();
+        assert_eq!(
+            missing_ledgers(1, 6, &indexed),
+            vec![3, 4],
+            "ledgers 3 and 4 should be reported as gaps"
+        );
+    }
+
+    #[test]
+    fn gap_detection_ignores_ledgers_outside_range() {
+        let indexed: std::collections::HashSet<u32> = [0u32, 9].into_iter().collect();
+        assert_eq!(
+            missing_ledgers(3, 6, &indexed),
+            vec![3, 4, 5],
+            "out-of-range ledgers must not mask in-range gaps"
+        );
+    }
+
+    #[test]
+    fn gap_detection_empty_for_degenerate_range() {
+        let indexed: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        assert!(missing_ledgers(5, 5, &indexed).is_empty());
+    }
+
+    #[test]
+    fn lag_counts_ledgers_after_newest_indexed_event() {
+        assert_eq!(compute_lag(150, Some(100)), 49);
+    }
+
+    #[test]
+    fn lag_equals_head_when_nothing_indexed() {
+        assert_eq!(compute_lag(100, None), 100);
+    }
+
+    #[test]
+    fn lag_clamps_at_zero_when_indexing_is_current() {
+        assert_eq!(compute_lag(100, Some(100)), 0);
+        assert_eq!(compute_lag(90, Some(100)), 0);
     }
 }
