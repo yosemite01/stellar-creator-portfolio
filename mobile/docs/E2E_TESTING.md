@@ -1,11 +1,13 @@
 # Mobile E2E Tests (Maestro)
 
-Issue #1623. Two flows, both under `.maestro/`:
+Issue #1623. Three flows, all under `.maestro/`:
 
 - `sign-in-flow.yaml` — onboarding → register → "Sign in" link → login →
   authenticated.
 - `browse-bounties-flow.yaml` — the Explore screen's search/filter and
   empty-state behaviour.
+- `payment-complete-flow.yaml` — sign-in → bounty browsing → bounty detail →
+  payment → PaymentCompleteScreen (success and failure modes).
 
 ## Why "e2e" is a separate build profile
 
@@ -37,6 +39,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 curl -Ls "https://get.maestro.mobile.dev" | bash  # once
 maestro test .maestro/sign-in-flow.yaml
 maestro test .maestro/browse-bounties-flow.yaml
+maestro test .maestro/payment-complete-flow.yaml
 ```
 
 ### iOS (simulator)
@@ -47,6 +50,7 @@ npx expo prebuild --platform ios
 EXPO_PUBLIC_APP_VARIANT=e2e EXPO_PUBLIC_E2E_TEST_MODE=1 npx expo run:ios --configuration Debug
 maestro test .maestro/sign-in-flow.yaml
 maestro test .maestro/browse-bounties-flow.yaml
+maestro test .maestro/payment-complete-flow.yaml
 ```
 
 (CI currently only runs the Android job — see
@@ -56,11 +60,11 @@ platform-agnostic.)
 
 ## What isn't covered
 
-Google sign-in (`useGoogleAuth.ts`) is not part of either flow: it isn't
+Google sign-in (`useGoogleAuth.ts`) is not part of any flow: it isn't
 wired into any screen yet (nothing in `src/screens/` or `app/` calls
 `useGoogleAuth().signIn()`), and even once it is, driving a real Google
 account-consent screen from a CI emulator is a different, harder problem
-than this issue's "sign-in and bounty browsing" flows — it needs a test
+than this issue's "sign-in, bounty browsing, and payments" flows — it needs a test
 Google account, consent-screen automation, and per-platform
 `GOOGLE_*_CLIENT_ID` values, none of which exist yet. See the updated TODO
 in `src/hooks/useGoogleAuth.ts`.
