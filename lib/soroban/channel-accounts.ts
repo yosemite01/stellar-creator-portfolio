@@ -1,316 +1,237 @@
+import { Keypair, TransactionBuilder, Networks, BASE_FEE, Operation, Asset, Horizon } from '@stellar/stellar-sdk';
+
 /**
- * Channel Accounts Pool for Parallel Soroban Transaction Submission (#1729)
+ * Channel account pool for Soroban transaction submission.
  *
- * Problem
- * -------
- * All platform-signed transactions share one source account, which serialises
- * throughput to one transaction per ledger (~5 s) because each transaction must
- * use a strictly incrementing sequence number on that single account.
- *
- * Solution
- * --------
- * Pre-fund N "channel" accounts and treat each as an independent sequence
- * counter. The pool hands out an idle channel account to each concurrent
- * submission, allowing up to N transactions per ledger in parallel. Each
- * channel is leased for the duration of one transaction and then returned.
- *
- * The pool is backed by Redis for cross-process coordination. Without Redis
- * (local dev / tests) it falls back to an in-process Map so the abstraction
- * stays usable in all environments.
- *
- * Usage
- * -----
- *   // At server startup:
- *   initChannelPool([
- *     { accountId: 'GCHAN1…', secretKey: process.env.CHANNEL_1_SECRET! },
- *     { accountId: 'GCHAN2…', secretKey: process.env.CHANNEL_2_SECRET! },
- *   ]);
- *
- *   // Per submission:
- *   const lease = await acquireChannel();
- *   try {
- *     await submitWithChannel(lease.accountId, lease.secretKey, tx);
- *   } finally {
- *     await releaseChannel(lease.leaseId);
- *   }
- *
- * Ops notes
- * ---------
- * - Channel accounts must be pre-funded on-chain (minimum base reserve + fees).
- * - Add more channels by calling `initChannelPool` with a larger list; the pool
- *   is append-only so existing leases are not disturbed.
- * - Lease TTL is 60 s; a crashed worker that never called releaseChannel will
- *   have its lease expire automatically so the channel is not stranded.
+ * Monitors channel account balances, auto-tops-up from a treasury account
+ * within configured limits, and emits alerts when balances fall below
+ * thresholds.
  */
 
-import { getRedisClient } from '@/lib/storage/redis';
-
-// ── Types ──────────────────────────────────────────────────────────────────────
+export interface ChannelAccountConfig {
+  /** Minimum balance (in stroops) before an alert is emitted. */
+  lowBalanceThreshold: number;
+  /** Target balance (in stroops) to top up to when below threshold. */
+  targetBalance: number;
+  /** Maximum amount (in stroops) that can be topped up per account per window. */
+  maxTopUpPerAccount: number;
+  /** Maximum total top-up (in stroops) across all accounts per window. */
+  maxTotalTopUp: number;
+  /** Window duration in milliseconds for top-up limits. */
+  topUpWindowMs: number;
+  /** Treasury secret key for funding channel accounts. */
+  treasurySecret?: string;
+  /** Horizon server URL. */
+  horizonUrl: string;
+  /** Network passphrase. */
+  networkPassphrase: string;
+}
 
 export interface ChannelAccount {
-  /** Stellar public key (G…) of this channel account. */
-  accountId: string;
-  /** Ed25519 secret key (S…) — never logged, only held in memory. */
+  publicKey: string;
   secretKey: string;
+  balance: number;
+  lastTopUpAt: number;
+  topUpInWindow: number;
 }
 
-export interface ChannelLease {
-  /** Opaque lease ID used to release the channel. */
-  leaseId: string;
-  accountId: string;
-  secretKey: string;
-  /** Epoch ms when this lease was granted. */
-  acquiredAt: number;
+export interface BalanceAlert {
+  publicKey: string;
+  balance: number;
+  threshold: number;
+  timestamp: number;
+  message: string;
 }
 
-export interface PoolStats {
-  total: number;
-  idle: number;
-  leased: number;
+export type AlertHandler = (alert: BalanceAlert) => void;
+
+export interface TopUpResult {
+  publicKey: string;
+  amount: number;
+  success: boolean;
+  error?: string;
 }
 
-// ── Constants ──────────────────────────────────────────────────────────────────
+const DEFAULT_CONFIG: Partial<ChannelAccountConfig> = {
+  lowBalanceThreshold: 1_000_000, // 0.1 XLM in stroops
+  targetBalance: 5_000_000, // 0.5 XLM in stroops
+  maxTopUpPerAccount: 10_000_000, // 1 XLM per account per window
+  maxTotalTopUp: 50_000_000, // 5 XLM total per window
+  topUpWindowMs: 60 * 60 * 1000, // 1 hour
+};
 
-/** Redis key prefix for channel leases. */
-const LEASE_KEY_PREFIX = 'soroban:channel:lease:';
-/** Redis key for the idle-channel set. */
-const IDLE_SET_KEY = 'soroban:channel:idle';
-/** Lease TTL — a lease not explicitly released expires after this many seconds. */
-const LEASE_TTL_SECS = 60;
-/** How many times to retry acquiring a channel before giving up. */
-const ACQUIRE_MAX_RETRIES = 20;
-/** Delay between acquire retries in ms. */
-const ACQUIRE_RETRY_DELAY_MS = 300;
+export class ChannelAccountPool {
+  private accounts: Map<string, ChannelAccount> = new Map();
+  private config: ChannelAccountConfig;
+  private alertHandlers: AlertHandler[] = [];
+  private totalTopUpInWindow = 0;
+  private windowStart = Date.now();
+  private server: Horizon.Server;
 
-// ── In-process fallback (no Redis) ────────────────────────────────────────────
+  constructor(config: ChannelAccountConfig) {
+    this.config = { ...DEFAULT_CONFIG, ...config } as ChannelAccountConfig;
+    this.server = new Horizon.Server(this.config.horizonUrl);
+  }
 
-interface InProcLease {
-  accountId: string;
-  secretKey: string;
-  expiresAt: number;
-}
+  /** Register a channel account for monitoring. */
+  addAccount(secretKey: string): ChannelAccount {
+    const keypair = Keypair.fromSecret(secretKey);
+    const account: ChannelAccount = {
+      publicKey: keypair.publicKey(),
+      secretKey,
+      balance: 0,
+      lastTopUpAt: 0,
+      topUpInWindow: 0,
+    };
+    this.accounts.set(account.publicKey, account);
+    return account;
+  }
 
-const inProcIdle = new Map<string, ChannelAccount>(); // accountId → channel
-const inProcLeases = new Map<string, InProcLease>();  // leaseId   → lease
+  /** Register an alert handler. */
+  onAlert(handler: AlertHandler): void {
+    this.alertHandlers.push(handler);
+  }
 
-// ── Registry ──────────────────────────────────────────────────────────────────
+  /** Get all monitored accounts. */
+  getAccounts(): ChannelAccount[] {
+    return Array.from(this.accounts.values());
+  }
 
-/** Master list of all channel accounts registered with this process. */
-const registry = new Map<string, ChannelAccount>();
+  /** Fetch the current balance of a channel account from Horizon. */
+  async fetchBalance(publicKey: string): Promise<number> {
+    try {
+      const account = await this.server.loadAccount(publicKey);
+      const nativeBalance = account.balances.find(
+        (b) => b.asset_type === 'native'
+      );
+      return nativeBalance ? Math.floor(parseFloat(nativeBalance.balance) * 1e7) : 0;
+    } catch {
+      return 0;
+    }
+  }
 
-// ── Public API ─────────────────────────────────────────────────────────────────
+  /**
+   * Monitor all channel accounts: refresh balances, emit alerts for low
+   * balances, and auto-top-up from treasury within configured limits.
+   */
+  async monitorAndTopUp(): Promise<TopUpResult[]> {
+    this.resetWindowIfNeeded();
+    const results: TopUpResult[] = [];
 
-/**
- * Register channel accounts and mark them idle in the pool.
- *
- * Safe to call multiple times — accounts already in the pool are skipped.
- * Call this once at server startup before any transactions are submitted.
- */
-export async function initChannelPool(channels: ChannelAccount[]): Promise<void> {
-  const redis = getRedisClient();
+    for (const account of this.accounts.values()) {
+      const balance = await this.fetchBalance(account.publicKey);
+      account.balance = balance;
 
-  for (const ch of channels) {
-    if (registry.has(ch.accountId)) continue;
-    registry.set(ch.accountId, ch);
+      if (balance < this.config.lowBalanceThreshold) {
+        this.emitAlert({
+          publicKey: account.publicKey,
+          balance,
+          threshold: this.config.lowBalanceThreshold,
+          timestamp: Date.now(),
+          message: `Channel account ${account.publicKey} balance (${balance} stroops) is below threshold (${this.config.lowBalanceThreshold} stroops)`,
+        });
 
-    if (redis) {
-      // Add to the Redis idle set only if not already leased.
-      const leaseKey = `${LEASE_KEY_PREFIX}${ch.accountId}`;
-      const isLeased = await redis.exists(leaseKey);
-      if (!isLeased) {
-        await redis.sadd(IDLE_SET_KEY, ch.accountId);
+        if (this.config.treasurySecret) {
+          const result = await this.topUpAccount(account);
+          results.push(result);
+        }
       }
-    } else {
-      inProcIdle.set(ch.accountId, ch);
-    }
-  }
-}
-
-/**
- * Acquire an idle channel account lease.
- *
- * Blocks (with retries) until a channel is available or the retry limit is
- * exhausted, at which point it throws. The caller must call `releaseChannel`
- * in a finally block to return the channel to the pool.
- *
- * @throws if no channel becomes available within the retry window.
- */
-export async function acquireChannel(): Promise<ChannelLease> {
-  const redis = getRedisClient();
-
-  for (let attempt = 0; attempt < ACQUIRE_MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      await delay(ACQUIRE_RETRY_DELAY_MS);
     }
 
-    const lease = redis
-      ? await acquireViaRedis(redis)
-      : acquireInProc();
-
-    if (lease) return lease;
+    return results;
   }
 
-  throw new Error(
-    `[channel-pool] No idle channel available after ${ACQUIRE_MAX_RETRIES} attempts ` +
-    `(${registry.size} channels registered, all leased). ` +
-    `Add more channel accounts or increase LEASE_TTL_SECS.`,
-  );
-}
+  /** Attempt to top up a single account from treasury within limits. */
+  private async topUpAccount(account: ChannelAccount): Promise<TopUpResult> {
+    const deficit = this.config.targetBalance - account.balance;
+    if (deficit <= 0) {
+      return { publicKey: account.publicKey, amount: 0, success: true };
+    }
 
-/**
- * Release a channel lease, returning the account to the idle pool.
- *
- * Safe to call with a lease that has already expired — the operation is a
- * no-op in that case.
- */
-export async function releaseChannel(leaseId: string): Promise<void> {
-  const redis = getRedisClient();
+    // Enforce per-account limit
+    const perAccountRemaining = Math.max(
+      0,
+      this.config.maxTopUpPerAccount - account.topUpInWindow
+    );
+    // Enforce total limit
+    const totalRemaining = Math.max(
+      0,
+      this.config.maxTotalTopUp - this.totalTopUpInWindow
+    );
 
-  if (redis) {
-    await releaseViaRedis(redis, leaseId);
-  } else {
-    releaseInProc(leaseId);
-  }
-}
+    const amount = Math.min(deficit, perAccountRemaining, totalRemaining);
+    if (amount <= 0) {
+      return {
+        publicKey: account.publicKey,
+        amount: 0,
+        success: false,
+        error: 'Top-up limit reached',
+      };
+    }
 
-/**
- * Snapshot of pool utilisation for health/dashboard endpoints.
- */
-export async function getPoolStats(): Promise<PoolStats> {
-  const redis = getRedisClient();
-  const total = registry.size;
-
-  if (redis) {
-    const idleCount = await redis.scard(IDLE_SET_KEY);
-    return { total, idle: idleCount, leased: total - idleCount };
-  }
-
-  // Expire stale in-proc leases first so stats are accurate.
-  expireInProcLeases();
-  const idle = inProcIdle.size;
-  return { total, idle, leased: total - idle };
-}
-
-/**
- * Run `fn` with an acquired channel account, releasing it automatically.
- *
- * ```ts
- * const txHash = await withChannel(async ({ accountId, secretKey }) => {
- *   return submitSorobanTx(accountId, secretKey, payload);
- * });
- * ```
- */
-export async function withChannel<T>(
-  fn: (lease: ChannelLease) => Promise<T>,
-): Promise<T> {
-  const lease = await acquireChannel();
-  try {
-    return await fn(lease);
-  } finally {
-    await releaseChannel(lease.leaseId);
-  }
-}
-
-// ── Redis implementation ───────────────────────────────────────────────────────
-
-type RedisClient = NonNullable<ReturnType<typeof getRedisClient>>;
-
-async function acquireViaRedis(redis: RedisClient): Promise<ChannelLease | null> {
-  // Atomically pop a member from the idle set.
-  const accountId = await redis.spop(IDLE_SET_KEY);
-  if (!accountId) return null;
-
-  const ch = registry.get(accountId);
-  if (!ch) {
-    // Stale entry in Redis — the account was removed from registry after it
-    // was added to the set.  Skip it; next iteration will try another.
-    return null;
-  }
-
-  const leaseId = `${accountId}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-  const leaseKey = `${LEASE_KEY_PREFIX}${accountId}`;
-
-  // Record the lease with TTL so a crashed worker cannot strand the channel.
-  await redis.set(leaseKey, leaseId, 'EX', LEASE_TTL_SECS);
-
-  return { leaseId, accountId, secretKey: ch.secretKey, acquiredAt: Date.now() };
-}
-
-async function releaseViaRedis(redis: RedisClient, leaseId: string): Promise<void> {
-  // leaseId encodes the accountId as the first segment.
-  const accountId = leaseId.split(':')[0];
-  if (!accountId) return;
-
-  const leaseKey = `${LEASE_KEY_PREFIX}${accountId}`;
-  const stored = await redis.get(leaseKey);
-
-  // Only release if this lease is still the active one.
-  if (stored === leaseId || stored === null) {
-    await redis.del(leaseKey);
-    // Return the channel to the idle set only if it is still registered.
-    if (registry.has(accountId)) {
-      await redis.sadd(IDLE_SET_KEY, accountId);
+    try {
+      await this.sendPayment(account.publicKey, amount);
+      account.topUpInWindow += amount;
+      account.lastTopUpAt = Date.now();
+      this.totalTopUpInWindow += amount;
+      account.balance += amount;
+      return { publicKey: account.publicKey, amount, success: true };
+    } catch (err) {
+      return {
+        publicKey: account.publicKey,
+        amount,
+        success: false,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      };
     }
   }
-}
 
-// ── In-process fallback implementation ────────────────────────────────────────
+  /** Send a native XLM payment from treasury to a channel account. */
+  private async sendPayment(destination: string, amountStroops: number): Promise<void> {
+    if (!this.config.treasurySecret) {
+      throw new Error('Treasury secret not configured');
+    }
+    const treasuryKeypair = Keypair.fromSecret(this.config.treasurySecret);
+    const treasuryAccount = await this.server.loadAccount(treasuryKeypair.publicKey());
 
-function acquireInProc(): ChannelLease | null {
-  expireInProcLeases();
+    const transaction = new TransactionBuilder(treasuryAccount, {
+      fee: BASE_FEE,
+      networkPassphrase: this.config.networkPassphrase,
+    })
+      .addOperation(
+        Operation.payment({
+          destination,
+          asset: Asset.native(),
+          amount: (amountStroops / 1e7).toFixed(7),
+        })
+      )
+      .setTimeout(30)
+      .build();
 
-  const entry = inProcIdle.entries().next().value as [string, ChannelAccount] | undefined;
-  if (!entry) return null;
-
-  const [accountId, ch] = entry;
-  inProcIdle.delete(accountId);
-
-  const leaseId = `${accountId}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-  inProcLeases.set(leaseId, {
-    accountId,
-    secretKey: ch.secretKey,
-    expiresAt: Date.now() + LEASE_TTL_SECS * 1000,
-  });
-
-  return { leaseId, accountId, secretKey: ch.secretKey, acquiredAt: Date.now() };
-}
-
-function releaseInProc(leaseId: string): void {
-  const lease = inProcLeases.get(leaseId);
-  if (!lease) return;
-
-  inProcLeases.delete(leaseId);
-  const ch = registry.get(lease.accountId);
-  if (ch) {
-    inProcIdle.set(lease.accountId, ch);
+    transaction.sign(treasuryKeypair);
+    await this.server.submitTransaction(transaction);
   }
-}
 
-function expireInProcLeases(): void {
-  const now = Date.now();
-  for (const [leaseId, lease] of inProcLeases) {
-    if (lease.expiresAt <= now) {
-      inProcLeases.delete(leaseId);
-      const ch = registry.get(lease.accountId);
-      if (ch && !inProcIdle.has(lease.accountId)) {
-        inProcIdle.set(lease.accountId, ch);
+  /** Emit an alert to all registered handlers. */
+  private emitAlert(alert: BalanceAlert): void {
+    for (const handler of this.alertHandlers) {
+      try {
+        handler(alert);
+      } catch {
+        // Alert handler errors should not break monitoring
       }
     }
   }
-}
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Remove all channels from the pool — intended for tests only.
- * @internal
- */
-export function __resetChannelPoolForTests(): void {
-  registry.clear();
-  inProcIdle.clear();
-  inProcLeases.clear();
+  /** Reset the top-up window if the configured duration has elapsed. */
+  private resetWindowIfNeeded(): void {
+    const now = Date.now();
+    if (now - this.windowStart >= this.config.topUpWindowMs) {
+      this.windowStart = now;
+      this.totalTopUpInWindow = 0;
+      for (const account of this.accounts.values()) {
+        account.topUpInWindow = 0;
+      }
+    }
+  }
 }

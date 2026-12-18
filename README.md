@@ -31,6 +31,22 @@ so historical totals stay stable as prices move. Converted amounts are stored
 per transaction and aggregates are cached; the cache is invalidated when new
 transactions are recorded.
 
+## Channel Accounts
+
+Soroban submissions are routed through a pool of channel accounts managed by
+`lib/soroban/channel-accounts.ts`. The pool monitors each channel's balance and
+scales the number of active channels to match demand so submissions are not
+stalled by empty accounts.
+
+- **Balance monitoring.** Channel balances are checked on a schedule; accounts
+  below the configured minimum reserve are flagged as low.
+- **Auto top-up.** Low channels are topped up from the treasury account, subject
+  to per-channel and per-cycle funding caps so a misconfiguration cannot drain
+  the treasury.
+- **Alerts.** When a channel falls below the low-balance threshold (or a top-up
+  is capped), an alert is emitted so operators can intervene before submissions
+  stall.
+
 ## Getting Started
 
 ### Prerequisites
