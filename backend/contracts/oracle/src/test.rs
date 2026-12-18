@@ -449,3 +449,47 @@ fn to_micro_usd_scales_both_directions() {
     assert_eq!(to_micro_usd(12, 2), 120_000);
     assert_eq!(to_micro_usd(7, 6), 7);
 }
+
+#[test]
+fn custom_max_age_rejects_stale_reporter_feed() {
+    let (env, client, admin, _oracle) = setup();
+    client.initialize(&admin);
+    let r1 = Address::generate(&env);
+    let r2 = Address::generate(&env);
+    client.add_reporter(&admin, &r1);
+    client.add_reporter(&admin, &r2);
+    client.set_quorum(&admin, &2);
+    client.set_max_age(&admin, &60);
+    assert_eq!(client.get_max_age(), 60);
+
+    client.submit_report(&r1, &100_000);
+    client.submit_report(&r2, &101_000);
+    assert!(client.try_get_price().is_ok());
+
+    advance(&env, 61);
+    assert!(client.try_get_price().is_err());
+}
+
+#[test]
+fn divergent_reporters_exceeding_deviation_bound_are_rejected() {
+    let (env, client, admin, _oracle) = setup();
+    client.initialize(&admin);
+    let r1 = Address::generate(&env);
+    let r2 = Address::generate(&env);
+    client.add_reporter(&admin, &r1);
+    client.add_reporter(&admin, &r2);
+    client.set_quorum(&admin, &2);
+    client.set_max_deviation_bps(&admin, &500); // 5%
+    assert_eq!(client.get_max_deviation_bps(), 500);
+
+    // 100_000 vs 200_000 -> median 150_000 -> both deviate 33% (> 5%) -> quorum not met
+    client.submit_report(&r1, &100_000);
+    client.submit_report(&r2, &200_000);
+    assert!(client.try_get_price().is_err());
+
+    // Bringing r2 within 5% restores valid median
+    client.submit_report(&r2, &102_000);
+    let price = client.get_price();
+    assert_eq!(price.price_micro_usd, 101_000);
+    assert_eq!(price.sources, 2);
+}
