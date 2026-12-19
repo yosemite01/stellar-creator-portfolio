@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { bountyApplicationSchema } from '@/lib/validations/bounty-application'
+import { applyOptimistically } from '@/lib/bounties/optimistic-apply'
 
 describe('bountyApplicationSchema', () => {
   it('accepts valid proposal', () => {
@@ -60,5 +61,44 @@ describe('bountyApplicationSchema', () => {
       proposal: 'a'.repeat(100),
     })
     expect(r.success).toBe(true)
+  })
+})
+
+describe('applyOptimistically', () => {
+  it('marks applied before request resolves and keeps it on success', async () => {
+    const setApplied = vi.fn()
+    const onError = vi.fn()
+    let resolveRequest: () => void = () => {}
+    const request = new Promise<void>((resolve) => {
+      resolveRequest = resolve
+    })
+
+    const pending = applyOptimistically({
+      setApplied,
+      onError,
+      request: () => request,
+    })
+
+    expect(setApplied).toHaveBeenCalledWith(true)
+    resolveRequest()
+    await pending
+    expect(setApplied).toHaveBeenLastCalledWith(true)
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('rolls back and reports error when request fails', async () => {
+    const setApplied = vi.fn()
+    const onError = vi.fn()
+    const error = new Error('network down')
+
+    await applyOptimistically({
+      setApplied,
+      onError,
+      request: () => Promise.reject(error),
+    })
+
+    expect(setApplied).toHaveBeenNthCalledWith(1, true)
+    expect(setApplied).toHaveBeenNthCalledWith(2, false)
+    expect(onError).toHaveBeenCalledWith(error)
   })
 })
