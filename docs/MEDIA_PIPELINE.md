@@ -75,6 +75,14 @@ Renditions are selected via `selectRenditionsForSource(sourceHeight)` so videos 
 | Failure Mode | Mitigation |
 | :--- | :--- |
 | Transcoder crash or corrupt video file | State transitions to `FAILED` with `errorMessage`; temporary workspace cleaned up in `finally`; user sees clear error status. |
+| Transcode hangs or stalls | Each ffmpeg invocation is bounded by a configurable timeout (`MEDIA_TRANSCODE_TIMEOUT_MS`, default 30 minutes); on timeout the process is killed and the asset is marked `FAILED` with a timeout diagnostic. |
+| Transient transcode failure | Failed ffmpeg invocations are retried with exponential backoff (`MEDIA_TRANSCODE_MAX_RETRIES`, default 2); once retries are exhausted the asset transitions to `FAILED` rather than remaining stuck in `TRANSCODING`. |
 | Hotlinking / stolen CDN URL | All playlists, `.ts` segments, posters, and thumbnails require short-lived RSA-signed URLs (`CLOUDFRONT_URL_TTL_SECONDS`, default 900s); expired or tampered signatures are rejected. |
 | Cross-user IDOR on `/api/media/transcode` | `isOwnedObjectKey()` rejects any key not scoped under the authenticated user's directory or containing `..`. |
 | Playback requested before transcoding finishes | `/api/media/[id]/playback` returns HTTP `409` with live `status` and `progress`; `AdaptiveVideoPlayer` polls automatically until `READY`. |
+
+---
+
+### Testing
+
+`__tests__/media-pipeline.test.ts` exercises `server/services/media-pipeline.ts` with a mocked ffmpeg backend, covering the happy path, timeout handling, retry exhaustion, and the guarantee that failed transcodes transition the asset to `FAILED` with an `errorMessage` instead of remaining stuck in `TRANSCODING`.

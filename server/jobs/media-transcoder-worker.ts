@@ -26,20 +26,38 @@ export async function runTranscodeWorkerBatch(batchSize = 5): Promise<{
       sourceKey: asset.sourceKey,
     });
 
-    const updated = await defaultMediaPipelineService.processAsset(asset.id, backend);
-    if (updated.status === 'FAILED') {
+    try {
+      const updated = await defaultMediaPipelineService.processAsset(asset.id, backend);
+      if (updated.status === 'FAILED') {
+        failed += 1;
+        logger.error('[media-worker] Transcoding failed', {
+          assetId: asset.id,
+          error: updated.errorMessage ?? 'unknown error',
+        });
+      } else {
+        succeeded += 1;
+        logger.info('[media-worker] Asset transitioned', {
+          assetId: asset.id,
+          status: updated.status,
+          progress: updated.progress,
+        });
+      }
+    } catch (err) {
+      // Ensure a thrown error never leaves the asset stuck in PROCESSING.
       failed += 1;
-      logger.error('[media-worker] Transcoding failed', {
+      const message = err instanceof Error ? err.message : String(err);
+      logger.error('[media-worker] Unhandled transcoding error', {
         assetId: asset.id,
-        error: updated.errorMessage ?? 'unknown error',
+        error: message,
       });
-    } else {
-      succeeded += 1;
-      logger.info('[media-worker] Asset transitioned', {
-        assetId: asset.id,
-        status: updated.status,
-        progress: updated.progress,
-      });
+      try {
+        await defaultMediaPipelineService.markFailed(asset.id, message);
+      } catch (markErr) {
+        logger.error('[media-worker] Failed to mark asset as FAILED', {
+          assetId: asset.id,
+          error: markErr instanceof Error ? markErr.message : String(markErr),
+        });
+      }
     }
   }
 
