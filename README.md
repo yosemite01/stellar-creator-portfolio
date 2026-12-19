@@ -27,3 +27,12 @@ Search is implemented in `server/services/search.ts` with shared helpers in `lib
 - **Pagination:** search results support `page` and `pageSize` (or equivalent limit/offset) parameters, with stable ordering across pages and metadata for total counts.
 
 When changing search ranking, typo tolerance, or pagination, update the fixture-based tests in `__tests__/` and keep this section in sync with user-visible behaviour.
+
+## Tracing behaviour
+
+Tracing is implemented in `server/services/tracing.ts`.
+
+- **Sampling:** trace sampling is configurable via the tracing service configuration (for example, a sampling ratio/rate) so production can reduce trace volume while tests can force full sampling.
+- **Context propagation:** the active trace context (including trace ID) is propagated to outbound `fetch` requests so downstream services can correlate spans.
+
+When changing sampling configuration or context propagation, update the tracing tests in `__tests__/` and keep this section in sync with observable behaviour.

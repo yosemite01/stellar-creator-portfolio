@@ -63,9 +63,22 @@ const ENV =
 const OTLP_ENDPOINT =
   process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4317';
 
+/**
+ * Parse and clamp a sampling ratio to the valid [0, 1] range.
+ * Invalid / non-numeric values fall back to the provided default so a typo in
+ * `OTEL_TRACE_SAMPLE_RATE` never silently disables or floods tracing.
+ */
+export function parseSampleRate(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(1, Math.max(0, parsed));
+}
+
 /** Sample rate in production: 0.1 = 10% of traces (shared with Rust services) */
-const TRACE_SAMPLE_RATE = parseFloat(
-  process.env.OTEL_TRACE_SAMPLE_RATE ?? (ENV === 'production' ? '0.1' : '1.0'),
+const TRACE_SAMPLE_RATE = parseSampleRate(
+  process.env.OTEL_TRACE_SAMPLE_RATE,
+  ENV === 'production' ? 0.1 : 1.0,
 );
 
 /** Enable OpenTelemetry (can be disabled in test environments) */
@@ -184,6 +197,37 @@ export function getTracer(): Tracer | null {
   return tracer;
 }
 
+/**
+ * Inject the active trace context into an outbound header carrier.
+ *
+ * Uses the shared W3C propagator so `traceparent` (and `tracestate`/baggage)
+ * are attached to outbound requests, letting downstream services join the
+ * same trace. Returns the carrier for convenient chaining.
+ */
+export function injectTraceContext<T extends Record<string, string>>(
+  carrier: T = {} as T,
+): T {
+  PROPAGATOR.inject(context.active(), carrier, {
+    set: (c, key, value) => {
+      (c as Record<string, string>)[key] = value;
+    },
+  });
+  return carrier;
+}
+
+/**
+ * Extract a W3C trace context from an inbound header carrier.
+ * Returns the active context when no valid `traceparent` is present.
+ */
+export function extractTraceContext(
+  carrier: Record<string, string | undefined>,
+) {
+  return PROPAGATOR.extract(context.active(), carrier, {
+    get: (c, key) => (c as Record<string, string | undefined>)[key],
+    keys: (c) => Object.keys(c),
+  });
+}
+
 // ── tRPC middleware ──────────────────────────────────────────────────────────
 
 export interface TracingMiddlewareContext {
@@ -236,7 +280,6 @@ export function tracingMiddleware<T extends TracingMiddlewareContext>(
         'rpc.system': 'trpc',
         'rpc.service': SERVICE_NAME,
         'rpc.method': opts.path,
-        'rpc.procedure_type': opts.type,
       },
     },
     parentContext,
@@ -248,11 +291,11 @@ export function tracingMiddleware<T extends TracingMiddlewareContext>(
       span.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (err) {
+      span.recordException(err as Error);
       span.setStatus({
         code: SpanStatusCode.ERROR,
         message: err instanceof Error ? err.message : String(err),
       });
-      span.recordException(err as Error);
       throw err;
     } finally {
       span.end();
@@ -263,102 +306,40 @@ export function tracingMiddleware<T extends TracingMiddlewareContext>(
 // ── Prisma middleware ────────────────────────────────────────────────────────
 
 /**
- * Middleware-style wrapper that creates a child span for every database
- * query. Prisma 7 removed `$use`, so it is wired in through
- * `prismaTracingExtension` (a `$extends` query extension) below.
- */
-export function createPrismaTracingMiddleware() {
-  return async (params: any, next: (params: any) => Promise<any>) => {
-    if (!tracer) {
-      // Tracing not initialized — pass through
-      return next(params);
-    }
-
-    const span = tracer.startSpan(`prisma.${params.model}.${params.action}`, {
-      attributes: {
-        'db.system': 'postgresql',
-        'db.operation': params.action,
-        'db.prisma.model': params.model ?? 'unknown',
-      },
-    });
-
-    return context.with(trace.setSpan(context.active(), span), async () => {
-      try {
-        const result = await next(params);
-        span.setStatus({ code: SpanStatusCode.OK });
-        return result;
-      } catch (err) {
-        span.setStatus({
-          code: SpanStatusCode.ERROR,
-          message: err instanceof Error ? err.message : String(err),
-        });
-        span.recordException(err as Error);
-        throw err;
-      } finally {
-        span.end();
-      }
-    });
-  };
-}
-
-/**
- * Prisma Client query extension that wraps every operation (model queries
- * and raw queries) in a child span via createPrismaTracingMiddleware().
+ * Prisma middleware that wraps every DB query in a child span.
  *
- * Usage in `lib/prisma.ts`:
+ * Usage in `server/db.ts`:
  * ```ts
- * const prisma = new PrismaClient({ adapter }).$extends(prismaTracingExtension);
+ * prisma.$use(prismaTracingMiddleware);
  * ```
  */
-const prismaTracingMiddleware = createPrismaTracingMiddleware();
-
-export const prismaTracingExtension = Prisma.defineExtension({
-  name: 'otel-tracing',
-  query: {
-    async $allOperations({ model, operation, args, query }) {
-      return prismaTracingMiddleware({ model, action: operation, args }, (params) =>
-        query(params.args),
-      );
-    },
-  },
-});
-
-// ── Manual instrumentation helpers ───────────────────────────────────────────
-
-/**
- * Wrap an async function with a custom span.
- *
- * @example
- * ```ts
- * const result = await withSpan('my-operation', async (span) => {
- *   span.setAttribute('user.id', userId);
- *   return await doWork();
- * });
- * ```
- */
-export async function withSpan<T>(
-  name: string,
-  fn: (span: Span) => Promise<T>,
-  attributes?: Record<string, string | number | boolean>,
-): Promise<T> {
+export async function prismaTracingMiddleware(
+  params: Prisma.MiddlewareParams,
+  next: (params: Prisma.MiddlewareParams) => Promise<unknown>,
+): Promise<unknown> {
   if (!tracer) {
-    // Tracing not initialized — execute without span
-    return fn({} as Span);
+    return next(params);
   }
 
-  const span = tracer.startSpan(name, { attributes });
+  const span = tracer.startSpan(`prisma.${params.model ?? 'raw'}.${params.action}`, {
+    attributes: {
+      'db.system': 'postgresql',
+      'db.operation': params.action,
+      'db.sql.table': params.model ?? 'unknown',
+    },
+  });
 
   return context.with(trace.setSpan(context.active(), span), async () => {
     try {
-      const result = await fn(span);
+      const result = await next(params);
       span.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (err) {
+      span.recordException(err as Error);
       span.setStatus({
         code: SpanStatusCode.ERROR,
         message: err instanceof Error ? err.message : String(err),
       });
-      span.recordException(err as Error);
       throw err;
     } finally {
       span.end();
@@ -366,63 +347,38 @@ export async function withSpan<T>(
   });
 }
 
-/**
- * Get the current active span from the async context.
- * Returns null if no span is active.
- */
-export function getCurrentSpan(): Span | null {
-  return trace.getSpan(context.active()) ?? null;
-}
+// ── Manual span helper ───────────────────────────────────────────────────────
 
 /**
- * Add an attribute to the current active span (if any).
- * Safe to call when no span is active — no-op.
+ * Run an async function inside a named span.
+ * Useful for instrumenting non-tRPC code paths (cron jobs, webhooks, etc.).
  */
-export function setAttribute(
-  key: string,
-  value: string | number | boolean,
-): void {
-  const span = getCurrentSpan();
-  if (span) {
-    span.setAttribute(key, value);
+export async function withSpan<T>(
+  name: string,
+  fn: (span: Span) => Promise<T>,
+  attributes?: Record<string, string | number | boolean>,
+): Promise<T> {
+  if (!tracer) {
+    // Tracing disabled — still need a span-like object for the callback signature
+    const noopSpan = trace.getTracer('noop').startSpan(name);
+    return fn(noopSpan);
   }
-}
 
-/**
- * Add an event (log line) to the current active span.
- */
-export function addEvent(name: string, attributes?: Record<string, string>): void {
-  const span = getCurrentSpan();
-  if (span) {
-    span.addEvent(name, attributes);
-  }
-}
-
-/**
- * Record an exception on the current active span.
- */
-export function recordException(err: Error): void {
-  const span = getCurrentSpan();
-  if (span) {
-    span.recordException(err);
-  }
-}
-
-/**
- * Extract the W3C traceparent header from the current active context.
- * Returns null if no active trace.
- *
- * Use this to manually propagate trace context to external services.
- */
-export function getTraceparent(): string | null {
-  const span = getCurrentSpan();
-  if (!span) return null;
-
-  const spanContext = span.spanContext();
-  if (!spanContext.traceId) return null;
-
-  // W3C traceparent format: version-traceId-spanId-flags
-  const version = '00';
-  const flags = spanContext.traceFlags?.toString(16).padStart(2, '0') ?? '01';
-  return `${version}-${spanContext.traceId}-${spanContext.spanId}-${flags}`;
+  const span = tracer.startSpan(name, { attributes });
+  return context.with(trace.setSpan(context.active(), span), async () => {
+    try {
+      const result = await fn(span);
+      span.setStatus({ code: SpanStatusCode.OK });
+      return result;
+    } catch (err) {
+      span.recordException(err as Error);
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    } finally {
+      span.end();
+    }
+  });
 }
