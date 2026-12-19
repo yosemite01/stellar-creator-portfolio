@@ -28,8 +28,14 @@ const WINDOW_MS = 15 * 60 * 1000;
 const IP_LIMIT = 30;
 const EMAIL_LIMIT = 5;
 
+// Registration is a bot target: throttle per IP more tightly than login.
+const REGISTER_IP_LIMIT = 10;
+const REGISTER_EMAIL_LIMIT = 3;
+
 const ipBuckets = new Map<string, Bucket>();
 const emailBuckets = new Map<string, Bucket>();
+const registerIpBuckets = new Map<string, Bucket>();
+const registerEmailBuckets = new Map<string, Bucket>();
 
 // Exponential lockout state for repeated credentials sign-in failures.
 interface FailureState {
@@ -86,11 +92,11 @@ export function getClientIp(headers: Headers): string {
  * Applies both the IP and (when present) the email limit.
  */
 export function checkRegisterLimit(ip: string, email?: string | null): RateLimitResult {
-  const ipResult = hit(ipBuckets, `ip:${ip}`, IP_LIMIT);
+  const ipResult = hit(registerIpBuckets, `ip:${ip}`, REGISTER_IP_LIMIT);
   if (!ipResult.allowed) return ipResult;
 
   if (email) {
-    const emailResult = hit(emailBuckets, `email:${normalizeEmail(email)}`, EMAIL_LIMIT);
+    const emailResult = hit(registerEmailBuckets, `email:${normalizeEmail(email)}`, REGISTER_EMAIL_LIMIT);
     if (!emailResult.allowed) return emailResult;
     return emailResult;
   }
@@ -150,5 +156,7 @@ export function recordLoginSuccess(ip: string, email?: string | null): void {
 export function resetRateLimits(): void {
   ipBuckets.clear();
   emailBuckets.clear();
+  registerIpBuckets.clear();
+  registerEmailBuckets.clear();
   failureStates.clear();
 }
