@@ -83,17 +83,8 @@ export interface PlatformStats {
 }
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
-
-export const mockStats: PlatformStats = {
-  totalUsers: 1284,
-  activeUsers: 847,
-  totalBounties: 342,
-  openBounties: 89,
-  totalRevenue: 128400,
-  pendingReports: 7,
-  newUsersThisWeek: 43,
-  completedBountiesThisMonth: 28,
-};
+// Platform stats are served from the real database via /api/admin/stats
+// (see lib/services/admin-stats.ts). `mockStats` was removed in #1998.
 
 export const mockUsers: AdminUser[] = [
   { id: 'u1', name: 'Alex Chen', email: 'alex@example.com', role: 'CREATOR', status: 'active', joinedAt: '2024-01-15', lastActive: '2026-03-24', bounties: 12, reports: 0 },
