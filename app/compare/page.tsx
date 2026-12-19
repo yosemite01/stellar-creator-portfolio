@@ -5,7 +5,7 @@ import { useEffect, useState, Suspense } from 'react';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Share2, Check } from 'lucide-react';
 import { creators as allCreators, Creator } from '@/lib/services/creators-data';
 
 function ComparePageInner() {
@@ -13,7 +13,7 @@ function ComparePageInner() {
   const router = useRouter();
   const [comparedCreators, setComparedCreators] = useState<Creator[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const ids = searchParams.get('ids');
@@ -33,6 +33,38 @@ function ComparePageInner() {
     setComparedCreators(matched);
     setIsLoading(false);
   }, [searchParams, router]);
+
+  // Keep the URL in sync with the current comparison so it stays shareable.
+  useEffect(() => {
+    if (isLoading || comparedCreators.length < 2) return;
+    const currentIds = searchParams.get('ids');
+    const nextIds = comparedCreators.map((c) => c.id).join(',');
+    if (currentIds !== nextIds) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('ids', nextIds);
+      router.replace(`/compare?${params.toString()}`, { scroll: false });
+    }
+  }, [comparedCreators, isLoading, searchParams, router]);
+
+  const handleShare = async () => {
+    const ids = comparedCreators.map((c) => c.id).join(',');
+    const shareUrl = `${window.location.origin}/compare?ids=${encodeURIComponent(ids)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Creator Comparison',
+          text: `Compare ${comparedCreators.map((c) => c.name).join(' vs ')}`,
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // User cancelled share or clipboard unavailable; no-op.
+    }
+  };
 
   if (isLoading) {
     return (
@@ -65,7 +97,7 @@ function ComparePageInner() {
         {/* Header */}
         <section className="border-b border-border bg-muted/30 py-8">
           <div className="page-container">
-            <div className="flex items-center gap-4 mb-4">
+            <div className="flex items-center justify-between gap-4 mb-4">
               <Button
                 variant="ghost"
                 size="sm"
@@ -74,6 +106,16 @@ function ComparePageInner() {
               >
                 <ChevronLeft size={16} />
                 Back
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleShare}
+                className="gap-2"
+                aria-label="Share comparison"
+              >
+                {copied ? <Check size={16} /> : <Share2 size={16} />}
+                {copied ? 'Link copied' : 'Share'}
               </Button>
             </div>
             <h1 className="text-4xl font-bold text-foreground mb-2">
@@ -203,47 +245,18 @@ function ComparePageInner() {
                           <span
                             key={skill}
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${sharedSkills.includes(skill)
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-secondary text-secondary-foreground'
-                              }`}
+                              ? 'bg-primary/10 text-primary'
+                              : 'bg-muted text-muted-foreground'}`}
                           >
                             {skill}
-                            {sharedSkills.includes(skill) && ' ✓'}
                           </span>
                         ))}
                       </div>
                     </div>
-
-                    {/* Hire Button */}
-                    <Button
-                      className="w-full"
-                      onClick={() => router.push(`/creators/${creator.id}`)}
-                    >
-                      View Profile & Hire
-                    </Button>
                   </div>
                 </div>
               ))}
             </div>
-
-            {/* Skills Summary */}
-            {sharedSkills.length > 0 && (
-              <div className="mt-12 bg-green-50 border border-green-200 rounded-lg p-6">
-                <h3 className="text-lg font-bold text-green-900 mb-3">
-                  Shared Skills
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {sharedSkills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="inline-flex items-center px-3 py-1 rounded-full bg-green-200 text-green-800 text-sm font-medium"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </section>
       </main>
