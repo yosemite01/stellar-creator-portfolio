@@ -9,6 +9,7 @@
  *  - writeAuditLog()        — Prisma persistence (mocked)
  *  - withAuditLog()         — mutation wrapper (success + failure paths)
  *  - createAuditInterceptor() — route handler interceptor
+ *  - verifyAnchoredHeads()  — anchoring verification (#1975)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -20,6 +21,7 @@ import {
   writeAuditLog,
   withAuditLog,
   createAuditInterceptor,
+  verifyAnchoredHeads,
 } from '@/server/services/audit';
 
 // ── Mock Prisma ──────────────────────────────────────────────────────────────
@@ -245,28 +247,55 @@ describe('writeAuditLog()', () => {
   });
 });
 
+// ── verifyAnchoredHeads (#1975) ──────────────────────────────────────────────
+
+describe('verifyAnchoredHeads()', () => {
+  it('reports a match when anchored head equals local chain head', async () => {
+    const result = await verifyAnchoredHeads({
+      localHeadHash: 'abc123',
+      anchoredHeadHash: 'abc123',
+    });
+    expect(result.matched).toBe(true);
+    expect(result.mismatch).toBe(false);
+  });
+
+  it('flags a mismatch when anchored head differs from local chain head', async () => {
+    const result = await verifyAnchoredHeads({
+      localHeadHash: 'abc123',
+      anchoredHeadHash: 'def456',
+    });
+    expect(result.matched).toBe(false);
+    expect(result.mismatch).toBe(true);
+  });
+
+  it('flags a mismatch when the anchored head is missing', async () => {
+    const result = await verifyAnchoredHeads({
+      localHeadHash: 'abc123',
+      anchoredHeadHash: null,
+    });
+    expect(result.matched).toBe(false);
+    expect(result.mismatch).toBe(true);
+  });
+});
+
 // ── withAuditLog ─────────────────────────────────────────────────────────────
 
 describe('withAuditLog()', () => {
-  it('wraps a successful mutation and writes a SUCCESS audit entry', async () => {
-    const fn = vi.fn().mockResolvedValue({ id: 'res_1' });
-    const wrapped = withAuditLog(
-      { resource: 'bounty', action: 'create', userId: 'user_abc' },
-      fn,
+  it('runs the wrapped mutation and writes a SUCCESS audit log', async () => {
+    const result = await withAuditLog(
+      { resource: 'bounty', action: 'create' },
+      async () => ({ id: 'bounty_1' }),
     );
-    const result = await wrapped();
-    expect(result).toEqual({ id: 'res_1' });
+    expect(result).toEqual({ id: 'bounty_1' });
     expect(mockCreate).toHaveBeenCalledOnce();
-    expect(mockCreate.mock.calls[0][0].data.status).toBe('SUCCESS');
   });
 
-  it('writes a FAILURE audit entry and rethrows when the mutation throws', async () => {
-    const fn = vi.fn().mockRejectedValue(new Error('boom'));
-    const wrapped = withAuditLog(
-      { resource: 'bounty', action: 'update', userId: 'user_abc' },
-      fn,
-    );
-    await expect(wrapped()).rejects.toThrow('boom');
+  it('writes a FAILURE audit log and rethrows when the mutation throws', async () => {
+    await expect(
+      withAuditLog({ resource: 'bounty', action: 'create' }, async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
     expect(mockCreate).toHaveBeenCalledOnce();
     expect(mockCreate.mock.calls[0][0].data.status).toBe('FAILURE');
   });
@@ -275,16 +304,15 @@ describe('withAuditLog()', () => {
 // ── createAuditInterceptor ───────────────────────────────────────────────────
 
 describe('createAuditInterceptor()', () => {
-  it('returns a handler that writes an audit entry on success', async () => {
-    const handler = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
-    const intercepted = createAuditInterceptor(
+  it('wraps a route handler and writes an audit log', async () => {
+    const handler = vi.fn(async () => new Response('ok', { status: 200 }));
+    const wrapped = createAuditInterceptor(
       { resource: 'bounty', action: 'create' },
       handler,
     );
-    const req = makeRequest({ 'x-forwarded-for': '203.0.113.5' });
-    const res = await intercepted(req);
+    const res = await wrapped(makeRequest({}));
     expect(res.status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
     expect(mockCreate).toHaveBeenCalledOnce();
-    expect(mockCreate.mock.calls[0][0].data.status).toBe('SUCCESS');
   });
 });

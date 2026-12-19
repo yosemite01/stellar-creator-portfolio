@@ -20,11 +20,31 @@ function post(body: unknown) {
   });
 }
 
+function reputationPostRequest(body: unknown) {
+  return new NextRequest('http://localhost:3000/api/creators/reputation/batch', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
 describe('creator batch endpoints', () => {
-  it('rejects batches over 50 ids', async () => {
-    const creatorIds = Array.from({ length: 51 }, (_, i) => cuid(i + 1));
+  it('rejects batches over 100 ids', async () => {
+    const creatorIds = Array.from({ length: 101 }, (_, i) => cuid(i + 1));
     const res = await POST(post({ creatorIds }));
     expect(res.status).toBe(400);
+  });
+
+  it('rejects reputation batches over 100 ids', async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => cuid(i + 1));
+    const res = await reputationPost(reputationPostRequest({ ids }));
+    expect(res.status).toBe(400);
+  });
+
+  it('accepts batches of exactly 100 ids', async () => {
+    const creatorIds = Array.from({ length: 100 }, (_, i) => cuid(i + 1));
+    const res = await POST(post({ creatorIds }));
+    expect(res.status).toBe(200);
   });
 
   it('rejects malformed ids', async () => {

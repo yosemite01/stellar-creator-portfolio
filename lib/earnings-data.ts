@@ -76,6 +76,14 @@ export interface TaxYearExport {
   totalUSD: number;
 }
 
+/** Inclusive date range filter for the earnings dashboard. */
+export interface EarningsDateRange {
+  /** ISO date (YYYY-MM-DD) or full ISO timestamp; inclusive lower bound */
+  startDate?: string;
+  /** ISO date (YYYY-MM-DD) or full ISO timestamp; inclusive upper bound */
+  endDate?: string;
+}
+
 // ── FX rates (USD per unit) ─────────────────────────────────────────────────
 // Cached for 5 minutes to avoid hammering the oracle on every request.
 const FX_TTL_MS = 5 * 60 * 1000;
@@ -247,14 +255,50 @@ export async function getEarningTransactions(
 }
 
 /**
+ * Parse a date-range bound into a UTC timestamp. Date-only strings
+ * (YYYY-MM-DD) are treated as the start of that day for `startDate` and the
+ * end of that day for `endDate`, so the range is inclusive of both bounds.
+ * Returns null for missing or unparseable values.
+ */
+function parseRangeBound(value: string | undefined, endOfDay: boolean): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const ts = dateOnly
+    ? Date.parse(`${trimmed}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`)
+    : Date.parse(trimmed);
+  return Number.isNaN(ts) ? null : ts;
+}
+
+/**
+ * Filter transactions to those whose date falls within the inclusive range.
+ * Missing or invalid bounds are ignored; an inverted range yields no results.
+ */
+export function filterTransactionsByDateRange(
+  txs: EarningTransaction[],
+  range: EarningsDateRange,
+): EarningTransaction[] {
+  const start = parseRangeBound(range.startDate, false);
+  const end = parseRangeBound(range.endDate, true);
+  if (start === null && end === null) return txs;
+  return txs.filter((tx) => {
+    const t = Date.parse(tx.date);
+    if (Number.isNaN(t)) return false;
+    if (start !== null && t < start) return false;
+    if (end !== null && t > end) return false;
+    return true;
+  });
+}
+
+/**
  * Build a tax-year export from the released escrow ledger. Only escrows
- * released within the given calendar year (UTC) are included. Amounts are
- * reported in their original currency with the USD value at time of payment.
+ * released within the given calendar year (UTC)
  */
 export async function getTaxYearExport(
   userId: string,
-  year: number,
   prisma: PrismaClient,
+  year: number,
   displayCurrency: EarningCurrency = 'USD',
 ): Promise<TaxYearExport> {
   const start = new Date(Date.UTC(year, 0, 1));
@@ -269,43 +313,32 @@ export async function getTaxYearExport(
     orderBy: { releasedAt: 'asc' },
   });
 
-  const rates = getFxRates();
-  const displayRate = rates[displayCurrency] ?? 1;
+  const entries: EarningLedgerEntry[] = escrows.map((e) => ({
+    id: e.id,
+    date: (e.releasedAt ?? e.createdAt).toISOString(),
+    currency: 'USDC',
+    amount: e.amount,
+    usdAtPayment: toUSD(e.amount, 'USDC'),
+    txHash: '',
+  }));
 
-  const entries: EarningLedgerEntry[] = [];
-  const totalsMap = new Map<EarningCurrency, MonthlyCurrencyTotal>();
+  const totalsMap = new Map<string, MonthlyCurrencyTotal>();
   let totalUSD = 0;
-
-  for (const e of escrows) {
-    const currency: EarningCurrency = 'USDC';
-    const amount = Number(e.amount ?? 0);
-    const usdAtPayment = toUSD(amount, currency);
-    const releasedAt = e.releasedAt ?? e.createdAt;
-
-    entries.push({
-      id: e.id,
-      date: releasedAt.toISOString(),
-      currency,
-      amount: parseFloat(amount.toFixed(2)),
-      usdAtPayment,
-      txHash: '',
-    });
-
-    totalUSD += usdAtPayment;
-
-    const existing = totalsMap.get(currency);
-    const displayAmount = parseFloat((usdAtPayment / displayRate).toFixed(2));
+  for (const entry of entries) {
+    const key = `${monthKey(new Date(entry.date))}:${entry.currency}`;
+    const existing = totalsMap.get(key);
     if (existing) {
-      existing.amount = parseFloat((existing.amount + amount).toFixed(2));
-      existing.displayAmount = parseFloat((existing.displayAmount + displayAmount).toFixed(2));
+      existing.amount = parseFloat((existing.amount + entry.amount).toFixed(2));
+      existing.displayAmount = parseFloat((existing.displayAmount + entry.usdAtPayment).toFixed(2));
     } else {
-      totalsMap.set(currency, {
-        month: `${year}`,
-        currency,
-        amount: parseFloat(amount.toFixed(2)),
-        displayAmount,
+      totalsMap.set(key, {
+        month: monthKey(new Date(entry.date)),
+        currency: entry.currency,
+        amount: parseFloat(entry.amount.toFixed(2)),
+        displayAmount: parseFloat(entry.usdAtPayment.toFixed(2)),
       });
     }
+    totalUSD += entry.usdAtPayment;
   }
 
   return {
@@ -315,4 +348,44 @@ export async function getTaxYearExport(
     totalsByCurrency: Array.from(totalsMap.values()),
     totalUSD: parseFloat(totalUSD.toFixed(2)),
   };
+}
+
+/**
+ * Serialize earnings transactions to CSV. The columns mirror the dashboard
+ * table so the export matches what the creator sees. Fields containing
+ * commas, quotes, or newlines are quoted per RFC 4180.
+ */
+export function earningsToCsv(txs: EarningTransaction[]): string {
+  const headers = [
+    'Date',
+    'Bounty',
+    'Client',
+    'Amount',
+    'Currency',
+    'USD Equivalent',
+    'Status',
+    'Transaction Hash',
+  ];
+
+  const escape = (value: string | number): string => {
+    const str = String(value ?? '');
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+
+  const rows = txs.map((tx) =>
+    [
+      tx.date,
+      tx.bountyTitle,
+      tx.clientName,
+      tx.amount,
+      tx.currency,
+      tx.usdEquivalent,
+      tx.status,
+      tx.txHash,
+    ]
+      .map(escape)
+      .join(','),
+  );
+
+  return [headers.join(','), ...rows].join('\n');
 }

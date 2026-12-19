@@ -14,6 +14,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MAX_EXPORTS_PER_HOUR = 3;
 const MAX_PINS_PER_DAY = Number(process.env.MAX_IPFS_PINS_PER_DAY) || 20;
+const MAX_ERROR_LOGS_PER_MINUTE =
+  Number(process.env.MAX_ERROR_LOGS_PER_MINUTE) || 30;
 
 /**
  * Check if a user can export.
@@ -74,6 +76,27 @@ export function checkPinRateLimit(userId: string): boolean {
     return true;
   }
   if (entry.count >= MAX_PINS_PER_DAY) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+/**
+ * Per-IP rate limit for the unauthenticated error log endpoint (#1977).
+ * Returns true if the IP is still under its per-minute limit, false if exceeded.
+ * Override the limit with MAX_ERROR_LOGS_PER_MINUTE.
+ */
+export function checkErrorLogRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const key = `error-log:${ip}`;
+  const entry = rateLimitStore.get(key);
+
+  if (!entry || now >= entry.resetAt) {
+    rateLimitStore.set(key, { count: 1, resetAt: now + 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= MAX_ERROR_LOGS_PER_MINUTE) {
     return false;
   }
   entry.count += 1;

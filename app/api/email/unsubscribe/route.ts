@@ -207,35 +207,26 @@ export async function POST(request: NextRequest) {
     // category, same as the previous "unsubscribe from everything" link.
     const allowed = allowedKeysForToken(payload.category);
     const inScope = requestedCategories.filter((key) => allowed.includes(key));
-    const categories = inScope.length > 0 ? inScope : allowed;
-
-    const update = unsubscribeUpdateFor(categories);
+    const toUnsubscribe = inScope.length > 0 ? inScope : allowed;
 
     await prisma.notificationPreference.upsert({
-      where: { userId: user.id },
-      update,
-      create: {
-        userId: user.id,
-        emailBountyAlerts: true,
-        emailApplicationUpdates: true,
-        emailMessages: true,
-        emailMarketing: true,
-        ...update,
-      },
+      where: { userId: payload.userId },
+      create: { userId: payload.userId, ...unsubscribeUpdateFor(toUnsubscribe) },
+      update: unsubscribeUpdateFor(toUnsubscribe),
     });
 
-    // The one-click path has no human reading the response (RFC 8058 only
-    // requires a 2xx), so skip the HTML page.
     if (isOneClick) {
-      return NextResponse.json({ success: true, unsubscribed: categories });
+      return new NextResponse(null, {
+        status: 200,
+        headers: {
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      });
     }
 
-    const unsubscribedLabel = categories.map((key) => CATEGORY_LABELS[key]).join(', ');
-
     return renderPage(`
-            <h1>✓ Preferences updated</h1>
-            <p>You will no longer receive: ${unsubscribedLabel}.</p>
-            <p>You can re-enable notifications anytime from your notification preferences.</p>`);
+            <h1>You've been unsubscribed</h1>
+            <p>Your email preferences have been updated. You will no longer receive the selected emails.</p>`);
   } catch (error) {
     console.error('Unsubscribe error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

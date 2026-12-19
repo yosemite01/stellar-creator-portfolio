@@ -1,12 +1,42 @@
 # Stellar Creator Portfolio
 
-A Next.js + Rust workspace for creator portfolios, admin tooling, and canonical contract integrations.
+A Next.js application for creators to showcase portfolios, manage bounties, and collaborate on Stellar projects.
+
+## API style
+
+**tRPC is the default API style for new endpoints.** Add client-facing endpoints to `server/api/router.ts` using `publicProcedure` / `protectedProcedure` with zod input schemas. Business logic belongs in `lib/` or `server/services`; routers are thin adapters.
+
+REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not viable (third-party callers/webhooks, streaming or binary responses, publicly cacheable endpoints, OAuth callbacks). Any new REST route must include an `// api-style: rest` comment explaining why tRPC was not used; `pnpm lint` enforces this.
+
+See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
+
+## Batch endpoints
+
+`POST /api/creators/reputation/batch` and `POST /api/creators/reviews/batch` accept a list of creator ids and return results in a single request:
+
+- **Batch size cap** — at most **100 ids** per request; larger batches are rejected with `400 Bad Request`.
+- **zod validation** — request bodies are validated at the boundary; malformed payloads are rejected with `400 Bad Request`.
+- **Caching** — batch responses are cached to avoid repeated heavy queries for identical id lists.
+
+## Error reporting endpoint
+
+`POST /api/errors/log` accepts unauthenticated client error reports and is therefore protected against abuse:
+
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Payload size cap** — oversized error reports are rejected before being logged.
+- **Sampling** — only a sampled subset of client error reports is persisted, bounding log volume and cost.
+
+## Web vitals endpoint
+
+`POST /api/analytics/vitals` accepts anonymous web-vitals reports and is protected against abuse:
+
+- **zod validation** — payloads are validated at the boundary; invalid payloads are rejected with `400 Bad Request`.
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Outlier filtering** — metric values outside plausible ranges are dropped before being recorded.
 
 ## Getting started
 
 ```bash
-git clone https://github.com/yosemite01/stellar-creator-portfolio.git
-cd stellar-creator-portfolio
 pnpm install                  # also runs prisma generate
 cp .env.example .env.local    # fill DATABASE_URL etc.
 pnpm dev                      # Next.js on http://localhost:3000
@@ -17,21 +47,3 @@ cd backend && cargo test --workspace
 ```
 
 `make check-all` runs the same checks as CI.
-
-## Admin security
-
-### Admin user role changes
-
-Role changes in `app/admin/users` are privileged operations and follow these rules:
-
-- **Step-up authentication is required.** Before a role change is applied, the admin must re-verify their identity through the step-up flow. Requests without a valid step-up verification are rejected.
-- **Every role change is audited.** Each state transition (previous role → new role, actor, target user, timestamp) emits an audit log entry so privilege changes can be reviewed and traced.
-- **Self-promotion is blocked.** An admin cannot change their own role (including promoting themselves to a higher-privilege role). Attempts are rejected server-side.
-
-Role-change validation happens at the request boundary, and the business logic lives in `lib/auth/admin-roles.ts` rather than in the page component.
-
-## Payments
-
-### Slippage tolerance
-
-The slippage tolerance control in `components/payments/slippage-tolerance-control.tsx` bounds user input to a safe range and rejects values above the maximum. Values above 3% display a warning so users do not accidentally submit high-slippage payments.

@@ -1,26 +1,70 @@
-import { Header } from '@/components/layout/header';
-import { Footer } from '@/components/layout/footer';
-import { EscrowDashboard } from '@/components/escrow/escrow-dashboard';
+"use client";
 
-export const metadata = {
-  title: 'Escrows',
-  description: 'Track escrow milestones, release payments and raise disputes.',
-};
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useEscrowEvents } from "@/lib/websocket/use-escrow-events";
+import { projectEscrowEvent, type EscrowRow } from "@/lib/escrow/event-projection";
 
 export default function EscrowsPage() {
+  const [rows, setRows] = useState<EscrowRow[]>([]);
+  const rowsRef = useRef<EscrowRow[]>([]);
+
+  const { status, lastEvent } = useEscrowEvents();
+
+  useEffect(() => {
+    if (!lastEvent) return;
+    const next = projectEscrowEvent(rowsRef.current, lastEvent);
+    rowsRef.current = next;
+    setRows(next);
+  }, [lastEvent]);
+
+  const connectionLabel = useMemo(() => {
+    switch (status) {
+      case "open":
+        return "Live";
+      case "reconnecting":
+        return "Reconnecting…";
+      case "closed":
+        return "Disconnected";
+      default:
+        return "Connecting…";
+    }
+  }, [status]);
+
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Header />
-      <main id="main-content" tabIndex={-1} className="flex-grow container max-w-4xl mx-auto px-4 py-10">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight">Escrows</h1>
-          <p className="text-muted-foreground mt-1">
-            Every milestone you&apos;re paying for or getting paid for. Submit work, release funds, or raise a dispute.
-          </p>
-        </div>
-        <EscrowDashboard />
-      </main>
-      <Footer />
-    </div>
+    <main className="p-6">
+      <header className="mb-4 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Escrows</h1>
+        <span
+          className="text-sm text-muted-foreground"
+          data-testid="escrow-connection-status"
+          aria-live="polite"
+        >
+          {connectionLabel}
+        </span>
+      </header>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No escrows yet.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th className="py-2">Escrow</th>
+              <th className="py-2">Status</th>
+              <th className="py-2">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} data-testid={`escrow-row-${row.id}`}>
+                <td className="py-2">{row.id}</td>
+                <td className="py-2">{row.status}</td>
+                <td className="py-2">{row.amount}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </main>
   );
 }
