@@ -4,9 +4,19 @@
     "next/core-web-vitals"
   ],
   "plugins": [
-    "kms"
+    "kms",
+    "api-style"
   ],
   "rules": {
-    "kms/no-direct-env-read": "error"
-  }
+    "kms/no-direct-env-read": "error",
+    "api-style/no-new-rest-routes": "error"
+  },
+  "overrides": [
+    {
+      "files": ["app/api/**/route.{ts,tsx,js,jsx}"],
+      "rules": {
+        "api-style/no-new-rest-routes": "off"
+      }
+    }
+  ]
 }

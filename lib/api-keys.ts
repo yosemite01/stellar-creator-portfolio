@@ -18,6 +18,18 @@ export interface GeneratedApiKey {
   expiresAt: Date;
 }
 
+/**
+ * Persisted representation of an API key. Only the hash is stored; the raw
+ * key is never written to the database.
+ */
+export interface StoredApiKey {
+  prefix: string;
+  keyHash: string;
+  scopes: ApiKeyScope[];
+  expiresAt: Date;
+  lastUsedAt: Date | null;
+}
+
 export function generateApiKey(options?: {
   scopes?: ApiKeyScope[];
   expiresAt?: Date;
@@ -71,4 +83,40 @@ export function parseScopes(scopes: string[]): ApiKeyScope[] {
   return scopes.filter((s): s is ApiKeyScope =>
     (API_KEY_SCOPES as readonly string[]).includes(s),
   );
+}
+
+/**
+ * Returns true when the key's scopes satisfy the required scope. `read-write`
+ * implies `read-only`; any other combination is denied by default.
+ */
+export function hasScope(scopes: ApiKeyScope[], required: ApiKeyScope): boolean {
+  if (scopes.includes(required)) return true;
+  if (required === 'read-only') return scopes.includes('read-write');
+  return false;
+}
+
+/**
+ * Verifies a presented raw key against a stored (hashed) key record and
+ * returns the record when valid, or null when malformed, mismatched, or
+ * expired. Does not mutate the record; callers persist `lastUsedAt`.
+ */
+export function authenticateApiKey(
+  rawKey: string,
+  stored: StoredApiKey,
+  now: Date = new Date(),
+): StoredApiKey | null {
+  const parsed = parseApiKey(rawKey);
+  if (!parsed) return null;
+  if (parsed.prefix !== stored.prefix) return null;
+  if (!verifyApiKey(parsed.secret, stored.keyHash)) return null;
+  if (isApiKeyExpired(stored.expiresAt, now)) return null;
+  return stored;
+}
+
+/**
+ * Produces the updated record with `lastUsedAt` set to `now`. Callers should
+ * persist this after a successful authentication.
+ */
+export function markApiKeyUsed(stored: StoredApiKey, now: Date = new Date()): StoredApiKey {
+  return { ...stored, lastUsedAt: now };
 }

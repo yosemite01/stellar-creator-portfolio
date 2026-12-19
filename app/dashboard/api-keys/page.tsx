@@ -13,7 +13,11 @@ export default function ApiKeysPage() {
       <div>
         <h1 className="text-2xl font-bold">API Keys</h1>
         <p className="text-muted-foreground mt-1">
-          Generate and manage API keys for programmatic access to the GraphQL API.
+          Generate and manage scoped API keys for programmatic access to the GraphQL API.
+        </p>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Keys are hashed before storage and shown only once at creation. Each key carries
+          explicit scopes and tracks its last-used timestamp.
         </p>
       </div>
       {/* Matches the pattern used by the files dashboard: a skeleton covers
