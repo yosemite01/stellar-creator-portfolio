@@ -10,6 +10,7 @@ import { BountyMilestoneProgress } from './bounty-milestone-progress'
 import { Badge } from '@/components/ui/badge'
 import { BountyShareButton } from './bounty-share-client'
 import { BountyRealtimeClient } from './bounty-realtime-client'
+import { BountyApplyButton } from './bounty-apply-client'
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
@@ -84,6 +85,12 @@ export default async function BountyDetailPage({ params }: Props) {
           deadlineMs={bounty.deadline.getTime()}
           status={bounty.status}
         />
+
+        {bounty.status === 'open' && (
+          <div className="my-6">
+            <BountyApplyButton bountyId={bounty.id} />
+          </div>
+        )}
 
         {bounty.milestones && bounty.milestones.length > 0 && (
           <BountyMilestoneProgress
