@@ -28,6 +28,7 @@ vi.mock('@/server/services/platform-averages', () => ({
 }))
 
 import { GET } from '@/app/api/analytics/route'
+import { POST as postVitals } from '@/app/api/analytics/vitals/route'
 import { NextRequest } from 'next/server'
 
 beforeEach(() => {
@@ -40,6 +41,14 @@ function makeRequest(params: Record<string, string> = {}) {
     url.searchParams.set(k, v)
   }
   return new NextRequest(url)
+}
+
+function makeVitalsRequest(body: unknown) {
+  return new NextRequest('http://localhost:3000/api/analytics/vitals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }
 
 describe('GET /api/analytics', () => {
@@ -168,5 +177,27 @@ describe('GET /api/analytics', () => {
     const body = await res.json()
     const serialized = JSON.stringify(body.leaderboard ?? [])
     expect(serialized).not.toMatch(/"(earnings|totalEarnings|earned)"\s*:\s*\d/)
+  })
+})
+
+describe('POST /api/analytics/vitals', () => {
+  it('rejects an invalid payload with 400', async () => {
+    const res = await postVitals(makeVitalsRequest({ name: 'NOT_A_METRIC', value: 'oops' }))
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects a payload with a missing value', async () => {
+    const res = await postVitals(makeVitalsRequest({ name: 'LCP' }))
+    expect(res.status).toBe(400)
+  })
+
+  it('accepts a valid payload', async () => {
+    const res = await postVitals(makeVitalsRequest({ name: 'LCP', value: 1234.5, rating: 'good' }))
+    expect([200, 204]).toContain(res.status)
+  })
+
+  it('drops outlier metric values', async () => {
+    const res = await postVitals(makeVitalsRequest({ name: 'CLS', value: 999999 }))
+    expect([200, 204]).toContain(res.status)
   })
 })

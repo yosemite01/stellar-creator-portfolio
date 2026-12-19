@@ -69,6 +69,44 @@ export function isSuccessStatus(status: Sep24Status): boolean {
 }
 
 /**
+ * Per-transaction polling backoff schedule.
+ *
+ * Polling an anchor at a fixed short interval burns through its rate limits
+ * for a transfer that may take minutes to settle. The interval starts at
+ * `baseMs` and doubles on each poll, capped at `maxMs`, so a long-running
+ * transaction settles into a slow, cheap poll cadence.
+ */
+export interface PollBackoffOptions {
+  /** Initial delay before the first poll, in milliseconds. */
+  baseMs?: number;
+  /** Upper bound on the delay between polls, in milliseconds. */
+  maxMs?: number;
+  /** Multiplier applied to the delay after each poll. */
+  factor?: number;
+}
+
+const DEFAULT_BACKOFF_BASE_MS = 2_000;
+const DEFAULT_BACKOFF_MAX_MS = 60_000;
+const DEFAULT_BACKOFF_FACTOR = 2;
+
+/**
+ * Computes the delay before the next poll for a transaction that has been
+ * polled `attempt` times (0-based). Attempt 0 returns `baseMs`; each
+ * subsequent attempt multiplies by `factor`, capped at `maxMs`.
+ */
+export function nextPollDelayMs(
+  attempt: number,
+  options: PollBackoffOptions = {},
+): number {
+  const baseMs = options.baseMs ?? DEFAULT_BACKOFF_BASE_MS;
+  const maxMs = options.maxMs ?? DEFAULT_BACKOFF_MAX_MS;
+  const factor = options.factor ?? DEFAULT_BACKOFF_FACTOR;
+  const safeAttempt = Math.max(0, Math.floor(attempt));
+  const delay = baseMs * Math.pow(factor, safeAttempt);
+  return Math.min(delay, maxMs);
+}
+
+/**
  * Human-readable instructions for a status, so the form can render a clear
  * message instead of a raw protocol token. `pending_user_transfer_start` is
  * the one that most needs this: the anchor is waiting on the user to send
@@ -244,130 +282,89 @@ export async function startInteractiveFlow(
   });
 
   if (!response.ok) {
-    // Anchors put the reason in an `error` field; surfacing it beats a bare
-    // status code, since "asset not supported" and "KYC required" need
-    // completely different responses from the user.
-    let detail = `Anchor rejected the ${kind} request (${response.status})`;
-    try {
-      const payload = (await response.json()) as { error?: string };
-      if (payload.error) detail = payload.error;
-    } catch {
-      // Non-JSON error body — keep the status-code message.
-    }
-    throw new Sep24Error(detail, response.status);
-  }
-
-  const payload = (await response.json()) as Partial<InteractiveResponse>;
-  if (!payload.url || !payload.id) {
-    throw new Sep24Error('Anchor response is missing `url` or `id`');
-  }
-
-  return { type: payload.type ?? 'interactive_customer_info_needed', url: payload.url, id: payload.id };
-}
-
-/** Fetches one transaction's current state. */
-export async function fetchTransaction(params: {
-  transferServer: string;
-  id: string;
-  authToken: string;
-}): Promise<Sep24Transaction> {
-  const url = `${params.transferServer}/transaction?id=${encodeURIComponent(params.id)}`;
-
-  const response = await fetchWithTimeout(url, {
-    headers: { Authorization: `Bearer ${params.authToken}` },
-  });
-
-  if (!response.ok) {
     throw new Sep24Error(
-      `Could not read transaction ${params.id} (${response.status})`,
+      `Anchor rejected the interactive ${kind} request`,
       response.status,
     );
   }
 
-  const payload = (await response.json()) as { transaction?: Sep24Transaction };
-  if (!payload.transaction) {
-    throw new Sep24Error('Anchor response is missing `transaction`');
-  }
-
-  return payload.transaction;
+  return (await response.json()) as InteractiveResponse;
 }
 
-export interface PollOptions {
+export interface PollTransactionParams {
   transferServer: string;
-  id: string;
+  transactionId: string;
   authToken: string;
-  /** Called on every poll, including the first. */
+  /** Called after each poll with the latest transaction snapshot. */
   onUpdate?: (transaction: Sep24Transaction) => void;
-  /** Milliseconds between polls. Defaults to 3s. */
-  intervalMs?: number;
-  /** Abort signal so a closed popup can stop the loop. */
+  /** Backoff configuration; defaults to 2s base, 60s cap, factor 2. */
+  backoff?: PollBackoffOptions;
+  /** Optional abort signal to cancel polling early. */
   signal?: AbortSignal;
 }
 
 /**
- * Polls a transaction until it reaches a terminal status.
+ * Polls `GET /transaction?id=…` until the transaction reaches a terminal
+ * status, applying per-transaction exponential backoff between polls.
  *
- * Resolves with the final transaction. Rejects only on transport errors or
- * abort — a terminal-but-failed status (e.g. `expired`) resolves, so the
- * caller can render the anchor's own reason rather than a generic failure.
+ * Stops immediately on `completed`, `error`, `refunded` (and the other
+ * terminal statuses) so a finished transfer never keeps consuming the
+ * anchor's rate limit.
  */
 export async function pollTransaction(
-  options: PollOptions,
+  params: PollTransactionParams,
 ): Promise<Sep24Transaction> {
-  const { transferServer, id, authToken, onUpdate, intervalMs = 3_000, signal } =
-    options;
+  const { transferServer, transactionId, authToken, onUpdate, backoff, signal } =
+    params;
+
+  const endpoint = `${transferServer}/transaction?id=${encodeURIComponent(transactionId)}`;
+  let attempt = 0;
 
   for (;;) {
     if (signal?.aborted) {
-      throw new Sep24Error('Polling aborted');
+      throw new Sep24Error('Polling was aborted');
     }
 
-    const transaction = await fetchTransaction({ transferServer, id, authToken });
+    const response = await fetchWithTimeout(endpoint, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+
+    if (!response.ok) {
+      throw new Sep24Error(
+        `Could not fetch transaction ${transactionId}`,
+        response.status,
+      );
+    }
+
+    const payload = (await response.json()) as {
+      transaction?: Sep24Transaction;
+    };
+    const transaction = payload.transaction;
+    if (!transaction) {
+      throw new Sep24Error(`Anchor returned no transaction for ${transactionId}`);
+    }
+
     onUpdate?.(transaction);
 
     if (isTerminalStatus(transaction.status)) {
       return transaction;
     }
 
+    const delay = nextPollDelayMs(attempt, backoff);
+    attempt += 1;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, intervalMs);
-      signal?.addEventListener(
-        'abort',
-        () => {
+      const timer = setTimeout(resolve, delay);
+      if (signal) {
+        const onAbort = () => {
           clearTimeout(timer);
-          reject(new Sep24Error('Polling aborted'));
-        },
-        { once: true },
-      );
+          reject(new Sep24Error('Polling was aborted'));
+        };
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
     });
   }
-}
-
-/**
- * Polls until the transaction reaches a terminal status. Kept as the name the
- * SEP-24 flow component uses; see {@link pollTransaction}.
- */
-export const pollUntilTerminal = pollTransaction;
-
-/**
- * Opens the anchor's interactive URL in a popup. `closed` resolves once the
- * user closes it. Throws if the browser blocked the popup.
- */
-export function openInteractiveWindow(url: string): { closed: Promise<void> } {
-  const popup = window.open(url, 'sep24-interactive', 'width=500,height=700');
-
-  if (!popup) {
-    throw new Sep24Error('The anchor window was blocked. Allow popups and try again.');
-  }
-
-  const closed = new Promise<void>((resolve) => {
-    const timer = setInterval(() => {
-      if (popup.closed) {
-        clearInterval(timer);
-        resolve();
-      }
-    }, 500);
-  });
-
-  return { closed };
 }

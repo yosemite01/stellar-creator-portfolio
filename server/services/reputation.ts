@@ -14,6 +14,7 @@
  * creator's profile `rating` / `completedProjects` are kept in step so the
  * existing UI shows real numbers.
  */
+import { unstable_cache } from 'next/cache';
 import type { PrismaClient } from '@/lib/generated/prisma/client';
 
 export interface ReputationInputs {
@@ -39,6 +40,9 @@ export const PRIOR_MEAN = 3.5;
 export const PRIOR_WEIGHT = 5;
 /** Completed bounties at which the volume component saturates. */
 export const VOLUME_SATURATION = 50;
+
+/** Cache tag for leaderboard reads; revalidate with `revalidateTag(LEADERBOARD_CACHE_TAG)`. */
+export const LEADERBOARD_CACHE_TAG = 'leaderboard';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -184,44 +188,69 @@ export async function refreshAllReputations(db: Db, batchSize = 100) {
   return refreshed;
 }
 
-/** Highest-scoring creators from the stored snapshots. */
+/**
+ * Highest-scoring creators from the stored snapshots.
+ *
+ * Anti-gaming: suspended and flagged accounts are excluded. Ties are broken
+ * deterministically by completed bounties, then review count, then userId so
+ * the ordering is stable across requests and cache entries.
+ *
+ * Results are cached under LEADERBOARD_CACHE_TAG; call
+ * `revalidateTag(LEADERBOARD_CACHE_TAG)` after reputation refreshes.
+ */
 export async function getLeaderboard(
   db: Db,
   opts: { limit?: number; discipline?: string | null } = {},
 ) {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
-  const rows = await db.creatorReputation.findMany({
-    where: {
-      tier: { not: 'new' },
-      user: {
-        suspendedAt: null,
-        creatorProfile: opts.discipline ? { is: { discipline: opts.discipline } } : { isNot: null },
-      },
-    },
-    orderBy: [{ score: 'desc' }, { completedBounties: 'desc' }],
-    take: limit,
-    include: {
-      user: {
-        select: {
-          creatorProfile: {
-            select: { id: true, displayName: true, avatar: true, discipline: true, verificationTier: true },
+  const discipline = opts.discipline ?? null;
+
+  const load = unstable_cache(
+    async () => {
+      const rows = await db.creatorReputation.findMany({
+        where: {
+          tier: { not: 'new' },
+          user: {
+            suspendedAt: null,
+            flaggedAt: null,
+            creatorProfile: discipline ? { is: { discipline } } : { isNot: null },
           },
         },
-      },
+        orderBy: [
+          { score: 'desc' },
+          { completedBounties: 'desc' },
+          { reviewCount: 'desc' },
+          { userId: 'asc' },
+        ],
+        take: limit,
+        include: {
+          user: {
+            select: {
+              creatorProfile: {
+                select: { id: true, displayName: true, avatar: true, discipline: true, verificationTier: true },
+              },
+            },
+          },
+        },
+      });
+      return rows.map((r, i) => ({
+        rank: i + 1,
+        creatorId: r.user.creatorProfile?.id ?? null,
+        userId: r.userId,
+        displayName: r.user.creatorProfile?.displayName ?? null,
+        avatar: r.user.creatorProfile?.avatar ?? null,
+        discipline: r.user.creatorProfile?.discipline ?? null,
+        verificationTier: r.user.creatorProfile?.verificationTier ?? null,
+        score: r.score,
+        tier: r.tier,
+        completedBounties: r.completedBounties,
+        reviewCount: r.reviewCount,
+        averageRating: r.averageRating,
+      }));
     },
-  });
-  return rows.map((r, i) => ({
-    rank: i + 1,
-    creatorId: r.user.creatorProfile?.id ?? null,
-    userId: r.userId,
-    displayName: r.user.creatorProfile?.displayName ?? null,
-    avatar: r.user.creatorProfile?.avatar ?? null,
-    discipline: r.user.creatorProfile?.discipline ?? null,
-    verificationTier: r.user.creatorProfile?.verificationTier ?? null,
-    score: r.score,
-    tier: r.tier,
-    completedBounties: r.completedBounties,
-    reviewCount: r.reviewCount,
-    averageRating: r.averageRating,
-  }));
+    ['leaderboard', String(limit), discipline ?? 'all'],
+    { tags: [LEADERBOARD_CACHE_TAG], revalidate: 300 },
+  );
+
+  return load();
 }
