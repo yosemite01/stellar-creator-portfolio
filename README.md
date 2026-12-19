@@ -18,6 +18,14 @@ See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision,
 - **Payload size cap** — oversized error reports are rejected before being logged.
 - **Sampling** — only a sampled subset of client error reports is persisted, bounding log volume and cost.
 
+## Web vitals endpoint
+
+`POST /api/analytics/vitals` accepts anonymous web-vitals reports and is protected against abuse:
+
+- **zod validation** — payloads are validated at the boundary; invalid payloads are rejected with `400 Bad Request`.
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Outlier filtering** — metric values outside plausible ranges are dropped before being recorded.
+
 ## Getting started
 
 ```bash
