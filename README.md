@@ -29,3 +29,9 @@ Role changes in `app/admin/users` are privileged operations and follow these rul
 - **Self-promotion is blocked.** An admin cannot change their own role (including promoting themselves to a higher-privilege role). Attempts are rejected server-side.
 
 Role-change validation happens at the request boundary, and the business logic lives in `lib/auth/admin-roles.ts` rather than in the page component.
+
+## Payments
+
+### Slippage tolerance
+
+The slippage tolerance control in `components/payments/slippage-tolerance-control.tsx` bounds user input to a safe range and rejects values above the maximum. Values above 3% display a warning so users do not accidentally submit high-slippage payments.
