@@ -106,7 +106,13 @@ export default function AdminUsersPage() {
         const confirm_msg = `Promote ${user.name} to ADMIN? This requires careful consideration.`;
         if (!confirm(confirm_msg)) return;
       }
-      await changeUserRole(user.id, role);
+      // Step-up verification is required before any role change is applied.
+      const stepUpToken = prompt('Re-enter your password to confirm this role change:');
+      if (!stepUpToken) {
+        notify('Role change cancelled: step-up verification required.');
+        return;
+      }
+      await changeUserRole(user.id, role, stepUpToken);
       notify(`${user.name} role updated to ${role}.`);
       await loadUsers();
     } catch (error) {
@@ -227,55 +233,68 @@ export default function AdminUsersPage() {
                     <tr key={i} className="border-b border-border">
                       {Array.from({ length: 7 }).map((__, j) => (
                         <td key={j} className="px-4 py-3">
-                          <div className="h-4 bg-muted rounded animate-pulse" style={{ width: j === 1 ? '80%' : '60%' }} />
+                          <div className="h-4 w-full max-w-[120px] rounded bg-muted animate-pulse" />
                         </td>
                       ))}
                     </tr>
                   ))
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">No users found</td></tr>
-                ) : filtered.map((user) => (
-                  <tr key={user.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
-                      <input type="checkbox" aria-label={`Select ${user.name}`} checked={selected.has(user.id)} onChange={() => toggleSelect(user.id)} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{user.name}</div>
-                      <div className="text-xs text-muted-foreground">{user.email}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        className="text-xs bg-transparent border border-border rounded px-1.5 py-0.5"
-                        aria-label={`Change role for ${user.name}`}
-                        value={user.role}
-                        onChange={(e) => handleChangeRole(user, e.target.value as Role)}
-                      >
-                        {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={user.status} />
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{user.joinedAt}</td>
-                    <td className="px-4 py-3">{user.bounties}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1">
-                        {user.status === 'suspended' ? (
-                          <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => handleUnsuspendUser(user)}>
-                            <UserCheck size={12} aria-hidden="true" /> Activate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => handleSuspendUser(user)}>
-                            <UserX size={12} aria-hidden="true" /> Suspend
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDeleteUser(user)} aria-label={`Delete ${user.name}`} title={`Delete ${user.name}`}>
-                          <Trash2 size={12} aria-hidden="true" />
-                        </Button>
-                      </div>
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
+                      No users found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filtered.map((user) => (
+                    <tr key={user.id} className="border-b border-border last:border-0">
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${user.name}`}
+                          checked={selected.has(user.id)}
+                          onChange={() => toggleSelect(user.id)}
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{user.name}</div>
+                        <div className="text-xs text-muted-foreground">{user.email}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          className="h-8 px-2 rounded-md border border-input bg-background text-xs"
+                          aria-label={`Role for ${user.name}`}
+                          value={user.role}
+                          onChange={(e) => handleChangeRole(user, e.target.value as Role)}
+                        >
+                          {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={user.status} />
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {new Date(user.joinedAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3">{user.bounties}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1">
+                          {user.status === 'suspended' ? (
+                            <Button size="sm" variant="ghost" onClick={() => handleUnsuspendUser(user)} aria-label={`Activate ${user.name}`}>
+                              <UserCheck size={14} />
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="ghost" onClick={() => handleSuspendUser(user)} aria-label={`Suspend ${user.name}`}>
+                              <UserX size={14} />
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={() => handleDeleteUser(user)} aria-label={`Delete ${user.name}`}>
+                            <Trash2 size={14} />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
