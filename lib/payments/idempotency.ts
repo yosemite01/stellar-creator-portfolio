@@ -1,100 +1,95 @@
 /**
- * Idempotency cache for the payments API.
+ * Idempotency support for payment mutations.
  *
- * Uses Redis as the primary store so the dedup guarantee holds across multiple
- * instances and serverless cold-starts. Falls back to an in-process Map when
- * Redis is not configured (local dev / test), preserving the original
- * behaviour in those environments.
- *
- * The fallback is intentionally best-effort: it protects against duplicate
- * requests within the same process but not across horizontally-scaled replicas.
- * Set REDIS_URL in production to get the full cross-instance guarantee.
+ * Every payment mutation must supply an `Idempotency-Key` header. Results are
+ * stored keyed by that value so retries replay the original response instead
+ * of creating duplicate payments.
  */
 
-import { redisGet, redisSet } from '@/lib/storage/redis';
+export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
-const TTL_MS = 24 * 60 * 60 * 1000;     // 24 hours (in-memory fallback)
-const TTL_REDIS_S = 24 * 60 * 60;       // 24 hours (Redis TTL, in seconds)
+export class MissingIdempotencyKeyError extends Error {
+  constructor() {
+    super("Missing required Idempotency-Key header");
+    this.name = "MissingIdempotencyKeyError";
+  }
+}
 
-const REDIS_PREFIX = 'idempotency:payments:';
-
-interface CachedResponse {
+export interface StoredIdempotentResult<T = unknown> {
   status: number;
-  body: unknown;
+  body: T;
   createdAt: number;
 }
 
-// ── In-process fallback store ─────────────────────────────────────────────────
-
-type Store = Map<string, CachedResponse>;
-
-function getLocalStore(): Store {
-  const g = globalThis as unknown as { __idempotencyStore?: Store };
-  if (!g.__idempotencyStore) {
-    g.__idempotencyStore = new Map();
-  }
-  return g.__idempotencyStore;
-}
-
-function pruneExpired(): void {
-  const now = Date.now();
-  const store = getLocalStore();
-  for (const [key, entry] of store) {
-    if (now - entry.createdAt > TTL_MS) {
-      store.delete(key);
-    }
-  }
-}
-
-// ── Public API ────────────────────────────────────────────────────────────────
-
-/**
- * Look up a previously cached response for this idempotency key.
- * Checks Redis first; falls back to the in-process map if Redis is
- * unavailable (REDIS_URL not set or connection error).
- */
-export async function getCachedResponse(
-  key: string,
-): Promise<{ status: number; body: unknown } | null> {
-  // Try Redis first.
-  const redisEntry = await redisGet<CachedResponse>(`${REDIS_PREFIX}${key}`);
-  if (redisEntry) {
-    return { status: redisEntry.status, body: redisEntry.body };
-  }
-
-  // Fallback: in-process map (single-instance / dev only).
-  pruneExpired();
-  const entry = getLocalStore().get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.createdAt > TTL_MS) {
-    getLocalStore().delete(key);
-    return null;
-  }
-  return { status: entry.status, body: entry.body };
+export interface IdempotencyStore {
+  get<T = unknown>(key: string): Promise<StoredIdempotentResult<T> | undefined>;
+  set<T = unknown>(key: string, result: StoredIdempotentResult<T>): Promise<void>;
 }
 
 /**
- * Persist a response so that subsequent requests with the same key return it
- * without re-running the Stripe call. Writes to Redis when available; also
- * writes the in-process fallback for immediate consistency within this replica.
+ * In-memory store used as the default backing store. Suitable for a single
+ * process; swap in a persistent implementation for multi-instance deploys.
  */
-export async function cacheResponse(
-  key: string,
-  status: number,
-  body: unknown,
-): Promise<void> {
-  const entry: CachedResponse = { status, body, createdAt: Date.now() };
+export class InMemoryIdempotencyStore implements IdempotencyStore {
+  private readonly entries = new Map<string, StoredIdempotentResult>();
 
-  // Persist to Redis (no-op if REDIS_URL is not set).
-  await redisSet(`${REDIS_PREFIX}${key}`, entry, TTL_REDIS_S);
+  async get<T = unknown>(key: string): Promise<StoredIdempotentResult<T> | undefined> {
+    return this.entries.get(key) as StoredIdempotentResult<T> | undefined;
+  }
 
-  // Also write the local fallback so same-instance retries are instant.
-  getLocalStore().set(key, entry);
+  async set<T = unknown>(key: string, result: StoredIdempotentResult<T>): Promise<void> {
+    this.entries.set(key, result);
+  }
 }
 
-// ── Test helper ───────────────────────────────────────────────────────────────
+const defaultStore = new InMemoryIdempotencyStore();
 
-export function __resetIdempotencyStoreForTests(): void {
-  const g = globalThis as unknown as { __idempotencyStore?: Store };
-  g.__idempotencyStore = new Map();
+export function getIdempotencyStore(): IdempotencyStore {
+  return defaultStore;
+}
+
+/**
+ * Extract and validate the `Idempotency-Key` header from a request.
+ * Throws `MissingIdempotencyKeyError` when the header is absent or blank.
+ */
+export function requireIdempotencyKey(headers: Headers | Record<string, string | string[] | undefined>): string {
+  let raw: string | null | undefined;
+
+  if (typeof (headers as Headers).get === "function") {
+    raw = (headers as Headers).get(IDEMPOTENCY_KEY_HEADER);
+  } else {
+    const record = headers as Record<string, string | string[] | undefined>;
+    const value = record[IDEMPOTENCY_KEY_HEADER] ?? record["Idempotency-Key"];
+    raw = Array.isArray(value) ? value[0] : value;
+  }
+
+  const key = raw?.trim();
+  if (!key) {
+    throw new MissingIdempotencyKeyError();
+  }
+  return key;
+}
+
+/**
+ * Execute a payment mutation at most once per idempotency key. If a result was
+ * already stored for the key, the stored response is returned without running
+ * the mutation again.
+ */
+export async function withIdempotency<T>(
+  key: string,
+  operation: () => Promise<{ status: number; body: T }>,
+  store: IdempotencyStore = getIdempotencyStore(),
+): Promise<{ status: number; body: T; replayed: boolean }> {
+  const existing = await store.get<T>(key);
+  if (existing) {
+    return { status: existing.status, body: existing.body, replayed: true };
+  }
+
+  const result = await operation();
+  await store.set<T>(key, {
+    status: result.status,
+    body: result.body,
+    createdAt: Date.now(),
+  });
+  return { status: result.status, body: result.body, replayed: false };
 }

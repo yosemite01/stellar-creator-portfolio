@@ -50,6 +50,83 @@ export const MAX_SPONSORED_FEE = BigInt(
   process.env.STELLAR_MAX_SPONSORED_FEE ?? 100_000, // 0.01 XLM
 );
 
+/**
+ * Per-user daily sponsorship caps.  Bounds how much a single user can drain
+ * from the platform fee account in a rolling UTC day, so sponsorship cannot
+ * be abused by spam.
+ */
+export const MAX_SPONSORED_FEE_PER_USER_PER_DAY = BigInt(
+  process.env.STELLAR_MAX_SPONSORED_FEE_PER_USER_PER_DAY ?? 1_000_000, // 0.1 XLM
+);
+
+export const MAX_SPONSORED_TX_PER_USER_PER_DAY = Number(
+  process.env.STELLAR_MAX_SPONSORED_TX_PER_USER_PER_DAY ?? 50,
+);
+
+interface DailyUsage {
+  day: string;
+  fee: bigint;
+  count: number;
+}
+
+const dailyUsageByUser = new Map<string, DailyUsage>();
+
+function utcDay(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function currentUsage(userId: string): DailyUsage {
+  const day = utcDay();
+  const existing = dailyUsageByUser.get(userId);
+  if (existing && existing.day === day) {
+    return existing;
+  }
+  const fresh: DailyUsage = { day, fee: 0n, count: 0 };
+  dailyUsageByUser.set(userId, fresh);
+  return fresh;
+}
+
+/**
+ * Enforce the per-user daily sponsorship caps.  Throws a 429 {@link SponsorError}
+ * when the user has exhausted either their daily fee budget or transaction
+ * count.  Exported so callers can pre-check before building a fee-bump.
+ */
+export function assertWithinDailyCap(userId: string, fee: bigint): void {
+  const usage = currentUsage(userId);
+  if (usage.count >= MAX_SPONSORED_TX_PER_USER_PER_DAY) {
+    throw new SponsorError(
+      'Daily sponsored transaction limit reached for this user',
+      429,
+    );
+  }
+  if (usage.fee + fee > MAX_SPONSORED_FEE_PER_USER_PER_DAY) {
+    throw new SponsorError(
+      'Daily sponsored fee limit reached for this user',
+      429,
+    );
+  }
+}
+
+/**
+ * Record a successfully sponsored transaction against the user's daily usage.
+ * Called after the fee-bump is signed/submitted so failed attempts do not
+ * consume the user's budget.
+ */
+export function recordSponsoredUsage(userId: string, fee: bigint): void {
+  const usage = currentUsage(userId);
+  usage.fee += fee;
+  usage.count += 1;
+}
+
+/**
+ * Read the current daily usage for a user (stroops spent and tx count).
+ * Exposed for metrics and tests.
+ */
+export function getDailyUsage(userId: string): { fee: bigint; count: number } {
+  const usage = currentUsage(userId);
+  return { fee: usage.fee, count: usage.count };
+}
+
 function networkPassphrase(): string {
   return process.env.STELLAR_NETWORK_PASSPHRASE ?? Networks.TESTNET;
 }
@@ -97,7 +174,8 @@ export type BeforeSign = (feeBump: FeeBumpTransaction) => void | Promise<void>;
  *  - the fee account is not configured (503),
  *  - the XDR does not decode for the configured network (400),
  *  - the envelope is already a fee-bump (400, double-wrapping is meaningless),
- *  - the inner fee exceeds {@link MAX_SPONSORED_FEE} (402).
+ *  - the inner fee exceeds {@link MAX_SPONSORED_FEE} (402),
+ *  - the user has exceeded their daily sponsorship cap (429).
  *
  * Soroban note: fee-bumping a Soroban transaction works, but the inner tx's
  * resource fee must already be set by a prior simulation — the relay only
@@ -109,6 +187,7 @@ export type BeforeSign = (feeBump: FeeBumpTransaction) => void | Promise<void>;
 export async function buildFeeBump(
   xdrEnvelope: string,
   beforeSign?: BeforeSign,
+  userId?: string,
 ): Promise<FeeBumpTransaction> {
   const passphrase = networkPassphrase();
   const feeSource = process.env.STELLAR_FEE_ACCOUNT;
@@ -120,6 +199,10 @@ export async function buildFeeBump(
   const innerFee = BigInt(inner.fee);
   if (innerFee > MAX_SPONSORED_FEE) {
     throw new SponsorError('Transaction fee exceeds the sponsored maximum', 402);
+  }
+
+  if (userId) {
+    assertWithinDailyCap(userId, innerFee);
   }
 
   // buildFeeBumpTransaction expects a *per-operation* base fee that must be at
@@ -153,8 +236,9 @@ export async function buildFeeBump(
 export async function sponsorTransaction(
   xdrEnvelope: string,
   beforeSign?: BeforeSign,
+  userId?: string,
 ): Promise<SponsoredResult> {
-  const feeBump = await buildFeeBump(xdrEnvelope, beforeSign);
+  const feeBump = await buildFeeBump(xdrEnvelope, beforeSign, userId);
 
   const res = await fetch(`${horizonUrl()}/transactions`, {
     method: 'POST',
@@ -171,6 +255,10 @@ export async function sponsorTransaction(
 
   if (!res.ok) {
     throw new SponsorError(body.title ?? 'Submission failed', res.status);
+  }
+
+  if (userId) {
+    recordSponsoredUsage(userId, BigInt(feeBump.fee));
   }
 
   return {

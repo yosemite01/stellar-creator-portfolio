@@ -6,6 +6,17 @@ function escapePdfText(text: string): string {
 }
 
 /**
+ * Format a date as a deterministic UTC string (ISO-8601, second precision).
+ * Using a fixed format avoids locale/timezone-dependent output so receipts
+ * are byte-for-byte reproducible across environments.
+ */
+function formatDeterministicDate(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return 'INVALID_DATE';
+  return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/**
  * Compute an HMAC-SHA256 over the canonical receipt fields.
  * The key is `RECEIPT_SIGNING_SECRET` from the environment (required in
  * production; falls back to a dev-only placeholder so local builds work).
@@ -56,6 +67,10 @@ export function verifyReceiptSignature(receipt: PayoutReceipt, signature: string
  * embedded in the PDF's `/Keywords` metadata entry and printed in the footer,
  * so the document is tamper-evident.  Pass the same `receipt` object back to
  * {@link verifyReceiptSignature} to verify offline.
+ *
+ * (#1964) Output is deterministic: standard Type1 fonts only, fixed UTC date
+ * formatting, and no wall-clock or locale-dependent values, so identical
+ * inputs always produce identical bytes (snapshot-testable).
  */
 export function generateReceiptPdf(receipt: PayoutReceipt): Uint8Array {
   const signature = signReceipt(receipt);
@@ -79,7 +94,7 @@ export function generateReceiptPdf(receipt: PayoutReceipt): Uint8Array {
   contentOps.push('0.2 0.2 0.2 rg');
   contentOps.push('/F1 10 Tf');
   contentOps.push(`50 680 Td (${escapePdfText(`Receipt Number: ${receipt.receiptNumber}`)}) Tj`);
-  contentOps.push(`0 -16 Td (${escapePdfText(`Issue Date: ${new Date(receipt.issuedAt).toUTCString()}`)}) Tj`);
+  contentOps.push(`0 -16 Td (${escapePdfText(`Issue Date: ${formatDeterministicDate(receipt.issuedAt)}`)}) Tj`);
   contentOps.push(`0 -16 Td (${escapePdfText(`Status: ${receipt.status.toUpperCase()}`)}) Tj`);
   contentOps.push(`0 -16 Td (${escapePdfText(`Payout Type: ${receipt.payoutType.toUpperCase()}`)}) Tj`);
   contentOps.push('ET');
@@ -186,32 +201,24 @@ export function generateReceiptPdf(receipt: PayoutReceipt): Uint8Array {
   // Object 7: Document Info dictionary (#1738) — the HMAC-SHA256 signature is
   // stored in /Keywords so it survives re-saves and is machine-readable.
   objects.push(
-    `7 0 obj\n<< /Title (${escapePdfText(`Payout Receipt ${receipt.receiptNumber}`)}) /Author (Tamgora Platform) /Keywords (hmac-sha256:${signature}) >>\nendobj\n`
+    `7 0 obj\n<< /Title (${escapePdfText(`Payout Receipt ${receipt.receiptNumber}`)}) /Author (Tamgora) /Creator (Tamgora Payout Receipt Generator) /Producer (Tamgora PDF-1.4) /CreationDate (D:${formatDeterministicDate(receipt.issuedAt).replace(/[-:]/g, '').replace('T', '').replace('Z', 'Z')}) /Keywords (${escapePdfText(`HMAC-SHA256:${signature}`)}) >>\nendobj\n`
   );
 
-  // Calculate offsets for xref table
-  let pdf = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  // Build xref table
+  const header = '%PDF-1.4\n';
+  const body = objects.join('');
   const offsets: number[] = [];
-
+  let cursor = Buffer.byteLength(header, 'utf-8');
   for (const obj of objects) {
-    offsets.push(Buffer.byteLength(pdf, 'utf-8'));
-    pdf += obj;
+    offsets.push(cursor);
+    cursor += Buffer.byteLength(obj, 'utf-8');
   }
-
-  const xrefOffset = Buffer.byteLength(pdf, 'utf-8');
-  pdf += 'xref\n';
-  pdf += `0 ${objects.length + 1}\n`;
-  pdf += '0000000000 65535 f \n';
-
+  const xrefOffset = cursor;
+  const xrefLines = ['xref', `0 ${objects.length + 1}`, '0000000000 65535 f '];
   for (const offset of offsets) {
-    pdf += `${offset.toString().padStart(10, '0')} 00000 n \n`;
+    xrefLines.push(`${offset.toString().padStart(10, '0')} 00000 n `);
   }
-
-  pdf += 'trailer\n';
-  pdf += `<< /Size ${objects.length + 1} /Root 1 0 R /Info 7 0 R >>\n`;
-  pdf += 'startxref\n';
-  pdf += `${xrefOffset}\n`;
-  pdf += '%%EOF\n';
-
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  const pdf = `${header}${body}${xrefLines.join('\n')}\n${trailer}`;
   return new Uint8Array(Buffer.from(pdf, 'utf-8'));
 }
