@@ -6,7 +6,7 @@
  * Based on: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0047.md
  */
 
-import { anchorChainHeadOnStellar } from '@/server/services/audit';
+import { anchorChainHeadOnStellar, verifyAnchoredChainHead } from '@/server/services/audit';
 import { initStellarClient } from '@/server/stellar/client';
 import { logger } from '@/lib/logger';
 const ANCHOR_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
@@ -28,6 +28,18 @@ async function runAnchoringCycle(): Promise<void> {
       logger.info(`Anchored chain head on Stellar: ${txHash}`);
     } else {
       logger.warn('No entries to anchor (empty audit log)');
+    }
+
+    // Verify previously anchored heads against the local chain
+    const verification = await verifyAnchoredChainHead();
+    if (!verification.verified) {
+      logger.error('Audit chain head verification mismatch', {
+        anchoredHead: verification.anchoredHead,
+        localHead: verification.localHead,
+        reason: verification.reason,
+      });
+    } else {
+      logger.info('Audit chain head verified against anchored head');
     }
   } catch (err) {
     logger.error('Failed to anchor audit chain', { err: String(err) });

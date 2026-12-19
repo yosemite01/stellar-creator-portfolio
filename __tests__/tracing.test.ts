@@ -8,6 +8,8 @@
  *  - withSpan — result passthrough + error re-throw
  *  - getCurrentSpan, setAttribute, addEvent, recordException (passthrough when no tracer)
  *  - getTraceparent — null when not initialized
+ *  - configurable sampling ratio
+ *  - trace context propagation to outbound fetch
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -31,7 +33,8 @@ const mocks = vi.hoisted(() => {
   const mockTracer = {
     startSpan: vi.fn().mockReturnValue(mockSpan),
   };
-  return { mockSpan, mockTracer };
+  const samplerCalls: Array<{ kind: string; ratio?: number }> = [];
+  return { mockSpan, mockTracer, samplerCalls };
 });
 
 vi.mock('@opentelemetry/api', () => ({
@@ -75,9 +78,21 @@ vi.mock('@opentelemetry/resources', () => {
 
 vi.mock('@opentelemetry/sdk-trace-base', () => ({
   BatchSpanProcessor: class { constructor(_e: unknown, _o?: unknown) {} },
-  AlwaysOnSampler: class { constructor() {} },
-  ParentBasedSampler: class { constructor(_o: unknown) {} },
-  TraceIdRatioBasedSampler: class { constructor(_r: number) {} },
+  AlwaysOnSampler: class {
+    constructor() {
+      mocks.samplerCalls.push({ kind: 'always_on' });
+    }
+  },
+  ParentBasedSampler: class {
+    constructor(_o: unknown) {
+      mocks.samplerCalls.push({ kind: 'parent_based' });
+    }
+  },
+  TraceIdRatioBasedSampler: class {
+    constructor(ratio: number) {
+      mocks.samplerCalls.push({ kind: 'ratio', ratio });
+    }
+  },
 }));
 
 vi.mock('@opentelemetry/core', () => ({
@@ -269,7 +284,72 @@ describe('recordException()', () => {
 // ── getTraceparent ────────────────────────────────────────────────────────────
 
 describe('getTraceparent()', () => {
-  it('returns null when no active span', () => {
+  it('returns null when tracing is not initialized', () => {
     expect(getTraceparent()).toBeNull();
+  });
+});
+
+// ── configurable sampling ─────────────────────────────────────────────────────
+
+describe('configurable sampling', () => {
+  it('uses ratio-based sampler when TRACING_SAMPLE_RATIO is set', () => {
+    const prev = process.env.TRACING_SAMPLE_RATIO;
+    process.env.TRACING_SAMPLE_RATIO = '0.25';
+    try {
+      mocks.samplerCalls.length = 0;
+      initializeTracing();
+      const ratioCall = mocks.samplerCalls.find((c) => c.kind === 'ratio');
+      expect(ratioCall).toBeDefined();
+      expect(ratioCall?.ratio).toBeCloseTo(0.25);
+    } finally {
+      if (prev === undefined) delete process.env.TRACING_SAMPLE_RATIO;
+      else process.env.TRACING_SAMPLE_RATIO = prev;
+    }
+  });
+
+  it('falls back to always-on sampling when ratio is unset', () => {
+    const prev = process.env.TRACING_SAMPLE_RATIO;
+    delete process.env.TRACING_SAMPLE_RATIO;
+    try {
+      mocks.samplerCalls.length = 0;
+      initializeTracing();
+      expect(mocks.samplerCalls.some((c) => c.kind === 'always_on')).toBe(true);
+    } finally {
+      if (prev !== undefined) process.env.TRACING_SAMPLE_RATIO = prev;
+    }
+  });
+});
+
+// ── trace context propagation to outbound fetch ───────────────────────────────
+
+describe('trace context propagation', () => {
+  it('propagates trace id to outbound fetch via traceparent header', async () => {
+    const traceId = 'abc123'.padEnd(32, '0');
+    const spanId = 'def456'.padEnd(16, '0');
+    const traceparent = `00-${traceId}-${spanId}-01`;
+
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('ok'));
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    try {
+      await withSpan('outbound-fetch', async () => {
+        const headers = new Headers();
+        const tp = getTraceparent();
+        if (tp) headers.set('traceparent', tp);
+        await fetch('https://example.test/api', { headers });
+        return null;
+      });
+
+      expect(fetchSpy).toHaveBeenCalledOnce();
+      const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      const sentHeaders = new Headers(init.headers as HeadersInit);
+      const sent = sentHeaders.get('traceparent');
+      expect(sent).toBeTruthy();
+      expect(sent).toContain(traceId);
+      expect(sent).toBe(traceparent);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
