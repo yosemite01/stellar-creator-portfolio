@@ -10,6 +10,14 @@ REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not
 
 See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
 
+## Batch endpoints
+
+`POST /api/creators/reputation/batch` and `POST /api/creators/reviews/batch` accept a list of creator ids and return results in a single request:
+
+- **Batch size cap** — at most **100 ids** per request; larger batches are rejected with `400 Bad Request`.
+- **zod validation** — request bodies are validated at the boundary; malformed payloads are rejected with `400 Bad Request`.
+- **Caching** — batch responses are cached to avoid repeated heavy queries for identical id lists.
+
 ## Error reporting endpoint
 
 `POST /api/errors/log` accepts unauthenticated client error reports and is therefore protected against abuse:
