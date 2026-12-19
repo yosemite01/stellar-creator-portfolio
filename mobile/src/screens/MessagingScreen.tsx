@@ -239,7 +239,7 @@ export function MessagingScreen({
 
             {/* Translation error */}
             {translation?.error && translation.isVisible && (
-              <Text style={styles.translationError}>{i18n.t('chat.translationFailed')}</Text>
+              <Text style={styles.translationError}>{i18n.t('chat.translationUnavailable')}</Text>
             )}
 
             <View style={styles.messageFooter}>

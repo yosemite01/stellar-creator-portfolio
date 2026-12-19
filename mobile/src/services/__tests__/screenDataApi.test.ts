@@ -104,6 +104,7 @@ describe('no mock data in production screens', () => {
     'screens/ActivityTimelineScreen.tsx',
     'screens/DetailsView.tsx',
     'services/ActivityTimelineService.ts',
+    'services/ChatTranslationService.ts',
   ])('%s has no MOCK_ constants', (file) => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
     expect(src).not.toMatch(/\bMOCK_[A-Z_]+/);

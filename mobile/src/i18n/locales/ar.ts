@@ -203,7 +203,7 @@ const ar = {
     translate: 'ترجمة',
     showOriginal: 'عرض الأصل',
     translating: 'جارٍ الترجمة…',
-    translationFailed: 'فشلت الترجمة',
+    translationUnavailable: 'الترجمة غير متوفرة',
     translateTo: 'ترجمة إلى',
     activeNow: 'نشط الآن',
     typing: 'يكتب…',

@@ -208,7 +208,7 @@ const en = {
     translate: 'Translate',
     showOriginal: 'Show original',
     translating: 'Translating…',
-    translationFailed: 'Translation failed',
+    translationUnavailable: 'Translation unavailable',
     translateTo: 'Translate to',
     activeNow: 'Active now',
     typing: 'typing…',

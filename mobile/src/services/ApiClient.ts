@@ -17,6 +17,11 @@ export const API_BASE_URL = __DEV__
   ? Platform.OS === 'ios' ? 'http://localhost:3001' : 'http://10.0.2.2:3001'
   : 'https://api.tamgora.app';
 
+/** Origin of the Next.js web app for `/api/*` routes that are not part of the Rust `/api/v1` API. */
+export const WEB_API_BASE_URL = process.env.EXPO_PUBLIC_WEB_API_URL ?? (__DEV__
+  ? Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000'
+  : 'https://tamgora.app');
+
 const API_TIMEOUT = 15000; // 15 seconds
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -122,6 +127,13 @@ export interface CreatorProfilePayload {
   hourlyRate: number | null;
   acceptingWork: boolean;
   firstActiveAt?: string | null;
+}
+
+/** Response from `POST /api/translate`. */
+export interface TranslationApiResponse {
+  translatedText: string;
+  sourceLocale?: string;
+  targetLocale?: string;
 }
 
 // ─── Error Classes ────────────────────────────────────────────────────────────
@@ -235,7 +247,7 @@ class ApiClient {
     const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT);
     let response: Response;
     try {
-      response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, signal: controller.signal });
+      response = await fetch(`${WEB_API_BASE_URL}${path}`, { ...options, headers, signal: controller.signal });
     } catch (error) {
       throw new NetworkError(error instanceof Error ? error.message : 'Network connection failed');
     } finally {
@@ -269,6 +281,17 @@ class ApiClient {
     if (params.cursor) query.set('cursor', params.cursor);
     if (params.limit) query.set('limit', String(params.limit));
     return this.requestJson(`/api/messages?${query.toString()}`);
+  }
+
+  async translateMessage(params: {
+    text: string;
+    sourceLocale?: string;
+    targetLocale: string;
+  }): Promise<TranslationApiResponse> {
+    return this.requestJson('/api/translate', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   }
 
   // ─── Directory Endpoints ───────────────────────────────────────────────────

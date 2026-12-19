@@ -116,7 +116,7 @@ export function useChatTranslation(targetLocale: AppLocale) {
           [messageId]: {
             translatedText: '',
             isLoading: false,
-            error: 'Translation failed',
+            error: 'Translation unavailable',
             isVisible: true,
           },
         }));
