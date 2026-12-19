@@ -61,4 +61,15 @@ describe('POST /api/errors/log', () => {
     expect(statuses.slice(0, 30).every((s) => s === 202)).toBe(true);
     expect(statuses[30]).toBe(429);
   });
+
+  it('samples repeated reports so not every one is logged', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      statuses.push((await POST(makeRequest(report))).status);
+    }
+    expect(statuses.every((s) => s === 202)).toBe(true);
+    expect(log.mock.calls.length).toBeGreaterThan(0);
+    expect(log.mock.calls.length).toBeLessThan(20);
+  });
 });
