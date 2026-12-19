@@ -1,6 +1,6 @@
 # Stellar Creator Portfolio
 
-A Next.js + Rust workspace for creator portfolios, payouts, escrow milestones, media processing, and search.
+A Next.js + Prisma application for showcasing Stellar creator portfolios, with a Rust API backend and canonical contracts.
 
 ## Getting started
 
@@ -18,12 +18,24 @@ cd backend && cargo test --workspace
 
 `make check-all` runs the same checks as CI.
 
-## Search behaviour
+## Prisma migrations and schema drift
 
-Search is implemented in `server/services/search.ts` with shared helpers in `lib/search-utils.ts`.
+CI runs a drift gate that compares `prisma/schema.prisma` against the committed migrations using `prisma migrate diff`. If the schema and migrations disagree, the CI job fails.
 
-- **Relevance ranking:** exact matches rank first, followed by prefix and token matches. Results are ordered deterministically so fixture-based relevance tests can assert stable ordering.
-- **Typo tolerance:** queries tolerate small edit distances (for example, a single transposition or substitution) so near-miss terms still match relevant records.
-- **Pagination:** search results support `page` and `pageSize` (or equivalent limit/offset) parameters, with stable ordering across pages and metadata for total counts.
+When you change `prisma/schema.prisma`, generate and commit a migration so the drift check stays green:
 
-When changing search ranking, typo tolerance, or pagination, update the fixture-based tests in `__tests__/` and keep this section in sync with user-visible behaviour.
+```bash
+pnpm prisma migrate dev --name <descriptive-name>
+```
+
+To reproduce the CI check locally:
+
+```bash
+pnpm prisma migrate diff \
+  --from-migrations prisma/migrations \
+  --to-schema-datamodel prisma/schema.prisma \
+  --shadow-database-url "$SHADOW_DATABASE_URL" \
+  --exit-code
+```
+
+A non-zero exit code means there is drift between the schema and the migrations.
