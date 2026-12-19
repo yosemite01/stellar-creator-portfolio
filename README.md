@@ -1,12 +1,18 @@
 # Stellar Creator Portfolio
 
-A Next.js + Rust workspace for creator portfolios, payouts, escrow milestones, media processing, and search.
+A Next.js application for creators to showcase portfolios, manage bounties, and collaborate on Stellar projects.
+
+## API style
+
+**tRPC is the default API style for new endpoints.** Add client-facing endpoints to `server/api/router.ts` using `publicProcedure` / `protectedProcedure` with zod input schemas. Business logic belongs in `lib/` or `server/services`; routers are thin adapters.
+
+REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not viable (third-party callers/webhooks, streaming or binary responses, publicly cacheable endpoints, OAuth callbacks). Any new REST route must include an `// api-style: rest` comment explaining why tRPC was not used; `pnpm lint` enforces this.
+
+See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
 
 ## Getting started
 
 ```bash
-git clone https://github.com/yosemite01/stellar-creator-portfolio.git
-cd stellar-creator-portfolio
 pnpm install                  # also runs prisma generate
 cp .env.example .env.local    # fill DATABASE_URL etc.
 pnpm dev                      # Next.js on http://localhost:3000
@@ -17,13 +23,3 @@ cd backend && cargo test --workspace
 ```
 
 `make check-all` runs the same checks as CI.
-
-## Search behaviour
-
-Search is implemented in `server/services/search.ts` with shared helpers in `lib/search-utils.ts`.
-
-- **Relevance ranking:** exact matches rank first, followed by prefix and token matches. Results are ordered deterministically so fixture-based relevance tests can assert stable ordering.
-- **Typo tolerance:** queries tolerate small edit distances (for example, a single transposition or substitution) so near-miss terms still match relevant records.
-- **Pagination:** search results support `page` and `pageSize` (or equivalent limit/offset) parameters, with stable ordering across pages and metadata for total counts.
-
-When changing search ranking, typo tolerance, or pagination, update the fixture-based tests in `__tests__/` and keep this section in sync with user-visible behaviour.
