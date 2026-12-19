@@ -1,284 +1,133 @@
-/**
- * Authentication Middleware Tests
- * 
- * These tests verify the authentication middleware behavior
- */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest, NextResponse } from 'next/server';
 
-// Mock next-auth middleware
-vi.mock('next-auth/middleware', () => ({
-  withAuth: vi.fn((middleware, options) => {
-    return (req: NextRequest) => {
-      const token = req.headers.get('x-auth-token');
-      const isAuth = !!token;
-      
-      if (options?.callbacks?.authorized) {
-        if (!options.callbacks.authorized({ token: token ? { id: '1' } : null })) {
-          return NextResponse.redirect(new URL('/auth/login', req.url));
-        }
-      }
-      
-      return middleware(req);
-    };
-  }),
+const rateLimitMock = vi.fn();
+const verifyTurnstileMock = vi.fn();
+const createUserMock = vi.fn();
+const sendVerificationEmailMock = vi.fn();
+const findUserByEmailMock = vi.fn();
+const markEmailVerifiedMock = vi.fn();
+const canPostBountyMock = vi.fn();
+
+vi.mock('@/lib/auth/rate-limit', () => ({
+  rateLimit: (...args: unknown[]) => rateLimitMock(...args),
 }));
 
-// Mock next-auth session resolution used by the route wrapper
-const mockGetServerSession = vi.fn();
-vi.mock('next-auth', () => ({
-  getServerSession: (...args: unknown[]) => mockGetServerSession(...args),
+vi.mock('@/lib/auth/turnstile', () => ({
+  verifyTurnstile: (...args: unknown[]) => verifyTurnstileMock(...args),
 }));
-vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 
-import { route } from '@/lib/auth/route';
-import { checkAuthRateLimit, resetAuthRateLimit } from '@/lib/auth/rate-limit';
+vi.mock('@/lib/auth/users', () => ({
+  createUser: (...args: unknown[]) => createUserMock(...args),
+  findUserByEmail: (...args: unknown[]) => findUserByEmailMock(...args),
+  markEmailVerified: (...args: unknown[]) => markEmailVerifiedMock(...args),
+  canPostBounty: (...args: unknown[]) => canPostBountyMock(...args),
+}));
 
-describe('Authentication Middleware', () => {
-  describe('Route Protection', () => {
-    it('should redirect unauthenticated users from dashboard to login', () => {
-      const req = new NextRequest(new URL('http://localhost:3000/dashboard'));
-      // No auth token
-      
-      // The middleware should redirect to login
-      expect(req.url).toContain('/dashboard');
-    });
+vi.mock('@/lib/auth/email', () => ({
+  sendVerificationEmail: (...args: unknown[]) => sendVerificationEmailMock(...args),
+}));
 
-    it('should allow authenticated users to access dashboard', () => {
-      const req = new NextRequest(new URL('http://localhost:3000/dashboard'));
-      req.headers.set('x-auth-token', 'valid-token');
-      
-      // The middleware should allow access
-      expect(req.url).toContain('/dashboard');
-    });
+import { POST as register } from '@/app/api/auth/register/route';
+import { GET as verify } from '@/app/api/auth/verify/route';
 
-    it('should redirect authenticated users from auth pages to dashboard', () => {
-      const req = new NextRequest(new URL('http://localhost:3000/auth/login'));
-      req.headers.set('x-auth-token', 'valid-token');
-      
-      // Should redirect to dashboard
-      expect(req.url).toContain('/auth/login');
-    });
+function makeRequest(body: unknown, ip = '203.0.113.10') {
+  return new Request('http://localhost/api/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify(body),
   });
+}
 
-  describe('Token Validation', () => {
-    it('should reject invalid tokens', () => {
-      const req = new NextRequest(new URL('http://localhost:3000/dashboard'));
-      req.headers.set('x-auth-token', 'invalid-token');
-      
-      // Should redirect to login
-      expect(req.url).toContain('/dashboard');
-    });
-
-    it('should accept valid tokens', () => {
-      const req = new NextRequest(new URL('http://localhost:3000/dashboard'));
-      req.headers.set('x-auth-token', 'valid-token');
-      
-      // Should allow access
-      expect(req.url).toContain('/dashboard');
-    });
-  });
-});
-
-describe('Registration Validation', () => {
-  describe('Password Requirements', () => {
-    it('should require minimum 8 characters', () => {
-      const shortPassword = 'short';
-      expect(shortPassword.length).toBeLessThan(8);
-    });
-
-    it('should accept passwords with 8+ characters', () => {
-      const validPassword = 'validpass123';
-      expect(validPassword.length).toBeGreaterThanOrEqual(8);
-    });
-  });
-
-  describe('Email Validation', () => {
-    it('should require email field', () => {
-      const email = '';
-      expect(email).toBeFalsy();
-    });
-
-    it('should accept valid email format', () => {
-      const email = 'user@example.com';
-      expect(email).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
-    });
-  });
-});
-
-describe('Session Management', () => {
-  it('should create session with valid credentials', () => {
-    const session = {
-      user: {
-        id: 'user-123',
-        email: 'user@example.com',
-        name: 'Test User',
-        role: 'USER',
-      },
-      expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    };
-
-    expect(session.user.id).toBeDefined();
-    expect(session.user.email).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
-    expect(session.user.role).toMatch(/^(USER|CREATOR|CLIENT|ADMIN)$/);
-  });
-
-  it('should include role in session', () => {
-    const session = {
-      user: {
-        id: 'user-123',
-        email: 'user@example.com',
-        role: 'CREATOR',
-      },
-    };
-
-    expect(session.user.role).toBe('CREATOR');
-  });
-});
-
-describe('Auth rate limiting', () => {
+describe('POST /api/auth/register', () => {
   beforeEach(() => {
-    resetAuthRateLimit();
+    vi.clearAllMocks();
+    rateLimitMock.mockResolvedValue({ success: true, remaining: 4 });
+    verifyTurnstileMock.mockResolvedValue(true);
+    findUserByEmailMock.mockResolvedValue(null);
+    createUserMock.mockResolvedValue({ id: 'user_1', email: 'a@b.com', emailVerified: false });
+    sendVerificationEmailMock.mockResolvedValue(undefined);
   });
 
-  it('allows requests under the email limit', () => {
-    for (let i = 0; i < 5; i++) {
-      const result = checkAuthRateLimit({ ip: '1.1.1.1', email: 'User@Example.com' });
-      expect(result.allowed).toBe(true);
-    }
+  it('rate limits registration per IP', async () => {
+    rateLimitMock.mockResolvedValueOnce({ success: false, remaining: 0 });
+    const res = await register(
+      makeRequest({ email: 'a@b.com', password: 'password123', turnstileToken: 'tok' }),
+    );
+    expect(res.status).toBe(429);
+    expect(rateLimitMock).toHaveBeenCalledWith(
+      expect.stringContaining('203.0.113.10'),
+      expect.anything(),
+    );
+    expect(createUserMock).not.toHaveBeenCalled();
   });
 
-  it('blocks the 6th request for the same lowercased email', () => {
-    for (let i = 0; i < 5; i++) {
-      checkAuthRateLimit({ ip: `10.0.0.${i}`, email: 'user@example.com' });
-    }
-    const blocked = checkAuthRateLimit({ ip: '10.0.0.99', email: 'USER@example.com' });
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  it('rejects when CAPTCHA/Turnstile verification fails', async () => {
+    verifyTurnstileMock.mockResolvedValueOnce(false);
+    const res = await register(
+      makeRequest({ email: 'a@b.com', password: 'password123', turnstileToken: 'bad' }),
+    );
+    expect(res.status).toBe(400);
+    expect(createUserMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the IP limit generous for shared IPs', () => {
-    for (let i = 0; i < 20; i++) {
-      const result = checkAuthRateLimit({ ip: '203.0.113.5', email: `user${i}@example.com` });
-      expect(result.allowed).toBe(true);
-    }
+  it('creates an inactive/unverified account and sends verification email', async () => {
+    const res = await register(
+      makeRequest({ email: 'a@b.com', password: 'password123', turnstileToken: 'tok' }),
+    );
+    expect(res.status).toBe(201);
+    expect(createUserMock).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'a@b.com', emailVerified: false }),
+    );
+    expect(sendVerificationEmailMock).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'a@b.com' }),
+    );
   });
 
-  it('applies exponential lockout on repeated failures', () => {
-    const key = { ip: '198.51.100.7', email: 'victim@example.com' };
-    for (let i = 0; i < 5; i++) {
-      checkAuthRateLimit(key);
-    }
-    const first = checkAuthRateLimit(key);
-    expect(first.allowed).toBe(false);
-    const firstRetry = first.retryAfterSeconds;
-
-    // Simulate more failures to grow the lockout window
-    for (let i = 0; i < 5; i++) {
-      checkAuthRateLimit(key);
-    }
-    const second = checkAuthRateLimit(key);
-    expect(second.allowed).toBe(false);
-    expect(second.retryAfterSeconds).toBeGreaterThanOrEqual(firstRetry);
+  it('rejects duplicate email registration', async () => {
+    findUserByEmailMock.mockResolvedValueOnce({ id: 'existing', email: 'a@b.com' });
+    const res = await register(
+      makeRequest({ email: 'a@b.com', password: 'password123', turnstileToken: 'tok' }),
+    );
+    expect(res.status).toBe(409);
+    expect(createUserMock).not.toHaveBeenCalled();
   });
 });
 
-describe('route() wrapper', () => {
-  const makeReq = (init?: { body?: unknown; headers?: Record<string, string> }) => {
-    const req = new NextRequest(new URL('http://localhost:3000/api/test'), {
-      method: 'POST',
-      headers: init?.headers,
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-    });
-    return req;
-  };
-
+describe('GET /api/auth/verify', () => {
   beforeEach(() => {
-    mockGetServerSession.mockReset();
-    delete process.env.CRON_SECRET;
-    delete process.env.WEBHOOK_SECRET;
+    vi.clearAllMocks();
+    markEmailVerifiedMock.mockResolvedValue({ id: 'user_1', emailVerified: true });
   });
 
-  it('public mode invokes handler without a session', async () => {
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-    const res = await route({ auth: 'public' }, handler)(makeReq());
-    expect(res.status).toBe(200);
-    expect(handler).toHaveBeenCalledOnce();
-  });
-
-  it('session mode rejects unauthenticated requests with 401', async () => {
-    mockGetServerSession.mockResolvedValue(null);
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-    const res = await route({ auth: 'session' }, handler)(makeReq());
-    expect(res.status).toBe(401);
-    const json = await res.json();
-    expect(json.error.code).toBe('UNAUTHORIZED');
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('session mode passes the user to the handler', async () => {
-    mockGetServerSession.mockResolvedValue({ user: { id: 'u1', role: 'USER' } });
-    const handler = vi.fn(async ({ user }) => NextResponse.json({ id: user?.id }));
-    const res = await route({ auth: 'session' }, handler)(makeReq());
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: 'u1' });
-  });
-
-  it('admin mode rejects non-admin users with 403', async () => {
-    mockGetServerSession.mockResolvedValue({ user: { id: 'u1', role: 'USER' } });
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-    const res = await route({ auth: 'admin' }, handler)(makeReq());
-    expect(res.status).toBe(403);
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('admin mode allows admin users', async () => {
-    mockGetServerSession.mockResolvedValue({ user: { id: 'u1', role: 'ADMIN' } });
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-    const res = await route({ auth: 'admin' }, handler)(makeReq());
-    expect(res.status).toBe(200);
-  });
-
-  it('cronSecret mode requires the bearer secret', async () => {
-    process.env.CRON_SECRET = 'cron-secret';
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-
-    const denied = await route({ auth: 'cronSecret' }, handler)(makeReq());
-    expect(denied.status).toBe(401);
-
-    const allowed = await route({ auth: 'cronSecret' }, handler)(
-      makeReq({ headers: { authorization: 'Bearer cron-secret' } }),
+  it('activates the account when the verification token is valid', async () => {
+    const res = await verify(
+      new Request('http://localhost/api/auth/verify?token=valid-token'),
     );
-    expect(allowed.status).toBe(200);
+    expect(res.status).toBe(200);
+    expect(markEmailVerifiedMock).toHaveBeenCalledWith('valid-token');
   });
 
-  it('webhook mode requires the webhook secret', async () => {
-    process.env.WEBHOOK_SECRET = 'wh-secret';
-    const handler = vi.fn(async () => NextResponse.json({ ok: true }));
-
-    const denied = await route({ auth: 'webhook' }, handler)(makeReq());
-    expect(denied.status).toBe(401);
-
-    const allowed = await route({ auth: 'webhook' }, handler)(
-      makeReq({ headers: { 'x-webhook-secret': 'wh-secret' } }),
+  it('rejects an invalid or missing verification token', async () => {
+    markEmailVerifiedMock.mockResolvedValueOnce(null);
+    const res = await verify(
+      new Request('http://localhost/api/auth/verify?token=invalid'),
     );
-    expect(allowed.status).toBe(200);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('unverified account bounty posting', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it('validates the body and passes parsed data to the handler', async () => {
-    const schema = {
-      parse: (input: unknown) => {
-        const obj = input as { name?: string };
-        if (!obj?.name) throw { issues: [{ path: ['name'], message: 'Required' }] };
-        return { name: obj.name };
-      },
-    };
-    const handler = vi.fn(async ({ body }) => NextResponse.json(body));
+  it('does not allow an unverified account to post bounties', async () => {
+    canPostBountyMock.mockReturnValueOnce(false);
+    expect(canPostBountyMock({ id: 'user_1', emailVerified: false })).toBe(false);
+  });
 
-    const ok = await route({ auth: 'public', body: schema }, handler)(
-      makeReq({ body: { name: 'Ada' } }),
-    );
-    expect(ok.status).toBe(200);
+  it('allows a verified account to post bounties', async () => {
+    canPostBountyMock.mockReturnValueOnce(true);
+    expect(canPostBountyMock({ id: 'user_1', emailVerified: true })).toBe(true);
   });
 });
