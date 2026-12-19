@@ -178,6 +178,37 @@ describe('GET /api/analytics', () => {
     const serialized = JSON.stringify(body.leaderboard ?? [])
     expect(serialized).not.toMatch(/"(earnings|totalEarnings|earned)"\s*:\s*\d/)
   })
+
+  it('returns zeroed analytics for a new creator with no activity', async () => {
+    const res = await GET(makeRequest({ preset: '30d' }))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.earnings.totalEarnings).toBe(0)
+    expect(body.earnings.completedCount).toBe(0)
+    expect(Array.isArray(body.trend)).toBe(true)
+    expect(body.trend.length).toBeGreaterThan(0)
+    expect(body.funnel).toHaveLength(4)
+    expect(body.funnel.every((stage: { count: number }) => stage.count === 0)).toBe(true)
+  })
+
+  it('handles empty custom range without throwing', async () => {
+    const res = await GET(makeRequest({
+      startDate: '2025-01-01',
+      endDate: '2025-01-01',
+    }))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.range).toBeDefined()
+    expect(Array.isArray(body.trend)).toBe(true)
+  })
+
+  it('rejects malformed date strings', async () => {
+    const res = await GET(makeRequest({
+      startDate: 'not-a-date',
+      endDate: '2025-06-01',
+    }))
+    expect(res.status).toBe(400)
+  })
 })
 
 describe('POST /api/analytics/vitals', () => {
