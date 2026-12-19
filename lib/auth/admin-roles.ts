@@ -66,3 +66,82 @@ export type AdminAction =
   // Report viewing
   | 'VIEW_REPORTS';
 
+const ADMIN_ROLES: readonly AdminRole[] = ['SUPPORT', 'MODERATOR', 'FINANCE', 'SUPERADMIN'];
+
+/**
+ * Validate that a value is a known admin role. Used at the request boundary
+ * before any role change is applied.
+ */
+export function isAdminRole(value: unknown): value is AdminRole {
+  return typeof value === 'string' && (ADMIN_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * Result of validating an admin role change request.
+ */
+export type RoleChangeValidation =
+  | { ok: true; targetRole: AdminRole }
+  | { ok: false; reason: string };
+
+/**
+ * Validate a role change request at the boundary: the target role must be a
+ * known admin role, and an admin may never change their own role
+ * (self-promotion / self-demotion prevention).
+ */
+export function validateRoleChange(input: {
+  actorId: string;
+  targetUserId: string;
+  newRole: unknown;
+}): RoleChangeValidation {
+  if (!isAdminRole(input.newRole)) {
+    return { ok: false, reason: 'Invalid role' };
+  }
+  if (input.actorId === input.targetUserId) {
+    return { ok: false, reason: 'Admins cannot change their own role' };
+  }
+  return { ok: true, targetRole: input.newRole };
+}
+
+/**
+ * Audit log entry emitted for every admin role change state transition.
+ */
+export interface RoleChangeAuditEvent {
+  action: 'ADMIN_ROLE_CHANGED';
+  actorId: string;
+  targetUserId: string;
+  previousRole: AdminRole | null;
+  newRole: AdminRole;
+  stepUpVerified: boolean;
+  timestamp: string;
+}
+
+/**
+ * Build the audit event for a role change. Callers must persist this event
+ * whenever a role change is applied.
+ */
+export function buildRoleChangeAuditEvent(params: {
+  actorId: string;
+  targetUserId: string;
+  previousRole: AdminRole | null;
+  newRole: AdminRole;
+  stepUpVerified: boolean;
+  timestamp?: string;
+}): RoleChangeAuditEvent {
+  return {
+    action: 'ADMIN_ROLE_CHANGED',
+    actorId: params.actorId,
+    targetUserId: params.targetUserId,
+    previousRole: params.previousRole,
+    newRole: params.newRole,
+    stepUpVerified: params.stepUpVerified,
+    timestamp: params.timestamp ?? new Date().toISOString(),
+  };
+}
+
+/**
+ * Whether a role change requires step-up verification. Every admin role
+ * change requires step-up before it may be applied.
+ */
+export function requiresStepUpForRoleChange(): boolean {
+  return true;
+}

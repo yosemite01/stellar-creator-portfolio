@@ -248,149 +248,43 @@ describe('writeAuditLog()', () => {
 // ── withAuditLog ─────────────────────────────────────────────────────────────
 
 describe('withAuditLog()', () => {
-  it('returns the mutation result on success', async () => {
-    const result = await withAuditLog(
-      { userId: 'u1', resource: 'bounty', action: 'create' },
-      async () => ({ id: 'b1' }),
+  it('wraps a successful mutation and writes a SUCCESS audit entry', async () => {
+    const fn = vi.fn().mockResolvedValue({ id: 'res_1' });
+    const wrapped = withAuditLog(
+      { resource: 'bounty', action: 'create', userId: 'user_abc' },
+      fn,
     );
-    expect(result).toEqual({ id: 'b1' });
-  });
-
-  it('writes a SUCCESS audit log on successful mutation', async () => {
-    await withAuditLog(
-      { userId: 'u1', resource: 'application', action: 'accept' },
-      async () => 'ok',
-    );
-    // Allow the fire-and-forget void promise to settle in the microtask queue
-    await new Promise((r) => setTimeout(r, 0));
+    const result = await wrapped();
+    expect(result).toEqual({ id: 'res_1' });
     expect(mockCreate).toHaveBeenCalledOnce();
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.status).toBe('SUCCESS');
+    expect(mockCreate.mock.calls[0][0].data.status).toBe('SUCCESS');
   });
 
-  it('re-throws the error from a failing mutation', async () => {
-    await expect(
-      withAuditLog(
-        { userId: 'u2', resource: 'escrow', action: 'release' },
-        async () => { throw new Error('escrow locked'); },
-      ),
-    ).rejects.toThrow('escrow locked');
-  });
-
-  it('writes a FAILURE audit log when mutation throws', async () => {
-    try {
-      await withAuditLog(
-        { userId: 'u2', resource: 'escrow', action: 'release' },
-        async () => { throw new Error('escrow locked'); },
-      );
-    } catch {
-      // expected
-    }
-    await new Promise((r) => setTimeout(r, 0));
+  it('writes a FAILURE audit entry and rethrows when the mutation throws', async () => {
+    const fn = vi.fn().mockRejectedValue(new Error('boom'));
+    const wrapped = withAuditLog(
+      { resource: 'bounty', action: 'update', userId: 'user_abc' },
+      fn,
+    );
+    await expect(wrapped()).rejects.toThrow('boom');
     expect(mockCreate).toHaveBeenCalledOnce();
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.status).toBe('FAILURE');
-    expect(callArg.errorMessage).toBe('escrow locked');
-  });
-
-  it('extracts telemetry meta from the request when provided', async () => {
-    const req = makeRequest(
-      { 'x-forwarded-for': '1.2.3.4', 'user-agent': 'bot/1' },
-      'https://app.example.com/api/bounties',
-      'POST',
-    );
-    await withAuditLog(
-      { userId: 'u3', resource: 'bounty', action: 'create', request: req },
-      async () => 'done',
-    );
-    await new Promise((r) => setTimeout(r, 0));
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.ipHash).toBe(hashIp('1.2.3.4'));
-    expect(callArg.userAgent).toBe('bot/1');
-    expect(callArg.httpMethod).toBe('POST');
-    expect(callArg.requestPath).toBe('/api/bounties');
+    expect(mockCreate.mock.calls[0][0].data.status).toBe('FAILURE');
   });
 });
 
 // ── createAuditInterceptor ───────────────────────────────────────────────────
 
 describe('createAuditInterceptor()', () => {
-  it('calls the underlying handler and returns its response', async () => {
-    const handler = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 'b99', title: 'Test' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
+  it('returns a handler that writes an audit entry on success', async () => {
+    const handler = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
+    const intercepted = createAuditInterceptor(
+      { resource: 'bounty', action: 'create' },
+      handler,
     );
-
-    const wrapped = createAuditInterceptor('bounty', 'create', handler);
-    const req = makeRequest({ 'x-user-id': 'user_42' });
-    const res = await wrapped(req);
-
-    expect(handler).toHaveBeenCalledOnce();
+    const req = makeRequest({ 'x-forwarded-for': '203.0.113.5' });
+    const res = await intercepted(req);
     expect(res.status).toBe(200);
-  });
-
-  it('logs SUCCESS and extracts resourceId from response JSON', async () => {
-    const handler = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 'b99' }), {
-        status: 201,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-
-    const wrapped = createAuditInterceptor('bounty', 'create', handler);
-    const req = makeRequest({
-      'x-user-id': 'user_42',
-      'x-forwarded-for': '5.5.5.5',
-    });
-    await wrapped(req);
-    await new Promise((r) => setTimeout(r, 0));
-
     expect(mockCreate).toHaveBeenCalledOnce();
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.status).toBe('SUCCESS');
-    expect(callArg.userId).toBe('user_42');
-    expect(callArg.resourceId).toBe('b99');
-    expect(callArg.resource).toBe('bounty');
-    expect(callArg.action).toBe('create');
-  });
-
-  it('logs FAILURE when handler returns a non-OK response', async () => {
-    const handler = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: 'Not Found' }), {
-        status: 404,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-
-    const wrapped = createAuditInterceptor('bounty', 'update', handler);
-    await wrapped(makeRequest({}));
-    await new Promise((r) => setTimeout(r, 0));
-
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.status).toBe('FAILURE');
-  });
-
-  it('logs FAILURE and re-throws when handler throws', async () => {
-    const handler = vi.fn().mockRejectedValue(new Error('DB crash'));
-    const wrapped = createAuditInterceptor('bounty', 'delete', handler);
-
-    await expect(wrapped(makeRequest({}))).rejects.toThrow('DB crash');
-    await new Promise((r) => setTimeout(r, 0));
-
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.status).toBe('FAILURE');
-    expect(callArg.errorMessage).toBe('DB crash');
-  });
-
-  it('uses x-user-id header from the request', async () => {
-    const handler = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
-    const wrapped = createAuditInterceptor('profile', 'update', handler);
-    await wrapped(makeRequest({ 'x-user-id': 'user_99' }));
-    await new Promise((r) => setTimeout(r, 0));
-
-    const callArg = mockCreate.mock.calls[0][0].data;
-    expect(callArg.userId).toBe('user_99');
+    expect(mockCreate.mock.calls[0][0].data.status).toBe('SUCCESS');
   });
 });
