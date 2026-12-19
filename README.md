@@ -10,6 +10,14 @@ REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not
 
 See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
 
+## Error reporting endpoint
+
+`POST /api/errors/log` accepts unauthenticated client error reports and is therefore protected against abuse:
+
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Payload size cap** — oversized error reports are rejected before being logged.
+- **Sampling** — only a sampled subset of client error reports is persisted, bounding log volume and cost.
+
 ## Getting started
 
 ```bash
