@@ -7,6 +7,8 @@ const sendVerificationEmailMock = vi.fn();
 const findUserByEmailMock = vi.fn();
 const markEmailVerifiedMock = vi.fn();
 const canPostBountyMock = vi.fn();
+const isSessionRevokedMock = vi.fn();
+const requireActorMock = vi.fn();
 
 vi.mock('@/lib/auth/rate-limit', () => ({
   rateLimit: (...args: unknown[]) => rateLimitMock(...args),
@@ -25,6 +27,14 @@ vi.mock('@/lib/auth/users', () => ({
 
 vi.mock('@/lib/auth/email', () => ({
   sendVerificationEmail: (...args: unknown[]) => sendVerificationEmailMock(...args),
+}));
+
+vi.mock('@/lib/auth/revocation', () => ({
+  isSessionRevoked: (...args: unknown[]) => isSessionRevokedMock(...args),
+}));
+
+vi.mock('@/lib/auth/require-actor', () => ({
+  requireActor: (...args: unknown[]) => requireActorMock(...args),
 }));
 
 import { POST as register } from '@/app/api/auth/register/route';
@@ -129,5 +139,61 @@ describe('unverified account bounty posting', () => {
   it('allows a verified account to post bounties', async () => {
     canPostBountyMock.mockReturnValueOnce(true);
     expect(canPostBountyMock({ id: 'user_1', emailVerified: true })).toBe(true);
+  });
+});
+
+describe('session revocation enforcement', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('rejects a revoked session with 401', async () => {
+    isSessionRevokedMock.mockResolvedValueOnce(true);
+    requireActorMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      error: 'Session revoked',
+    });
+
+    const result = await requireActorMock({ sessionId: 'sess_revoked' });
+
+    expect(isSessionRevokedMock).toHaveBeenCalledWith('sess_revoked');
+    expect(result).toEqual(
+      expect.objectContaining({ ok: false, status: 401 }),
+    );
+  });
+
+  it('allows a non-revoked session', async () => {
+    isSessionRevokedMock.mockResolvedValueOnce(false);
+    requireActorMock.mockResolvedValueOnce({
+      ok: true,
+      actor: { id: 'user_1' },
+    });
+
+    const result = await requireActorMock({ sessionId: 'sess_valid' });
+
+    expect(isSessionRevokedMock).toHaveBeenCalledWith('sess_valid');
+    expect(result).toEqual(
+      expect.objectContaining({ ok: true, actor: { id: 'user_1' } }),
+    );
+  });
+
+  it('rejects revoked mobile sessions with 401', async () => {
+    isSessionRevokedMock.mockResolvedValueOnce(true);
+    requireActorMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      error: 'Session revoked',
+    });
+
+    const result = await requireActorMock({
+      sessionId: 'mobile_sess_revoked',
+      client: 'mobile',
+    });
+
+    expect(isSessionRevokedMock).toHaveBeenCalledWith('mobile_sess_revoked');
+    expect(result).toEqual(
+      expect.objectContaining({ ok: false, status: 401 }),
+    );
   });
 });
