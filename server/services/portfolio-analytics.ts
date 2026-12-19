@@ -144,16 +144,18 @@ export async function getPortfolioAnalytics(db: Db, userId: string, days = 30, n
   const count = (status: string) => apps.find((a) => a.status === status)?._count._all ?? 0;
   const applications = apps.reduce((s, a) => s + a._count._all, 0);
   const accepted = count('ACCEPTED');
+  const topReferrers = referrers.map((r) => ({ host: r.referrerHost!, views: r._count._all }));
 
   return {
     range: { days, start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) },
+    isEmpty: views === 0 && applications === 0 && completed === 0 && (earned._sum.amount ?? 0) === 0,
     views: {
       total: views,
       previousPeriod: prevViews,
       changePercent: prevViews > 0 ? Math.round(((views - prevViews) / prevViews) * 1000) / 10 : null,
       signedInViewers: signedIn.length,
       daily: series,
-      topReferrers: referrers.map((r) => ({ host: r.referrerHost!, views: r._count._all })),
+      topReferrers,
     },
     funnel: {
       applications,

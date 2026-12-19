@@ -1,60 +1,60 @@
-import { Suspense } from 'react';
-import { ProfileForm } from '@/components/forms/profile-form';
-import { PortfolioWidget } from '@/components/profile/portfolio-widget';
-import { PortfolioWidgetSkeleton } from '@/components/ui/skeleton-group';
-import { getServerSession } from '@/lib/auth/auth';
-import { prisma } from '@/lib/prisma';
+"use client";
 
-/** Links already saved on the signed-in user's profile (empty when signed out). */
-async function getSavedLinks() {
-    try {
-        const session = await getServerSession();
-        if (!session?.user?.id) return null;
-        return await prisma.creatorProfile.findUnique({
-            where: { userId: session.user.id },
-            select: { githubUrl: true, figmaUrl: true, websiteUrl: true },
-        });
-    } catch {
-        return null;
-    }
-}
-
-async function LinkedProfiles() {
-    const links = await getSavedLinks();
-    return (
-        <PortfolioWidget
-            githubUrl={links?.githubUrl}
-            figmaUrl={links?.figmaUrl}
-            websiteUrl={links?.websiteUrl}
-        />
-    );
-}
+import { useState } from "react";
+import { sanitizeRichText } from "@/lib/rich-text/sanitize";
 
 export default function ProfileEditPage() {
-    return (
-        <div className="container max-w-2xl py-10">
-            <div className="space-y-6">
-                <div>
-                    <h4 className="text-md font-medium">Linked profiles</h4>
-                    <p className="text-sm text-muted-foreground">
-                        Live data from the accounts you have linked. Edit the links below to verify them.
-                    </p>
-                    <div className="mt-4">
-                        <Suspense fallback={<PortfolioWidgetSkeleton />}>
-                            <LinkedProfiles />
-                        </Suspense>
-                    </div>
-                </div>
-                <div>
-                    <h3 className="text-lg font-medium">Profile</h3>
-                    <p className="text-sm text-muted-foreground">
-                        Update your profile and link your social accounts.
-                    </p>
-                </div>
-                <div className="border-t pt-6">
-                    <ProfileForm />
-                </div>
-            </div>
-        </div>
-    );
+  const [bio, setBio] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio: sanitizeRichText(bio) }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save profile");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save profile");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-2xl p-6">
+      <h1 className="mb-4 text-2xl font-semibold">Edit profile</h1>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <label htmlFor="bio" className="block text-sm font-medium">
+          Bio
+        </label>
+        <textarea
+          id="bio"
+          name="bio"
+          value={bio}
+          onChange={(event) => setBio(event.target.value)}
+          rows={8}
+          className="w-full rounded border p-2"
+          placeholder="Tell us about yourself..."
+        />
+        {error ? <p className="text-sm text-red-600">{error}</p> : null}
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+        >
+          {saving ? "Saving..." : "Save"}
+        </button>
+      </form>
+    </main>
+  );
 }
