@@ -18,6 +18,9 @@ export interface AcquireSequenceOptions {
   maxRetries?: number;
 }
 
+const inMemorySequences = new Map<string, bigint>();
+const initPromises = new Map<string, Promise<void>>();
+
 export async function allocateSequence(
   accountId: string,
   fetchNetwork?: () => Promise<bigint>,
@@ -27,17 +30,51 @@ export async function allocateSequence(
   if (redis) {
     const exists = await redis.exists(key);
     if (!exists && fetchNetwork) {
-      try {
-        const netSeq = await fetchNetwork();
-        await redis.set(key, netSeq.toString());
-      } catch {
-        // Continue with counter if network fetch fails
+      let pending = initPromises.get(accountId);
+      if (!pending) {
+        pending = (async () => {
+          try {
+            const netSeq = await fetchNetwork();
+            await redis.set(key, netSeq.toString(), 'NX');
+          } catch {
+            // Continue with counter if network fetch fails
+          } finally {
+            initPromises.delete(accountId);
+          }
+        })();
+        initPromises.set(accountId, pending);
       }
+      await pending;
     }
     const next = await redis.incr(key);
     return BigInt(next);
   }
-  return BigInt(Date.now());
+
+  // Monotonic per-account fallback when Redis is unavailable
+  if (!inMemorySequences.has(accountId) && fetchNetwork) {
+    let pending = initPromises.get(accountId);
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const netSeq = await fetchNetwork();
+          if (!inMemorySequences.has(accountId)) {
+            inMemorySequences.set(accountId, netSeq);
+          }
+        } catch {
+          // Fall through to default initialization
+        } finally {
+          initPromises.delete(accountId);
+        }
+      })();
+      initPromises.set(accountId, pending);
+    }
+    await pending;
+  }
+
+  const current = inMemorySequences.get(accountId) ?? BigInt(Date.now()) * 1000n;
+  const next = current + 1n;
+  inMemorySequences.set(accountId, next);
+  return next;
 }
 
 export class SequenceManager {
@@ -59,6 +96,8 @@ export function getSequenceManager(accountId: string): SequenceManager {
 
 export function clearSequenceManagers(): void {
   managers.clear();
+  inMemorySequences.clear();
+  initPromises.clear();
 }
 
 export async function acquireSequence(
