@@ -161,6 +161,10 @@ enum DataKey {
     Report(Address),
     /// Reflector secondary-source configuration.
     Reflector,
+    /// Configurable max age in seconds for price freshness (defaults to `MAX_PRICE_AGE_SECS`).
+    MaxAge,
+    /// Configurable max reporter deviation from median in basis points (defaults to 500 bps = 5%).
+    MaxDeviationBps,
 }
 
 // ---------------------------------------------------------------------------
@@ -365,6 +369,46 @@ impl OracleContract {
         quorum(&env)
     }
 
+    /// Set the maximum allowed price age in seconds. Admin-only.
+    /// Emits `(oracle, max_age_set)`.
+    pub fn set_max_age(env: Env, admin: Address, max_age_secs: u64) {
+        admin.require_auth();
+        Self::require_admin(&env, &admin);
+        assert!(max_age_secs > 0, "Max age must be positive");
+        env.storage().persistent().set(&DataKey::MaxAge, &max_age_secs);
+        env.events().publish(
+            (Symbol::new(&env, "oracle"), Symbol::new(&env, "max_age_set")),
+            max_age_secs,
+        );
+    }
+
+    pub fn get_max_age(env: Env) -> u64 {
+        max_age(&env)
+    }
+
+    /// Set the maximum allowed deviation (in basis points) between a reporter's
+    /// price and the median before the report is rejected as an outlier.
+    /// Admin-only. Emits `(oracle, max_dev_set)`.
+    pub fn set_max_deviation_bps(env: Env, admin: Address, max_deviation_bps: u32) {
+        admin.require_auth();
+        Self::require_admin(&env, &admin);
+        assert!(
+            max_deviation_bps > 0 && max_deviation_bps <= 10_000,
+            "Max deviation bps must be in 1..=10000"
+        );
+        env.storage()
+            .persistent()
+            .set(&DataKey::MaxDeviationBps, &max_deviation_bps);
+        env.events().publish(
+            (Symbol::new(&env, "oracle"), Symbol::new(&env, "max_dev_set")),
+            max_deviation_bps,
+        );
+    }
+
+    pub fn get_max_deviation_bps(env: Env) -> u32 {
+        max_deviation_bps(&env)
+    }
+
     // ── Reflector secondary source ───────────────────────────────────────────
 
     /// Configure the Reflector (SEP-40) contract used as secondary source.
@@ -535,9 +579,25 @@ fn quorum(env: &Env) -> u32 {
     env.storage().persistent().get(&DataKey::Quorum).unwrap_or(0)
 }
 
+const DEFAULT_MAX_REPORTER_DEVIATION_BPS: u32 = 500;
+
+fn max_age(env: &Env) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MaxAge)
+        .unwrap_or(MAX_PRICE_AGE_SECS)
+}
+
+fn max_deviation_bps(env: &Env) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MaxDeviationBps)
+        .unwrap_or(DEFAULT_MAX_REPORTER_DEVIATION_BPS)
+}
+
 fn is_fresh(env: &Env, timestamp: u64) -> bool {
     let now = env.ledger().timestamp();
-    timestamp <= now && now - timestamp <= MAX_PRICE_AGE_SECS
+    timestamp <= now && now - timestamp <= max_age(env)
 }
 
 /// Median of a non-empty list. For an even count the two middle values are
@@ -588,9 +648,21 @@ fn aggregate_reports(env: &Env) -> Option<PriceData> {
     if prices.len() < q {
         return None;
     }
-    let sources = prices.len();
+    let med = median(&mut prices);
+    let max_dev = max_deviation_bps(env) as i128;
+    let mut inliers: Vec<i128> = Vec::new(env);
+    for p in prices.iter() {
+        let diff = (p - med).abs();
+        if diff.saturating_mul(10_000) <= med.saturating_mul(max_dev) {
+            inliers.push_back(p);
+        }
+    }
+    if inliers.len() < q {
+        return None;
+    }
+    let sources = inliers.len();
     Some(PriceData {
-        price_micro_usd: median(&mut prices),
+        price_micro_usd: median(&mut inliers),
         timestamp: oldest,
         sources,
     })
