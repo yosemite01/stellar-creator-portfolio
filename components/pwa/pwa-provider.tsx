@@ -12,6 +12,7 @@ interface PWAContextType {
   promptInstall: () => Promise<boolean>;
   requestNotifications: () => Promise<boolean>;
   sendNotification: (title: string, options?: NotificationOptions) => Promise<void>;
+  applyUpdate: () => Promise<void>;
 }
 
 export const PWAContext = React.createContext<PWAContextType | undefined>(undefined);
@@ -51,12 +52,74 @@ export default function PWAProvider({ children }: PWAProviderProps) {
     window.addEventListener('pwa-install-prompt-available', handleInstallPrompt);
     window.addEventListener('pwa-update-available', handleUpdate);
 
+    // Detect a waiting service worker (new build deployed while this tab is open)
+    let registration: ServiceWorkerRegistration | undefined;
+    let disposed = false;
+
+    const trackInstalling = (worker: ServiceWorker | null) => {
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+          setUpdateAvailable(true);
+        }
+      });
+    };
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => {
+          if (disposed || !reg) return;
+          registration = reg;
+          if (reg.waiting) {
+            setUpdateAvailable(true);
+          }
+          reg.addEventListener('updatefound', () => {
+            trackInstalling(reg.installing);
+          });
+        })
+        .catch(() => {
+          // Service worker registration unavailable; update prompt simply won't show.
+        });
+
+      const handleControllerChange = () => {
+        setUpdateAvailable(true);
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+
+      return () => {
+        disposed = true;
+        window.removeEventListener('pwa-network-status', handleNetworkStatus as EventListener);
+        window.removeEventListener('pwa-install-prompt-available', handleInstallPrompt);
+        window.removeEventListener('pwa-update-available', handleUpdate);
+        navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+      };
+    }
+
     return () => {
+      disposed = true;
       window.removeEventListener('pwa-network-status', handleNetworkStatus as EventListener);
       window.removeEventListener('pwa-install-prompt-available', handleInstallPrompt);
       window.removeEventListener('pwa-update-available', handleUpdate);
     };
   }, []);
+
+  const applyUpdate = async () => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const waiting = reg?.waiting;
+        if (waiting) {
+          waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+      } catch {
+        // Fall through to reload regardless.
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  };
 
   const contextValue: PWAContextType = {
     isOnline,
@@ -66,6 +129,7 @@ export default function PWAProvider({ children }: PWAProviderProps) {
     promptInstall: () => pwa.promptInstall(),
     requestNotifications: () => pwa.requestNotificationPermission(),
     sendNotification: (title, options) => pwa.sendNotification(title, options),
+    applyUpdate,
   };
 
   return (

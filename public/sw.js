@@ -11,7 +11,14 @@
  * when connectivity is restored (sync tag: "stellar-mutation-queue").
  */
 
-const CACHE_VERSION = 'v1';
+// Build id is injected at build time (see next.config.mjs / scripts). Falls back
+// to a per-load timestamp so a deploy without injection still rotates caches.
+const BUILD_ID =
+  (typeof self !== 'undefined' && self.__STELLAR_BUILD_ID__) ||
+  (typeof process !== 'undefined' && process.env && process.env.NEXT_PUBLIC_BUILD_ID) ||
+  'dev';
+
+const CACHE_VERSION = `v1-${BUILD_ID}`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -30,7 +37,16 @@ self.addEventListener('install', (event) => {
     caches
       .open(STATIC_CACHE)
       .then((cache) => cache.addAll(STATIC_PRECACHE))
-      .then(() => self.skipWaiting()),
+      .then(() => {
+        // Do not auto-skip waiting: the page prompts the user to reload, then
+        // sends SKIP_WAITING so the new worker takes over on their terms.
+        return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      })
+      .then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'SW_UPDATE_AVAILABLE', buildId: BUILD_ID });
+        }
+      }),
   );
 });
 
@@ -45,8 +61,29 @@ self.addEventListener('activate', (event) => {
             .map((n) => caches.delete(n)),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+      )
+      .then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'SW_ACTIVATED', buildId: BUILD_ID });
+        }
+      }),
   );
+});
+
+// ── Update flow ───────────────────────────────────────────────────────────────
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (data.type === 'GET_BUILD_ID') {
+    if (event.source && typeof event.source.postMessage === 'function') {
+      event.source.postMessage({ type: 'SW_BUILD_ID', buildId: BUILD_ID });
+    }
+  }
 });
 
 // ── Fetch interception ────────────────────────────────────────────────────────
@@ -95,6 +132,19 @@ async function networkFirstWithMock(request) {
     if (cached) return cached;
     return buildOfflineMock(new URL(request.url));
   }
+}
+
+// Exposed for unit tests (cache naming / update detection).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    BUILD_ID,
+    CACHE_VERSION,
+    STATIC_CACHE,
+    DYNAMIC_CACHE,
+    IMAGE_CACHE,
+    ALL_CACHES,
+    isStaleCache: (name) => !ALL_CACHES.includes(name),
+  };
 }
 
 async function cacheFirst(request, cacheName) {

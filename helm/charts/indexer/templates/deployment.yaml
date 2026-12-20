@@ -14,14 +14,15 @@ metadata:
   name: {{ include "stellar-microservice.fullname" . }}
   labels: {{ include "stellar-microservice.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  # The indexer must run as a singleton: multiple replicas would double-process
+  # events (duplicate projections and notifications). Recreate strategy ensures
+  # the old pod is terminated before the new one starts, so two pods never
+  # overlap during a rollout.
+  replicas: 1
   selector:
     matchLabels: {{ include "stellar-microservice.selectorLabels" . | nindent 6 }}
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    type: Recreate
   template:
     metadata:
       labels: {{ include "stellar-microservice.selectorLabels" . | nindent 8 }}
@@ -64,25 +65,7 @@ spec:
     matchLabels: {{ include "stellar-microservice.selectorLabels" . | nindent 6 }}
 ---
 {{- if .Values.autoscaling.enabled }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ include "stellar-microservice.fullname" . }}
-  labels: {{ include "stellar-microservice.labels" . | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ include "stellar-microservice.fullname" . }}
-  minReplicas: {{ .Values.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
+{{- fail "autoscaling is not supported for the indexer: it must run as a singleton (replicas: 1) to avoid double-processing events" }}
 {{- end }}
 ---
 apiVersion: external-secrets.io/v1beta1

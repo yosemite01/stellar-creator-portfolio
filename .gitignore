@@ -23,6 +23,7 @@ backend/limit/.env.*
 .next/
 next.user-config.*
 tsconfig.tsbuildinfo
+*.tsbuildinfo
 .vercel/
 
 # Rust
