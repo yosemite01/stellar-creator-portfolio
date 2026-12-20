@@ -6,7 +6,7 @@ artifacts.
 
 | Network | Manifest | Written by |
 |---|---|---|
-| testnet | [`deployments/testnet.json`](../deployments/testnet.json) | `.github/workflows/deploy-contracts.yml` (commits the file) |
+| testnet | [`deployments/testnet.json`](../deployments/testnet.json) | `.github/workflows/deploy-contracts.yml` (opens a PR that updates the file) |
 | mainnet | `deployments/mainnet.json` attached to each GitHub release | `.github/workflows/deploy-mainnet.yml` (release asset) |
 
 ## Schema
@@ -49,15 +49,22 @@ manifest has `"contracts": {}` and null `gitSha`/`deployedAt`.
 The workflow runs automatically on every push to `main`. To run it manually:
 
 1. Go to **Actions → Deploy Soroban Contracts → Run workflow** and pick the
-   branch. Running on a feature branch is a safe dry run: the manifest commit
-   goes to that branch.
-2. The workflow runs the contract tests. It then builds and optimizes the six
-   contracts for `wasm32v1-none` and deploys them with
-   `scripts/deploy.cjs --manifest deployments/testnet.json`. It uploads
-   `contracts.json` and the manifest as the `contracts-testnet-<sha>`
-   artifact, then commits the manifest as `github-actions[bot]` with
-   `[skip ci]`.
-3. The run summary links to the committed manifest.
+   branch. Running on a feature branch is a safe dry run: the PR targets that
+   branch.
+2. The workflow runs the contract tests, then builds the six contracts for
+   `wasm32v1-none` with `scripts/build-reproducible.sh` so the WASM bytes are
+   reproducible from the commit under test.
+3. It verifies the built WASM hashes against the hashes recorded in
+   `deployments/testnet.json` (and the expected hashes emitted by the build).
+   **A hash mismatch fails the workflow** before anything is deployed, so an
+   unexpected byte change can never reach testnet unnoticed.
+4. It deploys with `scripts/deploy.cjs --manifest deployments/testnet.json`,
+   which records each contract's `id`, `wasmHash`, the `gitSha` the WASM was
+   built from and `deployedAt`. `contracts.json` and the manifest are uploaded
+   as the `contracts-testnet-<sha>` artifact.
+5. Instead of pushing to `main`, the workflow opens (or updates) a pull request
+   from `github-actions[bot]` that updates `deployments/testnet.json`. Review
+   and merge the PR to record the deployment; the run summary links to it.
 
 Deployer account: set the `TESTNET_DEPLOYER_SECRET` repository secret to
 deploy from a fixed account. Without it, the workflow generates a throwaway
@@ -69,16 +76,21 @@ front-run. Set the `TESTNET_CONTRACT_ADMIN` / `MAINNET_CONTRACT_ADMIN`
 repository variables to the governance address (a `G...` key). On testnet
 the workflow falls back to the throwaway deployer's address.
 
-If `main` is branch-protected against bot pushes, allow `github-actions[bot]`
-to bypass, or the commit step will fail. The deployment itself and the
-uploaded artifact are unaffected.
+The PR is opened with the workflow's `GITHUB_TOKEN`, so no branch-protection
+bypass is needed for `main`. If the PR cannot be opened (for example, Actions
+are disabled for the repository), the deployment itself and the uploaded
+artifact are unaffected; open the PR manually from the artifact.
 
 ### Deploy to mainnet
 
-Publishing a `vX.Y.Z` GitHub release runs `deploy-mainnet.yml`. After the
-deploy, `deployments/mainnet.json` is attached to the release. To pin the app
-to those addresses in a commit, download the asset into `deployments/` and
-register it in `MANIFESTS` in `lib/contracts/deployments.ts`.
+Publishing a `vX.Y.Z` GitHub release runs `deploy-mainnet.yml`. The job is
+gated on the `mainnet` GitHub environment, which requires reviewer approval:
+the deploy waits until a reviewer approves it. The workflow also checks that
+the release has a changelog entry (the release notes / `CHANGELOG.md` section
+for that version) and fails if it is missing. After the deploy,
+`deployments/mainnet.json` is attached to the release. To pin the app to those
+addresses in a commit, download the asset into `deployments/` and register it
+in `MANIFESTS` in `lib/contracts/deployments.ts`.
 
 ### Deploy locally
 

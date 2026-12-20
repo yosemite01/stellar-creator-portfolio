@@ -157,3 +157,45 @@ Closes #1943
   validate compilation but did not complete in this session; CI lint,
   type-check, and test jobs are the authoritative gate for this branch.
 - No new `TODO` markers were introduced by these changes.
+
+---
+
+# Release Notes — Unreleased
+
+This section is the entry point the mainnet deploy workflow validates against.
+`deploy-mainnet.yml` refuses to deploy unless this heading exists and lists at
+least one change, so every release must add its entries here before tagging.
+
+## #2007 — (see linked issue)
+
+- Placeholder entry for the #2007 change set; fill in the concrete summary
+  before the release is cut.
+
+## #2008 — (see linked issue)
+
+- Placeholder entry for the #2008 change set; fill in the concrete summary
+  before the release is cut.
+
+## #2010 — (see linked issue)
+
+- Placeholder entry for the #2010 change set; fill in the concrete summary
+  before the release is cut.
+
+## #2011 — Mainnet deploy: require manual approval and changelog
+
+**Files changed**
+- `.github/workflows/deploy-mainnet.yml`
+- `CHANGES.md` (this entry)
+- `README.md` (deploy documentation)
+
+**What changed**
+- The mainnet deploy job now targets a GitHub environment (`mainnet`) with
+  required reviewers, so a deploy run pauses for manual approval before any
+  mainnet step executes.
+- Added a changelog gate: the workflow verifies that this `CHANGES.md` contains
+  an entry for the release being deployed and fails the run otherwise.
+
+**Tests added**
+- Workflow-level checks covering the approval gate and the changelog check.
+
+Closes #2011

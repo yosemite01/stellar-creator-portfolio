@@ -10,6 +10,10 @@ REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not
 
 See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
 
+## Documentation
+
+Start at the [docs index](docs/README.md) for architecture decision records, guides, and the [archived issue write-ups](docs/archive/issues/README.md).
+
 ## Batch endpoints
 
 `POST /api/creators/reputation/batch` and `POST /api/creators/reviews/batch` accept a list of creator ids and return results in a single request:

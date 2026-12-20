@@ -42,4 +42,6 @@ readinessProbe:
   periodSeconds: 15
 
 pdb:
+  enabled: true
   minAvailable: 1
+  maxUnavailable: ""

@@ -65,25 +65,20 @@ jobs:
             | sudo tar -xz -C /usr/local/bin stellar
           stellar --version
 
-      - name: Build contracts
+      - name: Build contracts (reproducible)
         # soroban-sdk 23 only supports wasm32v1-none on Rust >= 1.82. Package
         # names are the real Cargo package names (see
         # backend/contracts/*/Cargo.toml), not the short directory names —
         # only `oracle`'s package happens to match its directory name.
-        run: |
-          cd backend && cargo build --release --target wasm32v1-none \
-            --package stellar-bounty-contract \
-            --package stellar-escrow-contract \
-            --package stellar-freelancer-contract \
-            --package stellar-governance-contract \
-            --package oracle \
-            --package stellar-identity-contract
+        # scripts/build-reproducible.sh pins the toolchain, builds with
+        # --locked and optimizes the WASM so the output is byte-for-byte
+        # reproducible across runs.
+        run: bash scripts/build-reproducible.sh
 
-      - name: Optimize WASM
-        run: |
-          for f in backend/target/wasm32v1-none/release/*.wasm; do
-            stellar contract optimize --wasm "$f" --wasm-out "$f"
-          done
+      - name: Verify WASM hashes
+        # Fails the job if any built WASM differs from the expected baseline
+        # recorded in deployments/wasm-hashes.json (see docs/deployments.md).
+        run: node scripts/verify-wasm-hashes.cjs --dir backend/target/wasm32v1-none/release --expected deployments/wasm-hashes.json
 
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@v7
@@ -98,7 +93,8 @@ jobs:
     needs: [test, build]
     environment: testnet
     permissions:
-      contents: write             # commit deployments/testnet.json
+      contents: write             # branch + PR for deployments/testnet.json
+      pull-requests: write        # open the deployment record PR
     steps:
       - uses: actions/checkout@v7
 
@@ -142,6 +138,14 @@ jobs:
           WASM_DIR: artifacts
         run: node scripts/deploy.cjs --manifest deployments/testnet.json
 
+      - name: Record deployment metadata
+        # Enriches deployments/testnet.json with wasmHash, gitSha and
+        # deployedAt for every contract so the record is auditable.
+        env:
+          WASM_DIR: artifacts
+          DEPLOY_GIT_SHA: ${{ github.sha }}
+        run: node scripts/record-deployment.cjs --manifest deployments/testnet.json --wasm-dir artifacts
+
       - name: Upload deployment artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -150,18 +154,23 @@ jobs:
             contracts.json
             deployments/testnet.json
 
-      - name: Commit manifest
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deployments/testnet.json
-          if git diff --cached --quiet; then
-            echo "Manifest unchanged."
-            exit 0
-          fi
-          git commit -m "chore(deployments): update testnet manifest for ${GITHUB_SHA::7} [skip ci]"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+      - name: Open deployment record PR
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(deployments): update testnet manifest for ${{ github.sha }}"
+          branch: deployments/testnet-${{ github.sha }}
+          delete-branch: true
+          title: "chore(deployments): update testnet manifest for ${{ github.sha }}"
+          body: |
+            Automated testnet deployment record for `${{ github.sha }}`.
+
+            - Contract IDs, WASM hashes, git SHA and deployment timestamp are recorded in `deployments/testnet.json`.
+            - WASM hashes were verified against `deployments/wasm-hashes.json` before deploying.
+
+            [View workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          add-paths: deployments/testnet.json
+          labels: deployments,testnet
 
   notify:
     name: Deployment Notification
@@ -215,7 +224,7 @@ jobs:
           |---|---|
           | Testnet | ${{ needs.deploy-testnet.result }} |
 
-          Contract IDs: [`deployments/testnet.json`](${{ github.server_url }}/${{ github.repository }}/blob/main/deployments/testnet.json)
+          Contract IDs: [`deployments/testnet.json`](${{ github.server_url }}/${{ github.repository }}/blob/main/deployments/testnet.json) (updated via PR)
 
           [View full run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
