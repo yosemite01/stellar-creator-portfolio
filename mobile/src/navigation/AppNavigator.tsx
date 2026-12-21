@@ -33,7 +33,6 @@ import { PortfolioUploadScreen } from "../screens/PortfolioUploadScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { BiometricAuthScreen } from "../screens/BiometricAuthScreen";
 import { CreatorProfileScreen } from "../screens/CreatorProfileScreen";
-import { CreatorProfileScreenConnected } from "../screens/CreatorProfileScreenConnected";
 import { FreelancerDirectoryScreen } from "../screens/FreelancerDirectoryScreen";
 import { ImagePickerScreen } from "../screens/ImagePickerScreen";
 import { ImageEditorScreen } from "../screens/ImageEditorScreen";
@@ -215,8 +214,8 @@ export function AppNavigator() {
           name="DetailsView"
           options={{ animation: ScreenTransitions.DetailsView }}
         >
-          {({ navigation }: NativeStackScreenProps<RootStackParamList, 'DetailsView'>) => (
-            <DetailsView onBack={() => navigation.goBack()} />
+          {({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'DetailsView'>) => (
+            <DetailsView itemId={route.params?.itemId} onBack={() => navigation.goBack()} />
           )}
         </Stack.Screen>
         <Stack.Screen

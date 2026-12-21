@@ -2,8 +2,25 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 
-export type WalletType = 'freighter' | 'albedo' | 'xbull' | 'passkey' | 'walletconnect';
+// WalletConnect was removed (#1918): it was offered as a type but always threw.
+// Add it back here only together with a working Stellar WalletConnect v2 adapter.
+export type WalletType = 'freighter' | 'albedo' | 'xbull' | 'passkey';
 export type NetworkType = 'mainnet' | 'testnet' | 'unknown';
+
+const MAINNET_PASSPHRASE = 'Public Global Stellar Network ; September 2015';
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+
+/** Map a Stellar network passphrase to a NetworkType. */
+export function networkFromPassphrase(passphrase: string | null | undefined): NetworkType {
+  if (passphrase === MAINNET_PASSPHRASE) return 'mainnet';
+  if (passphrase === TESTNET_PASSPHRASE) return 'testnet';
+  return 'unknown';
+}
+
+/** The network this app is configured for (NEXT_PUBLIC_STELLAR_NETWORK). */
+function appNetwork(): NetworkType {
+  return process.env.NEXT_PUBLIC_STELLAR_NETWORK === 'mainnet' ? 'mainnet' : 'testnet';
+}
 
 interface WalletState {
   address: string | null;
@@ -86,11 +103,17 @@ export class StellarWalletsKit {
         if (!passkey) throw new Error('Passkey wallet provider not found');
         return {
           getPublicKey: async () => (await passkey.connect()).address,
-          getNetwork: async () => 'unknown',
+          // Passkey smart wallets live on the network the kit was created
+          // with. Prefer the kit's own passphrase; otherwise the kit is the
+          // app's, built from NEXT_PUBLIC_STELLAR_NETWORK.
+          getNetwork: async () => {
+            const fromKit = networkFromPassphrase(passkey.networkPassphrase);
+            return fromKit !== 'unknown' ? fromKit : appNetwork();
+          },
         };
       }
-      case 'walletconnect':
-        throw new Error('WalletConnect not yet implemented');
+      default:
+        throw new Error(`Unsupported wallet: ${String(this.wallet)}`);
     }
   }
 }

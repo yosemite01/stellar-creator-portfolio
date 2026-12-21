@@ -120,14 +120,14 @@ export type SkillTaxonomy = {
 };
 
 const SEED: OntologyNode[] = [
-  { id: "design", label: "Design", parentId: null, synonyms: ["design"] },
-  { id: "design-ui", label: "UI Design", parentId: "design", synonyms: ["ui", "interface design"] },
-  { id: "design-ux", label: "UX Design", parentId: "design", synonyms: ["ux", "user experience"] },
-  { id: "engineering", label: "Engineering", parentId: null, synonyms: ["engineering", "dev"] },
-  { id: "engineering-frontend", label: "Frontend", parentId: "engineering", synonyms: ["frontend", "front-end", "react"] },
-  { id: "engineering-backend", label: "Backend", parentId: "engineering", synonyms: ["backend", "back-end", "api"] },
-  { id: "marketing", label: "Marketing", parentId: null, synonyms: ["marketing", "growth"] },
-  { id: "marketing-content", label: "Content Marketing", parentId: "marketing", synonyms: ["content", "copywriting"] },
+  { id: 'design', label: 'Design', parentId: null, synonyms: ['design'] },
+  { id: 'design-ui', label: 'UI Design', parentId: 'design', synonyms: ['ui', 'interface design'] },
+  { id: 'design-ux', label: 'UX Design', parentId: 'design', synonyms: ['ux', 'user experience'] },
+  { id: 'engineering', label: 'Engineering', parentId: null, synonyms: ['engineering', 'dev'] },
+  { id: 'engineering-frontend', label: 'Frontend', parentId: 'engineering', synonyms: ['frontend', 'front-end', 'react'] },
+  { id: 'engineering-backend', label: 'Backend', parentId: 'engineering', synonyms: ['backend', 'back-end', 'api'] },
+  { id: 'marketing', label: 'Marketing', parentId: null, synonyms: ['marketing', 'growth'] },
+  { id: 'marketing-content', label: 'Content Marketing', parentId: 'marketing', synonyms: ['content', 'copywriting'] },
 ];
 
 export function createTaxonomy(nodes: OntologyNode[] = SEED): SkillTaxonomy {

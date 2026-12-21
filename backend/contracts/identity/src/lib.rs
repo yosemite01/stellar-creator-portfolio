@@ -577,6 +577,40 @@ impl IdentityContract {
         env.events().publish((symbol_short!("kyc"), symbol_short!("revoked")), user);
     }
 
+    /// Revoke a user's KYC attestation by the issuer that originally issued it.
+    /// The issuer's current `signer` must authorize the call, and the existing
+    /// attestation must belong to `issuer_id`.
+    ///
+    /// Event: `(kyc, iss_rev)` → `(user, issuer_id)`.
+    pub fn issuer_revoke_kyc(
+        env: Env,
+        issuer_id: u32,
+        user: Address,
+    ) -> Result<(), KycError> {
+        let issuer = load_issuer(&env, issuer_id)?;
+        if issuer.revoked {
+            return Err(KycError::IssuerRevoked);
+        }
+        issuer.signer.require_auth();
+
+        let key = DataKey::Kyc(user.clone());
+        let storage = env.storage().persistent();
+        let attestation: KycAttestation = storage
+            .get(&key)
+            .ok_or(KycError::AttestationNotFound)?;
+
+        if attestation.issuer_id != issuer_id {
+            return Err(KycError::Unauthorized);
+        }
+
+        storage.remove(&key);
+        env.events().publish(
+            (symbol_short!("kyc"), symbol_short!("iss_rev")),
+            (user, issuer_id),
+        );
+        Ok(())
+    }
+
     /// Delete a pre-#1718 plaintext attestation for `user`. Admin-only.
     /// Returns `false` if there was nothing to delete. Ledger history still
     /// holds the old value; this only removes it from current state.

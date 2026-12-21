@@ -1,6 +1,7 @@
 import nextConfig from 'eslint-config-next';
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
+import i18nPlugin from './eslint-plugin-i18n.js';
 
 /** @type {import('eslint').Linter.Config[]} */
 const eslintConfig = [
@@ -44,6 +45,13 @@ const eslintConfig = [
       'react-hooks/purity': 'warn',
       'react-hooks/exhaustive-deps': 'warn'
     }
+  },
+  {
+    // Playwright fixtures call `use()`, which is not a React hook.
+    files: ['e2e/**/*.{ts,tsx}'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
   }
 ];
 

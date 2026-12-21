@@ -25,7 +25,8 @@ export function RichTextEditor({ value = '', onChange, placeholder = 'Write proj
     // Avoid SSR/client markup mismatch in the App Router.
     immediatelyRender: false,
     extensions: [
-      StarterKit,
+      // StarterKit v3 bundles Link; it is configured separately below.
+      StarterKit.configure({ link: false }),
       VideoEmbed,
       Link.configure({ openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } }),
       Placeholder.configure({ placeholder }),

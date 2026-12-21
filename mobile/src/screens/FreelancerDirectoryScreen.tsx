@@ -33,125 +33,12 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../theme/ThemeProvider";
-import { useOfflineData } from "../hooks/useOfflineData";
+import { useFreelancerDirectory, type Freelancer } from "../hooks/useFreelancerDirectory";
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from "../theme/tokens";
 
-// ─── Domain types ─────────────────────────────────────────────────────────────
-
-interface FreelancerStats {
-  projects: number;
-  clients: number;
-  experience: number;
-}
-
-interface Freelancer {
-  id: string;
-  name: string;
-  title: string;
-  discipline: string;
-  bio: string;
-  skills: string[];
-  stats?: FreelancerStats;
-  hourlyRate?: number;
-  availability?: "available" | "limited" | "unavailable";
-  rating?: number;
-  reviewCount?: number;
-  responseTime?: string;
-}
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const MOCK_FREELANCERS: Freelancer[] = [
-  {
-    id: "alex-studio",
-    name: "Alex Chen",
-    title: "Product Designer",
-    discipline: "UI/UX Design",
-    bio: "Crafting intuitive digital experiences that solve real problems. Specialized in design systems and user-centered methodology.",
-    skills: ["Figma", "Design Systems", "Prototyping", "User Research"],
-    stats: { projects: 48, clients: 22, experience: 8 },
-    hourlyRate: 120,
-    availability: "available",
-    rating: 4.9,
-    reviewCount: 37,
-    responseTime: "2 hours",
-  },
-  {
-    id: "maya-writes",
-    name: "Maya Patel",
-    title: "Content Strategist & Writer",
-    discipline: "Writing",
-    bio: "Creating compelling narratives and strategic content that drives engagement. Expertise in brand storytelling and technical writing.",
-    skills: ["Content Strategy", "Copywriting", "Technical Writing", "SEO"],
-    stats: { projects: 60, clients: 25, experience: 10 },
-    hourlyRate: 95,
-    availability: "limited",
-    rating: 4.8,
-    reviewCount: 52,
-    responseTime: "4 hours",
-  },
-  {
-    id: "jordan-creative",
-    name: "Jordan Maxwell",
-    title: "Creative Director",
-    discipline: "Content Creation",
-    bio: "Producing high-impact visual and multimedia content. Known for creative campaigns that generate millions of impressions.",
-    skills: ["Video Production", "Photography", "Motion Design", "Copywriting"],
-    stats: { projects: 80, clients: 35, experience: 12 },
-    hourlyRate: 150,
-    availability: "available",
-    rating: 5.0,
-    reviewCount: 28,
-    responseTime: "1 hour",
-  },
-  {
-    id: "sophia-ux",
-    name: "Sophia Rodriguez",
-    title: "UX Researcher & Designer",
-    discipline: "UI/UX Design",
-    bio: "Data-driven designer focused on research-backed solutions. Passion for accessibility and inclusive design practices.",
-    skills: [
-      "User Research",
-      "Usability Testing",
-      "Wireframing",
-      "Accessibility",
-    ],
-    stats: { projects: 35, clients: 18, experience: 7 },
-    hourlyRate: 110,
-    availability: "unavailable",
-    rating: 4.7,
-    reviewCount: 19,
-    responseTime: "6 hours",
-  },
-  {
-    id: "marcus-brand",
-    name: "Marcus Williams",
-    title: "Brand Strategist",
-    discipline: "Brand Strategy",
-    bio: "Building memorable brands from the ground up. Specialised in positioning, identity, and go-to-market strategy for startups.",
-    skills: ["Brand Identity", "Positioning", "Market Research", "Naming"],
-    stats: { projects: 42, clients: 30, experience: 9 },
-    hourlyRate: 130,
-    availability: "available",
-    rating: 4.6,
-    reviewCount: 24,
-    responseTime: "3 hours",
-  },
-  {
-    id: "priya-marketing",
-    name: "Priya Sharma",
-    title: "Growth Marketing Lead",
-    discipline: "Marketing",
-    bio: "Driving measurable growth through data-driven campaigns. Expert in paid acquisition, email, and conversion optimisation.",
-    skills: ["Growth Marketing", "Paid Ads", "Email Marketing", "Analytics"],
-    stats: { projects: 55, clients: 28, experience: 11 },
-    hourlyRate: 105,
-    availability: "limited",
-    rating: 4.8,
-    reviewCount: 41,
-    responseTime: "2 hours",
-  },
-];
+// ─── Data ──────────────────────────────────────────────────────────────────────
+// Freelancers come from GET /api/creators (issue #1923); see
+// hooks/useFreelancerDirectory.ts. Test fixtures live in __fixtures__/.
 
 const DISCIPLINES = [
   "All",
@@ -163,10 +50,6 @@ const DISCIPLINES = [
   "Product Management",
 ];
 
-async function fetchFreelancers(): Promise<Freelancer[]> {
-  await new Promise((r) => setTimeout(r, 500));
-  return MOCK_FREELANCERS;
-}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -462,10 +345,9 @@ export function FreelancerDirectoryScreen({
     isLoading,
     isStale,
     cachedAt,
+    error,
     refetch,
-  } = useOfflineData<Freelancer[]>("freelancer-directory", fetchFreelancers, {
-    ttlMs: 5 * 60 * 1000,
-  });
+  } = useFreelancerDirectory();
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -686,6 +568,20 @@ export function FreelancerDirectoryScreen({
           <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
             Loading freelancers…
           </Text>
+        </View>
+      ) : error && !freelancers ? (
+        <View style={styles.loadingCenter} accessibilityRole="alert">
+          <Text style={[styles.loadingText, { color: colors.text }]}>
+            Couldn't load freelancers.
+          </Text>
+          <Pressable
+            onPress={handleRefresh}
+            style={[emptyStyles.btn, { backgroundColor: colors.primary }]}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading freelancers"
+          >
+            <Text style={emptyStyles.btnText}>Retry</Text>
+          </Pressable>
         </View>
       ) : (
         <FlatList

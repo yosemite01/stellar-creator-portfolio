@@ -25,6 +25,90 @@ export interface BountyFilters {
 }
 
 /**
+ * Compute the Levenshtein edit distance between two strings.
+ * Used for lightweight typo tolerance in search matching.
+ */
+export function levenshteinDistance(a: string, b: string): number {
+  const s = a.toLowerCase();
+  const t = b.toLowerCase();
+  if (s === t) return 0;
+  if (s.length === 0) return t.length;
+  if (t.length === 0) return s.length;
+
+  const prev = new Array<number>(t.length + 1);
+  const curr = new Array<number>(t.length + 1);
+  for (let j = 0; j <= t.length; j++) prev[j] = j;
+
+  for (let i = 1; i <= s.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= t.length; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= t.length; j++) prev[j] = curr[j];
+  }
+
+  return prev[t.length];
+}
+
+/**
+ * Maximum edit distance allowed for a query term of the given length.
+ * Short terms require exact matches; longer terms tolerate more typos.
+ */
+export function maxTypoDistance(term: string): number {
+  if (term.length <= 3) return 0;
+  if (term.length <= 6) return 1;
+  return 2;
+}
+
+/**
+ * Expand a query into typo-tolerant variants by matching each term against a
+ * candidate vocabulary. Exact matches are always preserved and ranked first.
+ */
+export function expandQueryWithTypos(query: string, vocabulary: string[]): string[] {
+  const terms = query.trim().split(/\s+/).filter(Boolean);
+  const variants = new Set<string>();
+
+  for (const term of terms) {
+    variants.add(term);
+    const maxDist = maxTypoDistance(term);
+    if (maxDist === 0) continue;
+
+    for (const candidate of vocabulary) {
+      if (candidate.toLowerCase() === term.toLowerCase()) continue;
+      if (levenshteinDistance(term, candidate) <= maxDist) {
+        variants.add(candidate);
+      }
+    }
+  }
+
+  return Array.from(variants);
+}
+
+/**
+ * Score a candidate against a query for relevance ranking.
+ * Exact matches rank highest, followed by prefix matches, then substring matches.
+ */
+export function relevanceScore(query: string, candidate: string): number {
+  const q = query.trim().toLowerCase();
+  const c = candidate.toLowerCase();
+  if (!q) return 0;
+  if (c === q) return 100;
+  if (c.startsWith(q)) return 80;
+  if (c.includes(q)) return 60;
+
+  const terms = q.split(/\s+/).filter(Boolean);
+  let score = 0;
+  for (const term of terms) {
+    if (c === term) score += 50;
+    else if (c.startsWith(term)) score += 30;
+    else if (c.includes(term)) score += 20;
+    else if (levenshteinDistance(term, c) <= maxTypoDistance(term)) score += 10;
+  }
+  return score;
+}
+
+/**
  * Advanced search for creators with multiple filters (#1760: unified on Prisma).
  */
 export async function searchCreators(filters: SearchFilters) {

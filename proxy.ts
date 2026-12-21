@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { EMBED_FRAME_ORIGINS } from '@/lib/portfolio/embeds';
+import { isTestApiPath, isTestAuthEnabled } from '@/lib/auth/test-auth-guard';
 
 // ── Protected path prefixes ───────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ function buildCsp(nonce: string): string {
     "frame-ancestors 'none'",
     
     // Report violations
-    CSP_ENFORCE ? null : `report-uri /api/csp-report`,
+    CSP_ENFORCE ? null : 'report-uri /api/csp-report',
   ].filter(Boolean).join('; ');
 }
 
@@ -126,6 +127,14 @@ function next(req: NextRequest): NextResponse {
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // E2E-only endpoints are invisible unless explicitly enabled (#1912).
+  if (isTestApiPath(pathname)) {
+    if (!isTestAuthEnabled()) {
+      return new NextResponse('Not found', { status: 404 });
+    }
+    return NextResponse.next();
+  }
+
   // Get auth token
   const token = await getToken({
     req,
@@ -175,5 +184,7 @@ export const config = {
   matcher: [
     // Match all routes except static assets, images, and API routes
     '/((?!api|_next/static|_next/image|favicon.ico).*)',
+    // E2E test-only endpoints, blocked unless E2E_TEST_AUTH=1 (#1912)
+    '/api/test/:path*',
   ],
 };

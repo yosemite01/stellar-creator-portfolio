@@ -54,8 +54,19 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: {
     command: 'pnpm run dev',
+    // Enables /api/test/auth for E2E sign-in (#1912)
+    env: { E2E_TEST_AUTH: '1' },
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
   },
 })
+
+/*
+ * Hydration gate (#2004)
+ *
+ * Every spec should import `test`/`expect` from `./e2e/fixtures/hydration`
+ * instead of `@playwright/test`. That fixture attaches `console` and
+ * `pageerror` listeners to each page and fails the test when a React
+ * hydration warning/error is observed. See `e2e/README.md`.
+ */

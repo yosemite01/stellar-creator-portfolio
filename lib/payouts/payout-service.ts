@@ -1,6 +1,6 @@
 import { FeeBreakdown, PayoutRecord, PayoutReceipt, PayoutType, PayoutCurrency, PayoutStatus } from './types';
 import { generateReceiptPdf, signReceipt, verifyReceiptSignature } from './pdf-receipt';
-import { recordMovement } from './ledger';
+import { recordMovement, recordBalancedMovements } from './ledger';
 
 const DEFAULT_PLATFORM_FEE_RATE = 0.10; // 10% platform fee
 
@@ -171,29 +171,31 @@ export function createPayoutRecord(params: {
     completedAt: params.status === 'completed' ? new Date().toISOString() : undefined,
   };
 
-  getStore().payouts.set(id, record);
-
-  // (#1737) Double-entry ledger: escrow is debited when the payout is
+  // (#1963) Double-entry ledger: escrow is debited when the payout is
   // disbursed; the net amount credits the freelancer and the fee credits
-  // platform revenue.  Both legs are written atomically.
+  // platform revenue.  Both legs are written atomically and must balance
+  // (net + fee === gross) or the whole payout is rejected.
   if (record.status === 'completed') {
-    recordMovement(
+    recordBalancedMovements(
       'CLIENT_ESCROW',
-      'FREELANCER_PAYABLE',
-      record.feeBreakdown.netPayoutAmount,
+      [
+        {
+          toAccount: 'FREELANCER_PAYABLE',
+          amount: record.feeBreakdown.netPayoutAmount,
+          description: `Net payout for bounty "${record.bountyTitle}"`,
+        },
+        {
+          toAccount: 'PLATFORM_FEE',
+          amount: record.feeBreakdown.platformFeeAmount,
+          description: `Platform fee for bounty "${record.bountyTitle}"`,
+        },
+      ],
       currency,
-      `Net payout for bounty "${record.bountyTitle}"`,
-      id,
-    );
-    recordMovement(
-      'CLIENT_ESCROW',
-      'PLATFORM_FEE',
-      record.feeBreakdown.platformFeeAmount,
-      currency,
-      `Platform fee for bounty "${record.bountyTitle}"`,
       id,
     );
   }
+
+  getStore().payouts.set(id, record);
 
   return record;
 }

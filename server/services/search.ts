@@ -200,6 +200,48 @@ function toPrefixTsQuery(query: string): string {
     .join(' & ');
 }
 
+/**
+ * Compute a bounded Levenshtein edit distance between two strings.
+ * Used to widen typo tolerance for short queries where pg_trgm similarity
+ * alone is too strict.
+ */
+export function levenshtein(a: string, b: string): number {
+  const s = a.toLowerCase();
+  const t = b.toLowerCase();
+  if (s === t) return 0;
+  if (!s.length) return t.length;
+  if (!t.length) return s.length;
+
+  let prev = Array.from({ length: t.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= s.length; i++) {
+    const curr = [i];
+    for (let j = 1; j <= t.length; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[t.length];
+}
+
+/**
+ * Maximum edit distance tolerated for a query term of the given length.
+ * Short terms stay strict to avoid noisy matches; longer terms allow more typos.
+ */
+export function maxTypoDistance(term: string): number {
+  if (term.length <= 3) return 0;
+  if (term.length <= 6) return 1;
+  return 2;
+}
+
+/**
+ * Returns true when `candidate` is within the typo tolerance for `term`.
+ */
+export function isTypoMatch(term: string, candidate: string): boolean {
+  const distance = levenshtein(term, candidate);
+  return distance <= maxTypoDistance(term);
+}
+
 interface CreatorFtsRow {
   id: string;
   displayName: string;

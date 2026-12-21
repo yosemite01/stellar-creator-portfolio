@@ -1474,10 +1474,9 @@ async fn main() -> std::io::Result<()> {
 
     let business_metrics = web::Data::new(business_metrics);
 
-    // `webhooks::payment_webhook` extracts `web::Data<deadpool_redis::Pool>`
-    // for idempotency; without it registered actix rejected every webhook
-    // with a 500 before the handler ran. Pool creation is lazy, so a Redis
-    // outage only degrades idempotency (the handler tolerates it).
+    // The Soroban webhook handlers extract `web::Data<deadpool_redis::Pool>`;
+    // without it registered actix rejects those requests with a 500 before
+    // the handler runs. Pool creation is lazy.
     let redis_url =
         std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379/".to_string());
     let redis_pool = deadpool_redis::Config::from_url(redis_url)
@@ -1488,7 +1487,7 @@ async fn main() -> std::io::Result<()> {
     // One store shared by every worker: creating it inside the factory gave
     // each worker thread its own map, so an alert created on one worker was
     // invisible (404) to requests served by the others.
-    let alert_store = web::Data::new(alerts::AlertStore::new());
+    let alert_store = web::Data::new(alerts::AlertStore::from_env());
 
     HttpServer::new(move || {
         App::new()
@@ -1527,10 +1526,6 @@ async fn main() -> std::io::Result<()> {
                     .route("/freelancers/{address}", web::get().to(get_freelancer))
                     .route("/escrow/{id}", web::get().to(get_escrow))
                     .route(
-                        "/webhooks/payment",
-                        web::post().to(webhooks::payment_webhook),
-                    )
-                    .route(
                         "/payments/{id}/status",
                         web::get().to(ml_handlers::payment_status_update),
                     )
@@ -1544,7 +1539,9 @@ async fn main() -> std::io::Result<()> {
                             .route("/bounties", web::post().to(create_bounty))
                             .route("/bounties/{id}/apply", web::post().to(apply_for_bounty))
                             .route("/freelancers/register", web::post().to(register_freelancer))
+                            .route("/escrow/create", web::post().to(create_escrow))
                             .route("/escrow/{id}/release", web::post().to(release_escrow))
+                            .route("/escrow/{id}/refund", web::post().to(refund_escrow))
                             .route("/alerts", web::post().to(alerts::create_alert))
                             .route("/alerts", web::get().to(alerts::list_alerts))
                             .route("/alerts/{id}", web::patch().to(alerts::update_alert))
@@ -1752,6 +1749,33 @@ mod tests {
             .to_request();
         let resp = awtest::call_service(&app, req).await;
         assert_eq!(resp.status(), actix_web::http::StatusCode::OK);
+    }
+
+    #[actix_web::test]
+    async fn protected_routes_reject_missing_and_expired_tokens() {
+        use actix_web::test as awtest;
+        let app = awtest::init_service(build_protected_app()).await;
+        let expired = auth::tests::make_token("GTEST", "creator", -3600);
+
+        for uri in &[
+            "/api/v1/bounties",
+            "/api/v1/bounties/1/apply",
+            "/api/v1/freelancers/register",
+            "/api/v1/escrow/create",
+            "/api/v1/escrow/1/release",
+            "/api/v1/escrow/1/refund",
+        ] {
+            let req = awtest::TestRequest::post().uri(uri).to_request();
+            let resp = awtest::call_service(&app, req).await;
+            assert_eq!(resp.status(), actix_web::http::StatusCode::UNAUTHORIZED, "{uri} without token");
+
+            let req = awtest::TestRequest::post()
+                .uri(uri)
+                .insert_header(("Authorization", format!("Bearer {expired}")))
+                .to_request();
+            let resp = awtest::call_service(&app, req).await;
+            assert_eq!(resp.status(), actix_web::http::StatusCode::UNAUTHORIZED, "{uri} with expired token");
+        }
     }
 
     #[actix_web::test]

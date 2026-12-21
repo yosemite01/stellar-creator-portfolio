@@ -26,7 +26,7 @@ const heatmapTrackedPages = ['/', '/creators', '/bounties', '/search'];
 
 async function fetchAggregate(): Promise<Aggregate> {
   if (!API_KEY) {
-    return { visitors: 1200, pageviews: 2600, bounceRate: 34, visitDuration: 185, conversions: 180 };
+    return { visitors: 0, pageviews: 0, bounceRate: 0, visitDuration: 0, conversions: 0 };
   }
   const metrics = ['visitors', 'pageviews', 'bounce_rate', 'visit_duration'].join(',');
   const res = await fetch(
@@ -45,7 +45,7 @@ async function fetchAggregate(): Promise<Aggregate> {
 }
 
 async function fetchConversions(): Promise<number> {
-  if (!API_KEY) return 180;
+  if (!API_KEY) return 0;
   const res = await fetch(
     `https://plausible.io/api/v2/events/top-conversions?site_id=${SITE_ID}&period=30d&limit=100`,
     { headers: { Authorization: `Bearer ${API_KEY}` }, next: { revalidate: 60 } }
@@ -56,11 +56,7 @@ async function fetchConversions(): Promise<number> {
 }
 
 async function fetchTopContent(event: 'creator-view' | 'bounty-view'): Promise<TopItem[]> {
-  if (!API_KEY) return [
-    { label: 'creator/alex', value: 92 },
-    { label: 'creator/jordan', value: 74 },
-    { label: 'creator/sam', value: 63 },
-  ];
+  if (!API_KEY) return [];
   const res = await fetch(
     `https://plausible.io/api/v2/stats/breakdown?site_id=${SITE_ID}&event_name=${event}&property=event:slug&period=30d&limit=5`,
     { headers: { Authorization: `Bearer ${API_KEY}` }, next: { revalidate: 60 } }
@@ -71,11 +67,7 @@ async function fetchTopContent(event: 'creator-view' | 'bounty-view'): Promise<T
 }
 
 async function fetchSearches(): Promise<TopItem[]> {
-  if (!API_KEY) return [
-    { label: 'ai video', value: 120 },
-    { label: 'design', value: 98 },
-    { label: 'full stack', value: 88 },
-  ];
+  if (!API_KEY) return [];
   const res = await fetch(
     `https://plausible.io/api/v2/stats/breakdown?site_id=${SITE_ID}&event_name=search&property=event:query&period=30d&limit=10`,
     { headers: { Authorization: `Bearer ${API_KEY}` }, next: { revalidate: 60 } }
@@ -211,112 +203,72 @@ async function SearchesSection() {
   const data = await fetchSearches();
   return (
     <section style={styles.section}>
-      <h2 style={styles.sectionTitle}>Popular Searches</h2>
+      <h2 style={styles.sectionTitle}>Top Searches</h2>
       <List data={data} />
     </section>
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────
-
-export default async function AnalyticsPage() {
-  await requireAdmin();
-
-  return (
-    <main id="main-content" tabIndex={-1} style={styles.page}>
-      <header style={styles.header}>
-        <div>
-          <p style={styles.kicker}>Private dashboard</p>
-          <h1 style={styles.title}>Platform Analytics</h1>
-          <p style={styles.subtitle}>
-            Privacy-first analytics via Plausible. Last 30 days for {SITE_ID}.
-          </p>
-        </div>
-      </header>
-
-      {/* Metrics stream independently — no blank flash */}
-      <Suspense fallback={<AnalyticsMetricsSkeleton />}>
-        <MetricsSection />
-      </Suspense>
-
-      <Suspense
-        fallback={
-          <div style={{ ...styles.section, animation: 'pulse 2s cubic-bezier(0.4,0,0.6,1) infinite' }}>
-            <div style={{ height: 20, background: 'rgba(255,255,255,0.05)', borderRadius: 6, width: 200, marginBottom: 12 }} />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} style={{ height: 80, background: 'rgba(255,255,255,0.05)', borderRadius: 10 }} />
-              ))}
-            </div>
-          </div>
-        }
-      >
-        <BackupStatusSection />
-      </Suspense>
-
-      <Suspense fallback={<div style={styles.section}><AnalyticsListSkeleton /></div>}>
-        <TopCreatorsSection />
-      </Suspense>
-
-      <Suspense fallback={<div style={styles.section}><AnalyticsListSkeleton /></div>}>
-        <TopBountiesSection />
-      </Suspense>
-
-      <Suspense fallback={<div style={styles.section}><AnalyticsListSkeleton rows={8} /></div>}>
-        <SearchesSection />
-      </Suspense>
-
-      <section style={styles.section}>
-        <h2 style={styles.sectionTitle}>Heatmap Coverage</h2>
-        <ul style={styles.list}>
-          {heatmapTrackedPages.map((page) => (
-            <li key={page} style={styles.listItem}>{page}</li>
-          ))}
-        </ul>
-      </section>
-    </main>
-  );
-}
-
-function MetricCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <article style={styles.card}>
-      <p style={styles.cardLabel}>{label}</p>
-      <p style={styles.cardValue}>{value}</p>
-    </article>
-  );
-}
-
 function List({ data }: { data: TopItem[] }) {
+  if (data.length === 0) {
+    return <p style={{ color: '#94a3b8', fontSize: '14px' }}>No data available.</p>;
+  }
   return (
     <ul style={styles.list}>
       {data.map((item) => (
         <li key={item.label} style={styles.listItem}>
           <span>{item.label}</span>
-          <span style={styles.muted}>{item.value}</span>
+          <span style={{ color: '#818cf8' }}>{item.value}</span>
         </li>
       ))}
     </ul>
   );
 }
 
+function MetricCard({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div style={styles.card}>
+      <p style={styles.cardLabel}>{label}</p>
+      <p style={styles.cardValue}>{value}</p>
+    </div>
+  );
+}
+
+export default async function AdminAnalyticsPage() {
+  await requireAdmin();
+  return (
+    <main style={styles.page}>
+      <h1 style={styles.title}>Admin Analytics</h1>
+      <Suspense fallback={<AnalyticsMetricsSkeleton />}>
+        <MetricsSection />
+      </Suspense>
+      <BackupStatusSection />
+      <Suspense fallback={<AnalyticsListSkeleton />}>
+        <TopCreatorsSection />
+      </Suspense>
+      <Suspense fallback={<AnalyticsListSkeleton />}>
+        <TopBountiesSection />
+      </Suspense>
+      <Suspense fallback={<AnalyticsListSkeleton />}>
+        <SearchesSection />
+      </Suspense>
+    </main>
+  );
+}
+
 const styles: Record<string, CSSProperties> = {
-  page: { fontFamily: '"Inter", system-ui, -apple-system, sans-serif', padding: '40px', background: '#0f172a', color: '#e2e8f0', minHeight: '100vh' },
-  header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '24px' },
-  kicker: { textTransform: 'uppercase', letterSpacing: '0.08em', fontSize: '12px', color: '#7dd3fc' },
-  title: { fontSize: '32px', margin: '6px 0 4px' },
-  subtitle: { color: '#cbd5e1' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '28px' },
-  card: { padding: '16px', background: 'linear-gradient(145deg, #111827, #0b1224)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' },
-  cardLabel: { color: '#94a3b8', marginBottom: '8px' },
-  cardValue: { fontSize: '24px', fontWeight: 600 },
-  section: { marginTop: '12px', padding: '16px', borderRadius: '12px', background: 'rgba(15,23,42,0.6)', border: '1px solid rgba(255,255,255,0.06)' },
-  sectionTitle: { marginBottom: '12px', fontSize: '18px', fontWeight: 600 },
-  funnel: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' },
-  funnelStep: { padding: '12px', background: '#111827', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.05)' },
-  funnelLabel: { color: '#cbd5e1', marginBottom: '6px' },
-  funnelValue: { fontWeight: 700, fontSize: '20px' },
-  list: { listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '8px' },
-  listItem: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px', borderRadius: '10px', background: '#0b1224', border: '1px solid rgba(255,255,255,0.04)' },
-  muted: { color: '#94a3b8' },
+  page: { padding: '32px', maxWidth: '1200px', margin: '0 auto' },
+  title: { fontSize: '28px', fontWeight: 700, marginBottom: '24px' },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginBottom: '24px' },
+  section: { marginBottom: '32px' },
+  sectionTitle: { fontSize: '18px', fontWeight: 600, marginBottom: '12px' },
+  card: { background: '#1e293b', borderRadius: '8px', padding: '16px' },
+  cardLabel: { fontSize: '13px', color: '#94a3b8', marginBottom: '8px' },
+  cardValue: { fontSize: '24px', fontWeight: 700 },
+  funnel: { display: 'flex', gap: '12px', flexWrap: 'wrap' },
+  funnelStep: { background: '#1e293b', borderRadius: '8px', padding: '16px', flex: '1 1 160px' },
+  funnelLabel: { fontSize: '13px', color: '#94a3b8', marginBottom: '8px' },
+  funnelValue: { fontSize: '20px', fontWeight: 700 },
+  list: { listStyle: 'none', padding: 0, margin: 0 },
+  listItem: { display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #334155' },
 };

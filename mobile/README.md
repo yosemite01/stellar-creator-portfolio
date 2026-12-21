@@ -321,6 +321,8 @@ Create a `.env` file in the mobile directory:
 
 ```env
 EXPO_PUBLIC_API_URL=https://api.stellar.com
+# Next.js web app origin for /api routes such as messages, creators, push registration, and translation.
+EXPO_PUBLIC_WEB_API_URL=https://tamgora.app
 EXPO_PUBLIC_WS_URL=wss://api.stellar.com/ws
 EXPO_PUBLIC_STELLAR_NETWORK=testnet
 ```

@@ -17,7 +17,7 @@ comment).
 | [`src/components/InfiniteScrollList.tsx`](./src/components/InfiniteScrollList.tsx) | `FlatList` wrapper — `getItemLayout`, `removeClippedSubviews`, memoized rendering, pull-to-refresh |
 | [`src/components/VirtualizedScrollList.tsx`](./src/components/VirtualizedScrollList.tsx) | `VirtualizedList` wrapper for very large datasets — only visible items are rendered |
 | [`src/utils/memoryOptimization.ts`](./src/utils/memoryOptimization.ts) | `ItemMemoryCache` (LRU), `BatchCleanupProcessor`, `MemoryMonitor` |
-| [`src/screens/FreelancerDirectoryEnhanced.tsx`](./src/screens/FreelancerDirectoryEnhanced.tsx) | Reference implementation: search + filtering + infinite scroll + pull-to-refresh together |
+| [`src/screens/CreatorDirectoryScreen.tsx`](./src/screens/CreatorDirectoryScreen.tsx) | Reference implementation: virtualized infinite scrolling with discipline filtering and pull-to-refresh |
 
 `InfiniteScrollList` is for lists in roughly the 50–500 item range;
 `VirtualizedScrollList` is for 500+ items where only virtualized rendering
@@ -197,11 +197,10 @@ inside the hook; reset pagination (`refresh()`) when the filter changes.
 
 ## Reference implementation
 
-[`FreelancerDirectoryEnhanced.tsx`](./src/screens/FreelancerDirectoryEnhanced.tsx)
-combines `VirtualizedScrollList`, real-time search/discipline filtering,
-pull-to-refresh, and memoized card components against several hundred
-freelancer profiles — the place to look for how these pieces fit together
-in a real screen.
+[`CreatorDirectoryScreen.tsx`](./src/screens/CreatorDirectoryScreen.tsx)
+combines `VirtualizedScrollList`, discipline filtering, pull-to-refresh,
+and memoized card components — the place to look for how these pieces fit
+together in a real screen.
 
 ## Future enhancements
 

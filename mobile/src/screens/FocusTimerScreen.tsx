@@ -19,14 +19,11 @@ import { useTheme } from '../theme/ThemeProvider';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '../theme/tokens';
 import { FocusSession } from '../types';
 import { FocusPhase, PHASE_DURATION, useFocusTimer } from '../hooks/useFocusTimer';
+import { useOfflineData } from '../hooks/useOfflineData';
+import { fetchFocusBounties, type BountyOption } from '../services/screenDataApi';
 
-// ─── Mock bounties ────────────────────────────────────────────────────────────
-
-const MOCK_BOUNTIES = [
-  { id: '1', title: 'DeFi Dashboard UI' },
-  { id: '2', title: 'Smart Contract Audit' },
-  { id: '3', title: 'Mobile Wallet Design' },
-];
+// Bounties come from the API (#1925) and are cached for offline use.
+const BOUNTIES_CACHE_KEY = 'focus-timer-bounties';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -55,6 +52,13 @@ export function FocusTimerScreen() {
   const [sessions, setSessions] = useState<FocusSession[]>([]);
   const [selectedBountyId, setSelectedBountyId] = useState<string | null>(null);
   const [showBountyPicker, setShowBountyPicker] = useState(false);
+  const {
+    data: bountyData,
+    isLoading: bountiesLoading,
+    error: bountiesError,
+    refetch: refetchBounties,
+  } = useOfflineData<BountyOption[]>(BOUNTIES_CACHE_KEY, fetchFocusBounties, { ttlMs: 5 * 60 * 1000 });
+  const bounties = bountyData ?? [];
 
   const handleSessionComplete = useCallback(
     (session: FocusSession) => {
@@ -70,7 +74,7 @@ export function FocusTimerScreen() {
   const color = phaseColor(phase, colors.primary, colors.success ?? '#22c55e', colors.accent);
   const totalSeconds = PHASE_DURATION[phase];
   const progress = (totalSeconds - timeLeft) / totalSeconds; // 0→1
-  const selectedBounty = MOCK_BOUNTIES.find((b) => b.id === selectedBountyId);
+  const selectedBounty = bounties.find((b) => b.id === selectedBountyId);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -164,7 +168,22 @@ export function FocusTimerScreen() {
               >
                 <Text style={{ color: colors.textSecondary }}>None</Text>
               </Pressable>
-              {MOCK_BOUNTIES.map((b) => (
+              {bountiesLoading && bounties.length === 0 && (
+                <View style={styles.dropdownItem}>
+                  <Text style={{ color: colors.textSecondary }}>Loading bounties…</Text>
+                </View>
+              )}
+              {!bountiesLoading && bountiesError && bounties.length === 0 && (
+                <Pressable onPress={refetchBounties} style={styles.dropdownItem} accessibilityRole="button">
+                  <Text style={{ color: colors.error }}>Couldn't load bounties. Tap to retry.</Text>
+                </Pressable>
+              )}
+              {!bountiesLoading && !bountiesError && bounties.length === 0 && (
+                <View style={styles.dropdownItem}>
+                  <Text style={{ color: colors.textSecondary }}>No active bounties</Text>
+                </View>
+              )}
+              {bounties.map((b) => (
                 <Pressable
                   key={b.id}
                   onPress={() => { setSelectedBountyId(b.id); setShowBountyPicker(false); }}
@@ -187,7 +206,7 @@ export function FocusTimerScreen() {
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>Session History</Text>
             {sessions.slice(0, 5).map((s) => {
-              const bountyName = MOCK_BOUNTIES.find((b) => b.id === s.bountyId)?.title ?? 'No bounty';
+              const bountyName = bounties.find((b) => b.id === s.bountyId)?.title ?? (s.bountyId ? 'Bounty' : 'No bounty');
               const mins = Math.round(s.durationSeconds / 60);
               return (
                 <View key={s.id} style={[styles.sessionRow, { borderBottomColor: colors.border }]}>

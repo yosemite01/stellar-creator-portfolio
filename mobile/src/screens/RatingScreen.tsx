@@ -57,31 +57,8 @@ import {
   ReviewSortOption,
 } from '../types';
 import { useI18n } from '../i18n/I18nProvider';
-
-// ─── Mock data (replace with API call) ───────────────────────────────────────
-
-const MOCK_SUMMARY: RatingSummary = {
-  average: 4.3,
-  totalCount: 128,
-  distribution: { 5: 72, 4: 31, 3: 14, 2: 7, 1: 4 },
-};
-
-const MOCK_REVIEWS: Review[] = Array.from({ length: 12 }, (_, i) => ({
-  id: `rev-${i}`,
-  creatorId: 'creator-1',
-  reviewerId: `user-${i}`,
-  reviewerName: ['Alice Chen', 'Bob Martinez', 'Chloe Kim', 'David Osei', 'Eva Müller'][i % 5],
-  reviewerAvatar: undefined,
-  rating: [5, 4, 5, 3, 4, 5, 2, 4, 5, 4, 3, 5][i],
-  title: ['Exceptional work!', 'Great collaboration', 'Highly recommend', 'Good but slow', 'Outstanding quality'][i % 5],
-  body: 'The creator delivered exactly what was promised, on time and with excellent communication throughout the project. Would definitely work with them again.',
-  isVerifiedPurchase: i % 3 === 0,
-  helpfulCount: Math.floor(Math.random() * 20),
-  notHelpfulCount: Math.floor(Math.random() * 3),
-  status: 'APPROVED' as const,
-  createdAt: new Date(Date.now() - i * 86_400_000 * 3).toISOString(),
-  updatedAt: new Date(Date.now() - i * 86_400_000 * 3).toISOString(),
-}));
+import { apiClient } from '../services/ApiClient';
+import { useCreatorReviews } from '../hooks/useCreatorReviews';
 
 // ─── Sort / filter helpers ────────────────────────────────────────────────────
 
@@ -106,13 +83,31 @@ function filterReviews(reviews: Review[], filter: ReviewFilterOption): Review[] 
 interface RatingScreenProps {
   creatorId?: string;
   creatorName?: string;
+  /** Bounty the viewer can review; the write button is hidden without it. */
+  bountyId?: string;
 }
 
-export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
+const EMPTY_SUMMARY: RatingSummary = {
+  average: 0,
+  totalCount: 0,
+  distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+};
+
+export function RatingScreen({ creatorId, creatorName = 'Creator', bountyId }: RatingScreenProps) {
   const { t } = useI18n();
 
-  const [summary]                   = useState<RatingSummary>(MOCK_SUMMARY);
-  const [allReviews]                = useState<Review[]>(MOCK_REVIEWS);
+  const {
+    summary: loadedSummary,
+    reviews: allReviews,
+    isLoading,
+    isStale,
+    error,
+    refetch,
+    loadMore,
+    loadingMore: loadingMorePages,
+    hasMore,
+  } = useCreatorReviews(creatorId);
+  const summary = loadedSummary ?? EMPTY_SUMMARY;
   const [sort, setSort]             = useState<ReviewSortOption>('newest');
   const [filter, setFilter]         = useState<ReviewFilterOption>(0);
   const [showForm, setShowForm]     = useState(false);
@@ -129,13 +124,20 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
   const visible = useMemo(() => processed.slice(0, page * PAGE_SIZE), [processed, page]);
 
   const handleLoadMore = useCallback(async () => {
-    if (loadingMore || visible.length >= processed.length) return;
+    if (loadingMore || loadingMorePages) return;
+    if (visible.length < processed.length) {
+      setPage((p) => p + 1);
+      return;
+    }
+    if (!hasMore) return;
     setLoadingMore(true);
-    // Simulate network latency
-    await new Promise((r) => setTimeout(r, 600));
-    setPage((p) => p + 1);
-    setLoadingMore(false);
-  }, [loadingMore, visible.length, processed.length]);
+    try {
+      await loadMore();
+      setPage((p) => p + 1);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, loadingMorePages, visible.length, processed.length, hasMore, loadMore]);
 
   const handleSortChange = useCallback(async (s: ReviewSortOption) => {
     await Haptics.selectionAsync();
@@ -149,12 +151,24 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
     setPage(1);
   }, []);
 
-  const handleSubmitReview = useCallback(async (_data: ReviewFormData) => {
-    // In production: POST /api/reviews
-    await new Promise((r) => setTimeout(r, 800));
-    setShowForm(false);
-    Alert.alert('', t('rating.reviewSubmitted'));
-  }, [t]);
+  const handleSubmitReview = useCallback(async (data: ReviewFormData) => {
+    if (!creatorId || !bountyId) return;
+    try {
+      await apiClient.submitReview({
+        bountyId,
+        creatorId,
+        rating: data.rating,
+        title: data.title,
+        body: data.body,
+        reviewerName: '',
+      });
+      setShowForm(false);
+      Alert.alert('', t('rating.reviewSubmitted'));
+      await refetch();
+    } catch (err) {
+      Alert.alert('', err instanceof Error ? err.message : 'Failed to submit review');
+    }
+  }, [creatorId, bountyId, refetch, t]);
 
   // ── Sort chips ──────────────────────────────────────────────────────────────
 
@@ -203,7 +217,7 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
       </View>
 
       {/* Write review button */}
-      {!showForm && (
+      {!showForm && bountyId && (
         <Pressable
           onPress={() => { setShowForm(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
           style={({ pressed }) => [styles.writeBtn, pressed && styles.writeBtnPressed]}
@@ -268,7 +282,7 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
       <Text style={styles.sectionLabel}>{t('rating.recentReviews')}</Text>
     </View>
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [summary, showForm, sort, filter, t]);
+  ), [summary, showForm, sort, filter, bountyId, t]);
 
   const renderItem: ListRenderItem<Review> = useCallback(
     ({ item }) => <ReviewCard review={item} />,
@@ -286,7 +300,7 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
         </View>
       );
     }
-    if (visible.length < processed.length) {
+    if (visible.length < processed.length || hasMore) {
       return (
         <Pressable
           onPress={handleLoadMore}
@@ -299,10 +313,38 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
       );
     }
     return null;
-  }, [loadingMore, visible.length, processed.length, handleLoadMore, t]);
+  }, [loadingMore, visible.length, processed.length, hasMore, handleLoadMore, t]);
+
+  if (allReviews.length === 0 && (isLoading || error)) {
+    return (
+      <SafeAreaView style={[styles.safe, styles.stateContainer]}>
+        {isLoading ? (
+          <ActivityIndicator color={Colors.primary} size="large" testID="reviews-loading" />
+        ) : (
+          <>
+            <Text style={styles.stateTitle} accessibilityRole="alert">Could not load reviews</Text>
+            <Text style={styles.stateBody}>{error}</Text>
+            <Pressable
+              onPress={refetch}
+              style={({ pressed }) => [styles.loadMoreBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading reviews"
+            >
+              <Text style={styles.loadMoreText}>Retry</Text>
+            </Pressable>
+          </>
+        )}
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe}>
+      {isStale && (
+        <Text style={styles.staleBanner} accessibilityRole="alert">
+          Showing saved reviews — they may be out of date
+        </Text>
+      )}
       <View style={styles.header}>
         <Text style={styles.screenTitle}>{t('rating.screenTitle')}</Text>
         <Text style={styles.creatorName}>{creatorName}</Text>
@@ -333,6 +375,27 @@ export function RatingScreen({ creatorName = 'Creator' }: RatingScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  stateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+  },
+  stateTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  stateBody: {
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    marginBottom: Spacing.base,
+  },
+  staleBanner: {
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    paddingVertical: Spacing.sm,
+  },
   safe: {
     flex: 1,
     backgroundColor: Colors.surface,

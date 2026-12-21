@@ -372,3 +372,78 @@ macro_rules! upgrade_timelock_tests {
         }
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::{
+        contract, contractimpl,
+        testutils::{Address as _, Events, Ledger},
+        Address, BytesN, Env,
+    };
+
+    #[contract]
+    struct DummyUpgradeable;
+
+    #[contractimpl]
+    impl DummyUpgradeable {
+        pub fn init(env: Env, admin: Address) {
+            env.storage().instance().set(&UpgradeKey::PendingAdmin, &admin);
+        }
+
+        pub fn propose_upgrade(env: Env, admin: Address, stored_admin: Address, hash: BytesN<32>) -> u64 {
+            propose_upgrade(&env, &admin, &stored_admin, &hash)
+        }
+
+        pub fn execute_upgrade(env: Env, admin: Address, stored_admin: Address) {
+            execute_upgrade(&env, &admin, &stored_admin);
+        }
+
+        pub fn cancel_upgrade(env: Env, admin: Address, stored_admin: Address) {
+            cancel_upgrade(&env, &admin, &stored_admin);
+        }
+
+        pub fn get_pending_upgrade(env: Env) -> Option<PendingUpgrade> {
+            pending_upgrade(&env)
+        }
+    }
+
+    #[test]
+    fn propose_emits_event_and_execute_before_delay_fails() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1_000);
+        let id = env.register(DummyUpgradeable, ());
+        let client = DummyUpgradeableClient::new(&env, &id);
+        let admin = Address::generate(&env);
+        let wasm = BytesN::from_array(&env, &[0x42; 32]);
+
+        let execute_after = client.propose_upgrade(&admin, &admin, &wasm);
+        assert!(execute_after > 1_000);
+        assert!(client.get_pending_upgrade().is_some());
+        assert!(!env.events().all().is_empty());
+
+        // Executing before timelock expires must fail
+        env.ledger().set_timestamp(execute_after - 1);
+        assert!(client.try_execute_upgrade(&admin, &admin).is_err());
+
+        // Cancelling clears pending upgrade
+        client.cancel_upgrade(&admin, &admin);
+        assert!(client.get_pending_upgrade().is_none());
+    }
+
+    #[test]
+    fn non_admin_cannot_propose_or_cancel_upgrade() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let id = env.register(DummyUpgradeable, ());
+        let client = DummyUpgradeableClient::new(&env, &id);
+        let admin = Address::generate(&env);
+        let attacker = Address::generate(&env);
+        let wasm = BytesN::from_array(&env, &[0x11; 32]);
+
+        assert!(client.try_propose_upgrade(&attacker, &admin, &wasm).is_err());
+        client.propose_upgrade(&admin, &admin, &wasm);
+        assert!(client.try_cancel_upgrade(&attacker, &admin).is_err());
+    }
+}
