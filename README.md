@@ -1,208 +1,71 @@
 # Stellar Creator Portfolio
 
-A platform for creators to manage bounties, portfolio projects, and Stellar-based payments.
+A Next.js application for creators to showcase portfolios, manage bounties, and collaborate on Stellar projects.
 
-## Features
+## API style
 
-- Bounty marketplace with automated matching
-- Portfolio showcase with rich-text editor
-- SEP-24 compliant deposit/withdrawal via anchors
-- Escrow with deadlock prevention
-- Streaming escrow (time-based vesting) for retainers and hourly contracts
-- KYC verification workflow
-- Real-time notifications
-- Multi-factor authentication
+**tRPC is the default API style for new endpoints.** Add client-facing endpoints to `server/api/router.ts` using `publicProcedure` / `protectedProcedure` with zod input schemas. Business logic belongs in `lib/` or `server/services`; routers are thin adapters.
+
+REST routes under `app/api/**/route.ts` are reserved for cases where tRPC is not viable (third-party callers/webhooks, streaming or binary responses, publicly cacheable endpoints, OAuth callbacks). Any new REST route must include an `// api-style: rest` comment explaining why tRPC was not used; `pnpm lint` enforces this.
+
+See [`docs/adr/0001-api-style.md`](docs/adr/0001-api-style.md) for the decision, migration plan, and enforcement details.
 
 ## Documentation
 
-- [Sep-24 Transaction Tracking](docs/Sep24TransactionTracking.md) - Full documentation for SEP-24 persistence and polling
-- [IPFS Multi-Provider Redundancy & Health Monitoring](docs/IPFS_REDUNDANCY.md) - Redundant pinning, gateway racing, CID verification, and auto-repin sweeps
-- [Adaptive Media Pipeline](docs/MEDIA_PIPELINE.md) - HLS ABR transcoding, thumbnails/posters, progress tracking, and CloudFront signed URLs
-- [RSC Migration & Performance Metrics](docs/rsc-migration-metrics.md) - React Server Components architecture, cache tags, and performance benchmarks
-- [Wallet & Payment Accessibility](docs/ACCESSIBILITY_PAYMENTS.md) - WCAG 2.2 AA keyboard, focus trap, live region, and Playwright axe audit guide
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [API Reference](docs/API.md)
+Start at the [docs index](docs/README.md) for architecture decision records, guides, and the [archived issue write-ups](docs/archive/issues/README.md).
 
-## Corridor Analytics
+## Batch endpoints
 
-Corridor analytics (`server/services/corridor-analytics.ts`) converts amounts
-using the price at each transaction's timestamp rather than the latest price,
-so historical totals stay stable as prices move. Converted amounts are stored
-per transaction and aggregates are cached; the cache is invalidated when new
-transactions are recorded.
+`POST /api/creators/reputation/batch` and `POST /api/creators/reviews/batch` accept a list of creator ids and return results in a single request:
 
-## Getting Started
+- **Batch size cap** — at most **100 ids** per request; larger batches are rejected with `400 Bad Request`.
+- **zod validation** — request bodies are validated at the boundary; malformed payloads are rejected with `400 Bad Request`.
+- **Caching** — batch responses are cached to avoid repeated heavy queries for identical id lists.
 
-### Prerequisites
+## Error reporting endpoint
 
-- Node.js 22+
-- PostgreSQL
-- Docker (for local development)
+`POST /api/errors/log` accepts unauthenticated client error reports and is therefore protected against abuse:
 
-### Installation
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Payload size cap** — oversized error reports are rejected before being logged.
+- **Sampling** — only a sampled subset of client error reports is persisted, bounding log volume and cost.
 
-```bash
-# Clone the repository
-git clone https://github.com/yosemite01/stellar-creator-portfolio.git
-cd stellar-creator-portfolio
+## Web vitals endpoint
 
-# Install dependencies
-pnpm install
+`POST /api/analytics/vitals` accepts anonymous web-vitals reports and is protected against abuse:
 
-# Set up environment
-cp .env.example .env.local
-# Fill in DATABASE_URL, SEP24_ANCHOR_DOMAIN, etc.
+- **zod validation** — payloads are validated at the boundary; invalid payloads are rejected with `400 Bad Request`.
+- **Per-IP rate limiting** — requests exceeding the per-IP limit receive `429 Too Many Requests`.
+- **Outlier filtering** — metric values outside plausible ranges are dropped before being recorded.
 
-# Run migrations
-pnpm prisma generate
-pnpm prisma migrate deploy
+## Hydration E2E gate
 
-# Start development server
-pnpm dev
-```
+Playwright E2E tests capture browser console warnings and fail the run on React hydration mismatches (`lib/hydration/`). Any hydration error or warning surfaced during E2E is treated as a test failure, so `pnpm test:e2e` (and `make check-all`) act as a hydration gate in CI.
 
-### Running Tests
+## Service worker and PWA updates
+
+The service worker (`lib/sw/`) and PWA helpers (`lib/pwa/`) version their caches by the build id, so a new deploy never serves stale bundles. When a new version is detected, users are prompted to reload to pick up the update. API requests are handled network-first, falling back to cache only when offline.
+
+## Indexer singleton
+
+The indexer (`backend/services/indexer/`) must run as a single active instance to avoid double-processing events. The Helm chart (`helm/charts/indexer/`) enforces this via leader election (lease) and/or a single-replica `Recreate` deployment strategy, so scaling up does not produce duplicate projections or notifications.
+
+## Additional documentation
+
+- [Implementation summary](docs/IMPLEMENTATION_SUMMARY.md)
+- [SEP-24 implementation](docs/SEP24_IMPLEMENTATION.md)
+- [Setup instructions](docs/SETUP_INSTRUCTIONS.md)
+
+## Getting started
 
 ```bash
-# Unit tests
-pnpm test
-
-# Integration tests
-pnpm test:integration
-
-# E2E tests
-pnpm test:e2e
-
-# Type checking
-pnpm typecheck
-
-# Linting
-pnpm lint
+pnpm install                  # also runs prisma generate
+cp .env.example .env.local    # fill DATABASE_URL etc.
+pnpm dev                      # Next.js on http://localhost:3000
+pnpm typecheck && pnpm lint && pnpm test
+pnpm test:e2e                 # Playwright
+# Rust API + canonical contracts
+cd backend && cargo test --workspace
 ```
 
-### Docker
-
-```bash
-# Start local development stack
-docker compose -f docker-compose.yml up -d
-
-# Run migrations in Docker
-docker compose -f docker-compose.yml exec app pnpm prisma migrate deploy
-```
-
-## Configuration
-
-### SEP-24 Anchor
-
-Configure your SEP-24 anchor in `.env.local`:
-
-```env
-SEP24_ANCHOR_DOMAIN=testanchor.stellar.org
-SEP24_ASSET_CODE=USDC
-SEP24_AUTH_TOKEN=your-sep10-jwt
-```
-
-### SEP-24 Poller
-
-Run the background poller:
-
-```bash
-node server/jobs/sep24-poller.js
-```
-
-Or use Docker:
-
-```bash
-docker compose -f docker-compose.yml up -d sep24-poller
-```
-
-### Tracing (OpenTelemetry)
-
-The Next.js app and the Rust backend share a single OpenTelemetry setup so traces
-stitch together across service boundaries.
-
-**Shared resource attributes** — both services emit the same resource keys so a
-trace can be filtered consistently in the collector and dashboards:
-
-| Attribute | Next.js | Rust |
-| --- | --- | --- |
-| `service.name` | `OTEL_SERVICE_NAME` (default `stellar-creator-portfolio`) | `OTEL_SERVICE_NAME` (default `stellar-creator-backend`) |
-| `service.version` | `OTEL_SERVICE_VERSION` / build version | `OTEL_SERVICE_VERSION` / crate version |
-| `deployment.environment` | `OTEL_ENVIRONMENT` (default `development`) | `OTEL_ENVIRONMENT` (default `development`) |
-
-**Propagators** — both services use the W3C `tracecontext` + `baggage`
-propagators. Outgoing requests from Next.js inject `traceparent`/`tracestate`,
-and the Rust backend extracts them, so a single trace spans both runtimes.
-
-**Sampling** — a single `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` pair
-controls sampling for both services (default: `parentbased_traceidratio` with
-`OTEL_TRACES_SAMPLER_ARG=0.1`). Because both use parent-based sampling, the
-sampling decision made at the edge is honored by downstream services.
-
-**Collector** — point both services at the same OTLP endpoint via
-`OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://localhost:4317`). The collector
-receives spans from both runtimes and forwards them to the configured backend.
-
-```env
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
-OTEL_SERVICE_NAME=stellar-creator-portfolio
-OTEL_ENVIRONMENT=development
-OTEL_TRACES_SAMPLER=parentbased_traceidratio
-OTEL_TRACES_SAMPLER_ARG=0.1
-```
-
-## Project Structure
-
-```
-.
-├── app/                    # Next.js app router pages
-│   ├── api/               # API routes
-│   │   └── payments/      # Payment-related endpoints
-│   │       └── sep24/     # SEP-24 endpoints
-│   └── ...
-├── components/            # React components
-│   └── payments/          # Payment UI components
-├── deployments/           # Per-environment deployment configs
-├── lib/                   # Business logic
-│   └── stellar/           # Stellar protocol implementations
-├── prisma/                # Database schema & migrations
-├── scripts/               # Deployment & tooling scripts
-├── server/                # Backend services
-│   └── jobs/              # Background jobs
-└── docs/                  # Documentation
-```
-
-## Governance
-
-Parameter proposals are **typed and bounded** — free-form execution is not allowed.
-
-- **Typed actions.** Every proposal targets one of a fixed set of governance actions
-  (e.g. fee bps, quorum bps, voting period, guardian threshold). Each action carries its
-  own parameter type and bounds; unknown actions are rejected.
-- **Bounds at creation.** `create_param_proposal` validates the action and its value
-  against the action's bounds and rejects out-of-bounds parameters before a proposal is
-  stored. Invalid proposals never reach voting.
-- **Bounds re-checked at execution.** Execution re-validates the typed action and bounds
-  before applying effects, so a proposal cannot execute against a changed or invalid
-  parameter set.
-- **Events.** Proposal creation and execution each emit an event for every state change.
-
-See `backend/contracts/governance/src/lib.rs` for the action enum, bounds, and tests.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
-
-## License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
-## Handsoff notes
-
-<!-- handsoff-issue-1802 -->
-- #1802: Governance: guardian veto bounds and emergency procedures
-<!-- handsoff-issue-1803 -->
-- #1803: Governance: parameter proposals must execute via typed calls, not free-form
-
-<!-- handsoff-issue-1804 -->
-- #1804: Event schemas: versioned contract events consumed by indexer
+`make check-all` runs the same checks as CI.

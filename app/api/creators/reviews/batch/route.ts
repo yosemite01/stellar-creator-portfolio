@@ -4,7 +4,7 @@ import { getCachedReviewsForCreators } from '@/lib/services/review-service';
 
 /**
  * POST /api/creators/reviews/batch
- * Read-only batch of approved reviews. Bodies are capped at 50 cuid ids
+ * Read-only batch of approved reviews. Bodies are capped at 100 cuid ids
  * and served from one lookup plus a 60s per-creator cache.
  */
 export async function POST(request: NextRequest) {

@@ -371,6 +371,105 @@ export async function writeAdminDecisionAudit(
  * 
  * @returns Verification result with tampered entry IDs if any found.
  */
+export interface AuditLogQuery {
+  page?: number;
+  pageSize?: number;
+  /** Actor user id, or a case-insensitive match on actor name/email. */
+  actor?: string;
+  /** Exact action, either "resource.action" or bare "action". */
+  action?: string;
+  from?: Date;
+  to?: Date;
+}
+
+export interface AuditLogListItem {
+  id: string;
+  action: string;
+  adminName: string;
+  targetId: string;
+  targetLabel: string;
+  timestamp: string;
+  note?: string;
+  status: string;
+  prevHash: string | null;
+  entryHash: string;
+  isTampered: boolean;
+  anchoredAt: string | null;
+}
+
+export interface AuditLogPage {
+  items: AuditLogListItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export const AUDIT_LOG_MAX_PAGE_SIZE = 100;
+
+/** Build the Prisma filter for {@link listAuditLogs}. Exported for tests. */
+export function buildAuditLogWhere(q: AuditLogQuery): Prisma.AuditLogWhereInput {
+  const and: Prisma.AuditLogWhereInput[] = [];
+  if (q.actor) {
+    and.push({
+      OR: [
+        { userId: q.actor },
+        { user: { name: { contains: q.actor, mode: 'insensitive' } } },
+        { user: { email: { contains: q.actor, mode: 'insensitive' } } },
+      ],
+    });
+  }
+  if (q.action) {
+    const dot = q.action.indexOf('.');
+    if (dot > 0) {
+      and.push({ resource: q.action.slice(0, dot), action: q.action.slice(dot + 1) });
+    } else {
+      and.push({ action: q.action });
+    }
+  }
+  if (q.from || q.to) {
+    and.push({ createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } });
+  }
+  return and.length ? { AND: and } : {};
+}
+
+/**
+ * Paginated, newest-first audit log listing for the admin UI.
+ */
+export async function listAuditLogs(q: AuditLogQuery = {}): Promise<AuditLogPage> {
+  const pageSize = Math.min(Math.max(Math.trunc(q.pageSize ?? 25), 1), AUDIT_LOG_MAX_PAGE_SIZE);
+  const page = Math.max(Math.trunc(q.page ?? 1), 1);
+  const where = buildAuditLogWhere(q);
+
+  const [total, rows] = await Promise.all([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { user: { select: { name: true, email: true } } },
+    }),
+  ]);
+
+  const items: AuditLogListItem[] = rows.map((r) => ({
+    id: r.id,
+    action: `${r.resource}.${r.action}`,
+    adminName: r.user?.name ?? r.user?.email ?? r.userId ?? 'system',
+    targetId: r.resourceId ?? '',
+    targetLabel: r.resourceId ? `${r.resource} ${r.resourceId}` : r.resource,
+    timestamp: r.createdAt.toISOString(),
+    note: r.errorMessage ?? undefined,
+    status: r.status,
+    prevHash: r.prevHash,
+    entryHash: r.entryHash,
+    isTampered: r.isTampered,
+    anchoredAt: r.anchoredAt ? r.anchoredAt.toISOString() : null,
+  }));
+
+  return { items, page, pageSize, total, totalPages: Math.max(Math.ceil(total / pageSize), 1) };
+}
+
 export async function verifyAuditChain(): Promise<AuditChainVerification> {
   const entries = await prisma.auditLog.findMany({
     orderBy: { createdAt: 'asc', id: 'asc' },

@@ -244,65 +244,54 @@ export async function checkAndRepairPin(
     }),
   );
 
-  // 3. Re-pin onto dropped/missing providers whenever content is retrievable
+  // 3. Re-pin verified bytes onto providers that dropped the content
   const repinnedProviders: string[] = [];
-  const failedProviders: string[] = [];
-
-  if (missingProviders.length > 0 && retrievedBlob) {
-    for (const provider of missingProviders) {
-      const startedAt = Date.now();
-      const prev = existingByProvider.get(provider.name);
-      try {
-        const res = provider.pin
-          ? await provider.pin(retrievedBlob, pin.name ?? `repin-${pin.cid.slice(0, 12)}`)
-          : await provider.pinByCid!(pin.cid, pin.name);
-
-        repinnedProviders.push(provider.name);
-        healthyProviders.push(provider.name);
-        await options.store?.upsertReplica({
-          cid: pin.cid,
-          provider: provider.name,
-          providerPinId: res.providerPinId ?? prev?.providerPinId ?? null,
-          status: 'PINNED',
-          lastCheckedAt: now,
-          lastHealthyAt: now,
-          consecutiveFailures: 0,
-          lastLatencyMs: Date.now() - startedAt,
-          lastError: null,
-        });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        errors.push(`Re-pin on ${provider.name} failed: ${message}`);
-        failedProviders.push(provider.name);
-        await options.store?.upsertReplica({
-          cid: pin.cid,
-          provider: provider.name,
-          providerPinId: prev?.providerPinId ?? null,
-          status: 'FAILED',
-          lastCheckedAt: now,
-          lastHealthyAt: prev?.lastHealthyAt ?? null,
-          consecutiveFailures: (prev?.consecutiveFailures ?? 0) + 1,
-          lastLatencyMs: Date.now() - startedAt,
-          lastError: `Re-pin failed: ${message}`,
-        });
-      }
-    }
-  } else if (missingProviders.length > 0) {
-    for (const provider of missingProviders) {
-      failedProviders.push(provider.name);
-    }
+  if (retrievedBlob && missingProviders.length > 0) {
+    await Promise.all(
+      missingProviders.map(async (provider) => {
+        const startedAt = Date.now();
+        try {
+          const result = await provider.pin(retrievedBlob!, pin.name ?? pin.cid);
+          repinnedProviders.push(provider.name);
+          await options.store?.upsertReplica({
+            cid: pin.cid,
+            provider: provider.name,
+            providerPinId: result?.pinId ?? null,
+            status: 'PINNED',
+            lastCheckedAt: new Date(),
+            lastHealthyAt: new Date(),
+            consecutiveFailures: 0,
+            lastLatencyMs: Date.now() - startedAt,
+            lastError: null,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          errors.push(`Re-pin to ${provider.name} failed: ${message}`);
+          await options.store?.upsertReplica({
+            cid: pin.cid,
+            provider: provider.name,
+            providerPinId: existingByProvider.get(provider.name)?.providerPinId ?? null,
+            status: 'FAILED',
+            lastCheckedAt: new Date(),
+            lastHealthyAt: existingByProvider.get(provider.name)?.lastHealthyAt ?? null,
+            consecutiveFailures: (existingByProvider.get(provider.name)?.consecutiveFailures ?? 0) + 1,
+            lastLatencyMs: Date.now() - startedAt,
+            lastError: message,
+          });
+        }
+      }),
+    );
   }
 
+  const totalHealthy = healthyProviders.length + repinnedProviders.length;
+  const retrievable = Boolean(retrievedBlob);
+
   let status: PinHealthReport['status'];
-  if (!retrievedBlob && healthyProviders.length === 0) {
+  if (!retrievable && totalHealthy === 0) {
     status = 'unreachable';
-  } else if (repinnedProviders.length > 0 && healthyProviders.length >= Math.min(targetRedundancy, providers.length)) {
+  } else if (repinnedProviders.length > 0) {
     status = 'repaired';
-  } else if (
-    retrievedBlob &&
-    failedProviders.length === 0 &&
-    healthyProviders.length >= Math.min(targetRedundancy, providers.length)
-  ) {
+  } else if (totalHealthy >= targetRedundancy && retrievable) {
     status = 'healthy';
   } else {
     status = 'degraded';
@@ -311,68 +300,96 @@ export async function checkAndRepairPin(
   return {
     cid: pin.cid,
     status,
-    retrievable: Boolean(retrievedBlob),
+    retrievable,
     gatewayUsed,
     latencyMs: retrievalLatencyMs,
     healthyProviders,
-    failedProviders,
+    failedProviders: missingProviders.map((p) => p.name),
     repinnedProviders,
     errors,
   };
 }
 
-export interface PinHealthSweepOptions extends PinHealthCheckOptions {
+export interface PinHealthRunOptions extends PinHealthCheckOptions {
   limit?: number;
-  concurrency?: number;
   providers?: IpfsPinner[];
+  /** Minimum provider failure rate (0..1) that triggers an alert. */
+  failureRateThreshold?: number;
+  /** Minimum number of provider checks before a failure-rate alert fires. */
+  minProviderChecks?: number;
+  /** Callback invoked when a provider's failure rate crosses the threshold. */
+  onProviderFailureRateAlert?: (alert: ProviderFailureRateAlert) => void | Promise<void>;
 }
 
-export interface PinHealthSweepSummary {
-  checkedAt: string;
-  totalChecked: number;
-  healthy: number;
-  repaired: number;
-  degraded: number;
-  unreachable: number;
-  repinnedCount: number;
+export interface ProviderFailureRateAlert {
+  provider: string;
+  failures: number;
+  total: number;
+  failureRate: number;
+  threshold: number;
+  cids: string[];
+}
+
+export interface PinHealthRunReport {
+  checked: number;
   reports: PinHealthReport[];
+  providerFailureRateAlerts: ProviderFailureRateAlert[];
 }
 
 /**
- * Execute a bounded-concurrency health sweep across tracked pinned files.
+ * Run a full health sweep over tracked pins, re-pinning where needed and
+ * alerting when any provider's failure rate crosses the configured threshold.
  */
 export async function runPinHealthSweep(
-  options: PinHealthSweepOptions = {},
-): Promise<PinHealthSweepSummary> {
+  options: PinHealthRunOptions = {},
+): Promise<PinHealthRunReport> {
   const store = options.store ?? new PrismaPinHealthStore();
   const providers = options.providers ?? getPinners();
-  const limit = Math.min(Math.max(1, options.limit ?? 50), 500);
-  const concurrency = Math.min(Math.max(1, options.concurrency ?? 4), 16);
+  const limit = options.limit ?? 100;
+  const failureRateThreshold = options.failureRateThreshold ?? 0.5;
+  const minProviderChecks = options.minProviderChecks ?? 3;
 
   const pins = await store.listPins(limit);
   const reports: PinHealthReport[] = [];
 
-  for (let i = 0; i < pins.length; i += concurrency) {
-    const batch = pins.slice(i, i + concurrency);
-    const batchReports = await Promise.all(
-      batch.map((pin) =>
-        checkAndRepairPin(pin, providers, {
-          ...options,
-          store,
-        }),
-      ),
-    );
-    reports.push(...batchReports);
+  for (const pin of pins) {
+    reports.push(await checkAndRepairPin(pin, providers, { ...options, store }));
   }
 
-  return {
-    checkedAt: new Date().toISOString(),
-    totalChecked: reports.length,
-    healthy: reports.filter((r) => r.status === 'healthy').length,
-    repaired: reports.filter((r) => r.status === 'repaired').length,
-    degraded: reports.filter((r) => r.status === 'degraded').length,
-    unreachable: reports.filter((r) => r.status === 'unreachable').length,
-    repinnedCount: reports.reduce((sum, r) => sum + r.repinnedProviders.length, 0),
-    reports,
-  };
+  // Aggregate per-provider failure rates across the sweep.
+  const providerStats = new Map<string, { failures: number; total: number; cids: string[] }>();
+  for (const report of reports) {
+    for (const provider of report.failedProviders) {
+      const stat = providerStats.get(provider) ?? { failures: 0, total: 0, cids: [] };
+      stat.failures += 1;
+      stat.total += 1;
+      stat.cids.push(report.cid);
+      providerStats.set(provider, stat);
+    }
+    for (const provider of report.healthyProviders) {
+      const stat = providerStats.get(provider) ?? { failures: 0, total: 0, cids: [] };
+      stat.total += 1;
+      providerStats.set(provider, stat);
+    }
+  }
+
+  const providerFailureRateAlerts: ProviderFailureRateAlert[] = [];
+  for (const [provider, stat] of providerStats) {
+    if (stat.total < minProviderChecks) continue;
+    const failureRate = stat.failures / stat.total;
+    if (failureRate >= failureRateThreshold) {
+      const alert: ProviderFailureRateAlert = {
+        provider,
+        failures: stat.failures,
+        total: stat.total,
+        failureRate,
+        threshold: failureRateThreshold,
+        cids: stat.cids,
+      };
+      providerFailureRateAlerts.push(alert);
+      await options.onProviderFailureRateAlert?.(alert);
+    }
+  }
+
+  return { checked: reports.length, reports, providerFailureRateAlerts };
 }

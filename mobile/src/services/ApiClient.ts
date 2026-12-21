@@ -17,6 +17,11 @@ export const API_BASE_URL = __DEV__
   ? Platform.OS === 'ios' ? 'http://localhost:3001' : 'http://10.0.2.2:3001'
   : 'https://api.tamgora.app';
 
+/** Origin of the Next.js web app for `/api/*` routes that are not part of the Rust `/api/v1` API. */
+export const WEB_API_BASE_URL = process.env.EXPO_PUBLIC_WEB_API_URL ?? (__DEV__
+  ? Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000'
+  : 'https://tamgora.app');
+
 const API_TIMEOUT = 15000; // 15 seconds
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -92,6 +97,43 @@ export interface BountyApplication {
   proposal: string;
   proposedBudget: number;
   timeline: number;
+}
+
+/** A message as returned by `GET /api/messages` (server/services/messages.ts). */
+export interface MessagePayload {
+  id: string;
+  threadId: string;
+  senderId: string;
+  recipientId: string;
+  ciphertext: string;
+  iv: string;
+  createdAt: string;
+  status?: string;
+  readBy?: string[];
+  metadata?: Record<string, unknown>;
+}
+
+/** A creator profile as returned by `GET /api/creators`. */
+export interface CreatorProfilePayload {
+  id: string;
+  userId: string;
+  displayName: string;
+  bio: string | null;
+  avatar: string | null;
+  discipline: string | null;
+  skills: string[];
+  rating: number;
+  completedProjects: number;
+  hourlyRate: number | null;
+  acceptingWork: boolean;
+  firstActiveAt?: string | null;
+}
+
+/** Response from `POST /api/translate`. */
+export interface TranslationApiResponse {
+  translatedText: string;
+  sourceLocale?: string;
+  targetLocale?: string;
 }
 
 // ─── Error Classes ────────────────────────────────────────────────────────────
@@ -187,6 +229,86 @@ class ApiClient {
       
       throw new NetworkError(error instanceof Error ? error.message : 'Unknown error');
     }
+  }
+
+  /**
+   * Call a web-app route under `/api` that returns plain JSON (no `success`
+   * envelope), mapping HTTP and network failures to the same error classes.
+   */
+  private async requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+    if (this.authToken) headers.Authorization = `Bearer ${this.authToken}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT);
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE_URL}${path}`, { ...options, headers, signal: controller.signal });
+    } catch (error) {
+      throw new NetworkError(error instanceof Error ? error.message : 'Network connection failed');
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    let body: any;
+    try {
+      body = await response.json();
+    } catch {
+      throw new NetworkError('Invalid response format');
+    }
+    if (!response.ok) {
+      const err = body?.error;
+      throw new ApiError(
+        (typeof err === 'object' && err?.code) || `HTTP_${response.status}`,
+        (typeof err === 'object' ? err?.message : err) || 'Request failed',
+      );
+    }
+    return body as T;
+  }
+
+  // ─── Messaging Endpoints ───────────────────────────────────────────────────
+
+  async getMessages(params: {
+    threadId: string;
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ messages: MessagePayload[]; nextCursor: string | null }> {
+    const query = new URLSearchParams({ threadId: params.threadId });
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit) query.set('limit', String(params.limit));
+    return this.requestJson(`/api/messages?${query.toString()}`);
+  }
+
+  async translateMessage(params: {
+    text: string;
+    sourceLocale?: string;
+    targetLocale: string;
+  }): Promise<TranslationApiResponse> {
+    return this.requestJson('/api/translate', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  }
+
+  // ─── Directory Endpoints ───────────────────────────────────────────────────
+
+  async getCreatorDirectory(params: {
+    cursor?: string;
+    limit?: number;
+    search?: string;
+    role?: string;
+  } = {}): Promise<{ data: CreatorProfilePayload[]; nextCursor: string | null; hasMore: boolean }> {
+    const query = new URLSearchParams();
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit) query.set('limit', String(params.limit));
+    if (params.search) query.set('search', params.search);
+    if (params.role) query.set('role', params.role);
+    const qs = query.toString();
+    return this.requestJson(`/api/creators${qs ? `?${qs}` : ''}`);
   }
 
   // ─── Bounty Endpoints ──────────────────────────────────────────────────────

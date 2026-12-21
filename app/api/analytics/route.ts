@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/config'
 import { requireAuth } from '@/server/services/authorization'
+import { getPlatformAverages } from '@/server/services/platform-averages'
 import {
   computeEarningsMetrics,
   computePerformanceMetrics,
@@ -13,7 +14,6 @@ import {
   dateRangeFromPreset,
   generateMockBounties,
   generateMockApplications,
-  MOCK_PLATFORM_AVERAGES,
   type DatePreset,
   type DateRange,
   type Granularity,
@@ -99,7 +99,11 @@ export async function GET(req: NextRequest) {
     'Active Bounties': performance.activeBounties,
     Rating: performance.avgRating,
   }
-  const peerComparison = computePeerComparison(userMetrics, MOCK_PLATFORM_AVERAGES)
+  // Real platform benchmark (#1916); omitted (empty) when the sample is too
+  // small or the averages cannot be loaded.
+  const platform = await getPlatformAverages()
+  const peerComparison = platform ? computePeerComparison(userMetrics, platform.metrics) : []
+  const peerSampleSize = platform?.sampleSize ?? 0
 
   const payload = {
     range: { start: range.start.toISOString(), end: range.end.toISOString() },
@@ -110,6 +114,7 @@ export async function GET(req: NextRequest) {
     trend,
     prediction,
     peerComparison,
+    peerSampleSize,
   }
 
   // --- Export format ---------------------------------------------------------

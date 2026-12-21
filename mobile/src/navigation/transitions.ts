@@ -70,7 +70,6 @@ export const ScreenTransitions: Record<string, StackAnimationTypes> = {
   
   // ── Creator Screens ────────────────────────────────────────────────────
   CreatorProfile:    Transitions.slideFromRight,    // Profile view
-  CreatorProfileScreenConnected: Transitions.slideFromRight,
   
   // ── Freelancer Screens ─────────────────────────────────────────────────
   FreelancerDirectory: Transitions.slideFromRight,  // Directory list

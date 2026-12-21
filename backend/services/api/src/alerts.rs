@@ -62,17 +62,75 @@ pub struct UpdateAlertRequest {
 
 // ── In-memory store (development / testing) ───────────────────────────────────
 
+/// Env var holding the duplicate-alert cooldown in seconds (`0` disables it).
+pub const ALERT_COOLDOWN_ENV: &str = "ALERT_COOLDOWN_SECS";
+
 /// Thread-safe in-memory alert store keyed by alert ID.
 pub struct AlertStore {
     pub alerts: Mutex<HashMap<String, Alert>>,
+    /// Window in which an identical alert (same user, title, message and
+    /// severity) is suppressed instead of stored again. Zero disables it.
+    pub cooldown: chrono::Duration,
 }
 
 impl AlertStore {
+    /// Store with the cooldown disabled.
     pub fn new() -> Self {
+        Self::with_cooldown(chrono::Duration::zero())
+    }
+
+    pub fn with_cooldown(cooldown: chrono::Duration) -> Self {
         AlertStore {
             alerts: Mutex::new(HashMap::new()),
+            cooldown,
         }
     }
+
+    /// Store configured from [`ALERT_COOLDOWN_ENV`]. Missing, empty or
+    /// non-numeric values fall back to `0` (disabled) with a warning.
+    pub fn from_env() -> Self {
+        Self::with_cooldown(parse_cooldown(std::env::var(ALERT_COOLDOWN_ENV).ok().as_deref()))
+    }
+}
+
+fn parse_cooldown(raw: Option<&str>) -> chrono::Duration {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => chrono::Duration::zero(),
+        Some(v) => match v.parse::<u32>() {
+            Ok(secs) => chrono::Duration::seconds(i64::from(secs)),
+            Err(_) => {
+                tracing::warn!("{ALERT_COOLDOWN_ENV}={v:?} is not a whole number of seconds; cooldown disabled");
+                chrono::Duration::zero()
+            }
+        },
+    }
+}
+
+/// Returns the most recent alert equal to `candidate` (same user, title,
+/// message and severity) created less than `cooldown` before `now`.
+fn recent_duplicate<'a>(
+    alerts: impl Iterator<Item = &'a Alert>,
+    candidate: &Alert,
+    now: chrono::DateTime<chrono::Utc>,
+    cooldown: chrono::Duration,
+) -> Option<&'a Alert> {
+    if cooldown <= chrono::Duration::zero() {
+        return None;
+    }
+    alerts
+        .filter(|a| {
+            a.user_id == candidate.user_id
+                && a.title == candidate.title
+                && a.message == candidate.message
+                && a.severity == candidate.severity
+        })
+        .filter_map(|a| {
+            let created = chrono::DateTime::parse_from_rfc3339(&a.created_at).ok()?;
+            let age = now.signed_duration_since(created.with_timezone(&chrono::Utc));
+            (age >= chrono::Duration::zero() && age < cooldown).then_some((created, a))
+        })
+        .max_by_key(|(created, _)| *created)
+        .map(|(_, a)| a)
 }
 
 impl Default for AlertStore {
@@ -152,7 +210,7 @@ pub async fn create_alert(
     }
 
     let id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = chrono::Utc::now();
 
     let alert = Alert {
         id: id.clone(),
@@ -160,11 +218,23 @@ pub async fn create_alert(
         title: body.title.trim().to_string(),
         message: body.message.trim().to_string(),
         severity: body.severity.clone().unwrap_or(AlertSeverity::Info),
-        created_at: now,
+        created_at: now.to_rfc3339(),
         read_at: None,
     };
 
-    store.alerts.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), alert.clone());
+    let mut alerts = store.alerts.lock().unwrap_or_else(|e| e.into_inner());
+    // Cooldown: an identical alert inside the window is not stored twice; the
+    // existing one is returned with 200 instead of 201.
+    if let Some(existing) = recent_duplicate(alerts.values(), &alert, now, store.cooldown) {
+        let existing = existing.clone();
+        tracing::info!("Alert for user {} suppressed by cooldown (existing {})", claims.sub, existing.id);
+        return HttpResponse::Ok().json(ApiResponse::ok(
+            existing,
+            Some("Duplicate alert suppressed (cooldown)".to_string()),
+        ));
+    }
+    alerts.insert(id.clone(), alert.clone());
+    drop(alerts);
 
     tracing::info!("Alert {} created by user {}", id, claims.sub);
 
@@ -902,5 +972,91 @@ mod tests {
     #[test]
     fn alert_store_default_is_empty() {
         assert!(AlertStore::default().alerts.lock().unwrap().is_empty());
+    }
+
+    // ── cooldown / env config (#1946) ─────────────────────────────────────────
+
+    fn at(rfc3339: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(rfc3339).unwrap().with_timezone(&chrono::Utc)
+    }
+
+    fn stored(created_at: &str) -> Alert {
+        Alert { created_at: created_at.to_string(), ..sample_alert("user-1") }
+    }
+
+    #[test]
+    fn parse_cooldown_reads_seconds_and_falls_back_to_disabled() {
+        assert_eq!(parse_cooldown(Some("300")), chrono::Duration::seconds(300));
+        assert_eq!(parse_cooldown(Some(" 60 ")), chrono::Duration::seconds(60));
+        assert_eq!(parse_cooldown(None), chrono::Duration::zero());
+        assert_eq!(parse_cooldown(Some("")), chrono::Duration::zero());
+        assert_eq!(parse_cooldown(Some("-5")), chrono::Duration::zero());
+        assert_eq!(parse_cooldown(Some("abc")), chrono::Duration::zero());
+    }
+
+    #[test]
+    fn duplicate_inside_cooldown_is_found() {
+        let existing = stored("2026-01-01T00:00:00+00:00");
+        let candidate = sample_alert("user-1");
+        let hit = recent_duplicate(
+            [existing.clone()].iter(),
+            &candidate,
+            at("2026-01-01T00:04:59+00:00"),
+            chrono::Duration::minutes(5),
+        );
+        assert_eq!(hit.map(|a| a.id.clone()), Some(existing.id));
+    }
+
+    #[test]
+    fn cooldown_expires_at_window_boundary() {
+        let existing = [stored("2026-01-01T00:00:00+00:00")];
+        let candidate = sample_alert("user-1");
+        let now = at("2026-01-01T00:05:00+00:00");
+        assert!(recent_duplicate(existing.iter(), &candidate, now, chrono::Duration::minutes(5)).is_none());
+    }
+
+    #[test]
+    fn cooldown_ignores_other_users_and_different_content() {
+        let now = at("2026-01-01T00:00:10+00:00");
+        let cd = chrono::Duration::minutes(5);
+        let mut other_user = stored("2026-01-01T00:00:00+00:00");
+        other_user.user_id = "user-2".into();
+        let mut other_severity = stored("2026-01-01T00:00:00+00:00");
+        other_severity.severity = AlertSeverity::Critical;
+        let candidate = sample_alert("user-1");
+        assert!(recent_duplicate([other_user, other_severity].iter(), &candidate, now, cd).is_none());
+    }
+
+    #[test]
+    fn zero_cooldown_never_suppresses() {
+        let existing = [stored("2026-01-01T00:00:00+00:00")];
+        let candidate = sample_alert("user-1");
+        let now = at("2026-01-01T00:00:01+00:00");
+        assert!(recent_duplicate(existing.iter(), &candidate, now, chrono::Duration::zero()).is_none());
+    }
+
+    #[actix_web::test]
+    async fn repeated_create_within_cooldown_returns_existing_alert() {
+        std::env::remove_var("JWT_SECRET");
+        let store = web::Data::new(AlertStore::with_cooldown(chrono::Duration::minutes(5)));
+        let app = awtest::init_service(build_app(store.clone())).await;
+        let token = make_token("user-1", "creator", 3600);
+        let post = || {
+            awtest::TestRequest::post()
+                .uri("/api/v1/alerts")
+                .insert_header(("Authorization", format!("Bearer {}", token)))
+                .set_json(serde_json::json!({ "title": "Low balance", "message": "Below 10 XLM" }))
+                .to_request()
+        };
+
+        let first = awtest::call_service(&app, post()).await;
+        assert_eq!(first.status(), actix_web::http::StatusCode::CREATED);
+        let first: serde_json::Value = awtest::read_body_json(first).await;
+
+        let second = awtest::call_service(&app, post()).await;
+        assert_eq!(second.status(), actix_web::http::StatusCode::OK);
+        let second: serde_json::Value = awtest::read_body_json(second).await;
+        assert_eq!(second["data"]["id"], first["data"]["id"]);
+        assert_eq!(store.alerts.lock().unwrap().len(), 1);
     }
 }

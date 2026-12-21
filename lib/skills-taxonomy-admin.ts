@@ -250,7 +250,7 @@ export function mergeNodes(
   const target = taxonomy.nodes[targetId];
   if (!source) throw new Error(`Source skill node not found: ${sourceId}`);
   if (!target) throw new Error(`Target skill node not found: ${targetId}`);
-  if (sourceId === targetId) throw new Error("Cannot merge a skill node into itself");
+  if (sourceId === targetId) throw new Error('Cannot merge a skill node into itself');
 
   const nodes: Record<string, OntologyNode> = {};
   for (const [id, node] of Object.entries(taxonomy.nodes)) {

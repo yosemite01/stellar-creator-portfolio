@@ -11,18 +11,58 @@
 # Usage:
 #   ./scripts/build-reproducible.sh
 #   BUILD_NO_CACHE=1 ./scripts/build-reproducible.sh   # force full rebuild
+#   SKIP_NEXT_BUILD=1 ./scripts/build-reproducible.sh  # contracts only (CI deploy workflow)
+#   ./scripts/build-reproducible.sh --verify [baseline] # build + compare against baseline
+#
+# Verify mode:
+#   --verify [path]  Compare the built contract hashes against an expected
+#                    baseline file (default: deployments/testnet.json, or the
+#                    file named by EXPECTED_HASHES). Exits non-zero on any
+#                    mismatch or missing entry.
 #
 # Output:
 #   artifacts/{bounty,core,escrow,freelancer,governance,identity,insurance,oracle,referral,stellar_insights}.wasm
-#   artifacts/hashes.sha256
+#   artifacts/hashes.sha256   (deterministic: sorted, deployed contracts only)
 #
-# Related: #1348
+# Related: #1348, #2010
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ARTIFACTS_DIR="$REPO_ROOT/artifacts"
 IMAGE_TAG="stellar-contracts-builder:local"
+
+# Contracts that are actually deployed and therefore tracked in
+# deployments/testnet.json. The hash manifest is restricted to these so it is
+# stable and directly comparable to the deployment record.
+DEPLOYED_CONTRACTS=(bounty escrow freelancer governance oracle identity)
+
+# Parse arguments: --verify [baseline-path]
+VERIFY_MODE=0
+BASELINE_FILE="${EXPECTED_HASHES:-}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --verify)
+      VERIFY_MODE=1
+      if [[ $# -gt 1 && "${2:-}" != --* ]]; then
+        BASELINE_FILE="$2"
+        shift
+      fi
+      ;;
+    --verify=*)
+      VERIFY_MODE=1
+      BASELINE_FILE="${1#--verify=}"
+      ;;
+    *)
+      echo "❌ Unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+if [[ "$VERIFY_MODE" -eq 1 && -z "$BASELINE_FILE" ]]; then
+  BASELINE_FILE="$REPO_ROOT/deployments/testnet.json"
+fi
 
 # Pinned tool versions — must match Dockerfile.contracts.
 RUST_VERSION="1.94.1"
@@ -76,11 +116,14 @@ done
 DOCKER_HASHES=$(docker run --rm --entrypoint cat "$IMAGE_TAG" /build/wasm-hashes.sha256 2>/dev/null || true)
 
 # Write canonical hash file from the local artifacts (authoritative source).
+# Deterministic: only the deployed contracts, sorted by name, so the manifest
+# is stable across runs and comparable to deployments/testnet.json.
 WASM_FILES=()
-for CONTRACT in "${CONTRACTS[@]}"; do
+for CONTRACT in "${DEPLOYED_CONTRACTS[@]}"; do
   WASM_FILES+=("${CONTRACT}.wasm")
 done
-(cd "$ARTIFACTS_DIR" && sha256sum "${WASM_FILES[@]}") > "$ARTIFACTS_DIR/hashes.sha256"
+(cd "$ARTIFACTS_DIR" && LC_ALL=C sha256sum "${WASM_FILES[@]}" | LC_ALL=C sort -k2) \
+  > "$ARTIFACTS_DIR/hashes.sha256"
 
 # Cross-check: compare local hashes against those baked into the image.
 if [[ -n "$DOCKER_HASHES" ]]; then
@@ -113,8 +156,71 @@ echo ""
 echo "Artifacts written to: $ARTIFACTS_DIR"
 
 # ---------------------------------------------------------------------------
-# Next.js reproducible build
+# Verify mode: compare built hashes against an expected baseline
 # ---------------------------------------------------------------------------
+if [[ "$VERIFY_MODE" -eq 1 ]]; then
+  echo ""
+  echo "🔍 Verifying built hashes against baseline: $BASELINE_FILE"
+  if [[ ! -f "$BASELINE_FILE" ]]; then
+    echo "❌ Baseline file not found: $BASELINE_FILE" >&2
+    exit 1
+  fi
+
+  # Extract "<contract> <hash>" pairs from either a sha256sum manifest
+  # ("<hash>  <file>.wasm") or a JSON deployment record
+  # ({"contracts": {"<contract>": {"wasmHash": "<hash>"}}}).
+  extract_baseline() {
+    local file="$1"
+    if grep -qE '^[0-9a-f]{64}[[:space:]]' "$file"; then
+      awk '{ name=$2; sub(/^.*\//, "", name); sub(/\.wasm$/, "", name); print name, $1 }' "$file"
+    else
+      # Minimal JSON extraction without requiring jq.
+      tr -d '\n' < "$file" \
+        | grep -oE '"[a-z_]+"[[:space:]]*:[[:space:]]*\{[^}]*\}' \
+        | sed -E 's/^"([a-z_]+)".*"wasmHash"[[:space:]]*:[[:space:]]*"([0-9a-f]{64})".*/\1 \2/' \
+        | grep -E '^[a-z_]+ [0-9a-f]{64}$' || true
+    fi
+  }
+
+  BASELINE_PAIRS="$(extract_baseline "$BASELINE_FILE")"
+  if [[ -z "$BASELINE_PAIRS" ]]; then
+    echo "❌ Could not extract any hashes from baseline: $BASELINE_FILE" >&2
+    exit 1
+  fi
+
+  VERIFY_FAILED=0
+  for CONTRACT in "${DEPLOYED_CONTRACTS[@]}"; do
+    EXPECTED=$(awk -v c="$CONTRACT" '$1 == c { print $2; exit }' <<< "$BASELINE_PAIRS")
+    ACTUAL=$(awk -v c="${CONTRACT}.wasm" '$2 == c { print $1; exit }' "$ARTIFACTS_DIR/hashes.sha256")
+    if [[ -z "$EXPECTED" ]]; then
+      echo "  ❌ $CONTRACT: missing from baseline"
+      VERIFY_FAILED=1
+    elif [[ "$EXPECTED" == "$ACTUAL" ]]; then
+      echo "  ✅ $CONTRACT: $ACTUAL"
+    else
+      echo "  ❌ $CONTRACT: hash mismatch (expected=$EXPECTED, actual=$ACTUAL)"
+      VERIFY_FAILED=1
+    fi
+  done
+
+  if [[ "$VERIFY_FAILED" -eq 1 ]]; then
+    echo "❌ Hash verification failed — built artifacts do not match baseline."
+    exit 1
+  fi
+  echo "  ✅ All deployed contract hashes match baseline"
+fi
+
+# ---------------------------------------------------------------------------
+# Next.js reproducible build (skipped for contract-only workflows)
+# ---------------------------------------------------------------------------
+if [[ "${SKIP_NEXT_BUILD:-0}" == "1" ]]; then
+  echo ""
+  echo "⏭️  SKIP_NEXT_BUILD=1 — skipping Next.js build."
+  echo ""
+  echo "✅ Reproducible contract build complete."
+  exit 0
+fi
+
 echo ""
 echo "🔨 Building Next.js app reproducibly…"
 

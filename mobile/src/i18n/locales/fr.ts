@@ -204,7 +204,7 @@ const fr = {
     translate: 'Traduire',
     showOriginal: 'Afficher l\'original',
     translating: 'Traduction…',
-    translationFailed: 'Échec de la traduction',
+    translationUnavailable: 'Traduction indisponible',
     translateTo: 'Traduire en',
     activeNow: 'Actif maintenant',
     typing: 'en train d\'écrire…',

@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  Modal,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import {
@@ -18,12 +19,13 @@ import {
   XLMTransferParams,
   FeeEstimate,
 } from '../services/PeerTransferService';
+import { simulateTransferForFeeEstimate } from '../services/SorobanSimulationService';
 import { authenticateBiometric } from '../services/BiometricAuthService';
 import { FontSize, FontWeight, Radius, Spacing } from '../theme/tokens';
 import { trigger as triggerHaptic } from '../haptics/HapticEngine';
 import { QRScannerModal } from '../components/QRScannerModal';
 
-type TransferStep = 'amount' | 'qrScan' | 'preview' | 'biometric' | 'submit' | 'success';
+type TransferStep = 'amount' | 'qrScan' | 'destination' | 'preview' | 'biometric' | 'submit' | 'success';
 
 interface TransferState {
   step: TransferStep;
@@ -31,10 +33,20 @@ interface TransferState {
   token: 'XLM' | 'USDC' | 'EURC';
   recipientAddress: string;
   recipientName?: string;
+  memo?: string;
+  memoType?: 'text' | 'id' | 'hash' | 'return';
   feeEstimate: FeeEstimate | null;
+  simulationFee?: {
+    totalFeeLumens: number;
+    resourceFeeLumens: number;
+    inclusionFeeLumens: number;
+    cpuInsns: string;
+    memBytes: string;
+  };
   transactionHash?: string;
   error?: string;
   isLoading: boolean;
+  isScanning: boolean;
 }
 
 export function P2PTransferScreen() {
@@ -44,9 +56,11 @@ export function P2PTransferScreen() {
     amount: '',
     token: 'XLM',
     recipientAddress: '',
+    memo: '',
+    memoType: undefined,
     feeEstimate: null,
     isLoading: false,
-  isScanning: false,
+    isScanning: false,
   });
 
   const isValidStellarAddress = (address: string): boolean => /^G[A-Z2-7]{55}$/.test(address.trim());
@@ -57,6 +71,32 @@ export function P2PTransferScreen() {
 
   const handleTokenSelect = (token: 'XLM' | 'USDC' | 'EURC') => {
     setState((prev) => ({ ...prev, token }));
+  };
+
+  // ── SEP-29 Memo validation helpers ─────────────────────────────────────────────────────────
+
+  const isMemoRequired = (address: string): boolean => {
+    // Check if recipient is a托管 account (requires memo)
+    // In production, this would call an API to check if the account is a托管
+    // For now, we assume all recipients require memos for safety
+    return true;
+  };
+
+  const validateMemo = (memo: string, memoType: string): boolean => {
+    switch (memoType) {
+      case 'id':
+        // ID memo must be a numeric string up to 64 bits
+        return /^\d+$/.test(memo) && parseInt(memo, 10) <= 2**64 - 1;
+      case 'text':
+        // Text memo must be <= 28 bytes when UTF-8 encoded
+        return new TextEncoder().encode(memo).length <= 28;
+      case 'hash':
+      case 'return':
+        // Hash and Return memos must be 64-char hex strings
+        return /^[a-fA-F0-9]{64}$/.test(memo);
+      default:
+        return false;
+    }
   };
 
   const handleQRScan = useCallback(async () => {
@@ -72,11 +112,14 @@ export function P2PTransferScreen() {
       error: undefined,
     }));
 
-    // Auto-lookup the recipient name
+    // Check if memo is required and auto-lookup recipient name
+    const requiresMemo = isMemoRequired(address);
+    
     lookupUserByAddress(address).then((user) => {
       setState((prev) => ({
         ...prev,
         recipientName: user?.name,
+        memoType: requiresMemo ? 'text' : undefined,
       }));
     });
   }, []);
@@ -95,11 +138,15 @@ export function P2PTransferScreen() {
         return;
       }
 
+      // Check if memo is required
+      const requiresMemo = isMemoRequired(address);
+      
       // Lookup user by address
       const user = await lookupUserByAddress(address);
       setState((prev) => ({
         ...prev,
         recipientName: user?.name,
+        memoType: requiresMemo ? 'text' : undefined,
       }));
     },
     [],
@@ -119,9 +166,48 @@ export function P2PTransferScreen() {
       return;
     }
 
+    // Validate memo if required
+    const requiresMemo = isMemoRequired(state.recipientAddress);
+    if (requiresMemo && (!state.memo || !state.memoType)) {
+      setState((prev) => ({
+        ...prev,
+        error: 'Memo is required for this recipient (SEP-29)',
+      }));
+      return;
+    }
+
+    if (state.memo && state.memoType && !validateMemo(state.memo, state.memoType)) {
+      setState((prev) => ({
+        ...prev,
+        error: `Invalid ${state.memoType} memo format`,
+      }));
+      return;
+    }
+
     setState((prev) => ({ ...prev, isLoading: true }));
 
     try {
+      // Simulate transaction before fee estimation
+      const simulation = await simulateTransferForFeeEstimate({
+        contractId: 'CZD77WQG3H7X2D23V3G3Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5',
+        method: 'payment',
+        args: [
+          state.recipientAddress,
+          parseFloat(state.amount) * 10_000_000, // Convert to stroops
+        ],
+        sourceAccount: 'GBRPYHIL2CI3WHZKZMFNC7ARYKPYGTNUQSUW35DTLM3NNLRCXHZ45V2M',
+      });
+
+      if (!simulation.success) {
+        setState((prev) => ({
+          ...prev,
+          error: simulation.error,
+          isLoading: false,
+          isScanning: false,
+        }));
+        return;
+      }
+
       const params: XLMTransferParams = {
         amount: parseFloat(state.amount),
         recipientAddress: state.recipientAddress,
@@ -132,19 +218,26 @@ export function P2PTransferScreen() {
       setState((prev) => ({
         ...prev,
         feeEstimate,
+        simulationFee: {
+          totalFeeLumens: simulation.totalFeeLumens,
+          resourceFeeLumens: simulation.resourceFeeLumens,
+          inclusionFeeLumens: simulation.inclusionFeeLumens,
+          cpuInsns: simulation.cpuInsns,
+          memBytes: simulation.memBytes,
+        },
         step: 'preview',
         isLoading: false,
-  isScanning: false,
+        isScanning: false,
       }));
     } catch (error) {
       setState((prev) => ({
         ...prev,
         error: error instanceof Error ? error.message : 'Failed to estimate fee',
         isLoading: false,
-  isScanning: false,
+        isScanning: false,
       }));
     }
-  }, [state.amount, state.recipientAddress, state.token]);
+  }, [state.amount, state.recipientAddress, state.token, state.memo, state.memoType]);
 
   const handleBiometricAuth = useCallback(async () => {
     const amount = parseFloat(state.amount);
@@ -234,15 +327,205 @@ export function P2PTransferScreen() {
       amount: '',
       token: 'XLM',
       recipientAddress: '',
+      memo: '',
+      memoType: undefined,
       feeEstimate: null,
+      simulationFee: undefined,
       isLoading: false,
-  isScanning: false,
+      isScanning: false,
     });
   };
+
+  // ── Destination step (for memo input) ───────────────────────────────────────────────────────
+
+  const handleDestinationPreview = useCallback(() => {
+    if (!state.recipientAddress) {
+      setState((prev) => ({ ...prev, error: 'Please enter recipient address first' }));
+      return;
+    }
+
+    const requiresMemo = isMemoRequired(state.recipientAddress);
+    if (requiresMemo) {
+      setState((prev) => ({ ...prev, step: 'destination' }));
+    } else {
+      setState((prev) => ({ ...prev, step: 'preview' }));
+    }
+  }, [state.recipientAddress]);
+
+  const handleMemoChange = useCallback((text: string) => {
+    setState((prev) => ({ ...prev, memo: text, error: undefined }));
+  }, []);
+
+  const handleMemoTypeSelect = useCallback((type: 'text' | 'id' | 'hash' | 'return') => {
+    setState((prev) => ({ ...prev, memoType: type, error: undefined }));
+  }, []);
+
+  const handleMemoSubmit = useCallback(() => {
+    if (!state.memo || !state.memoType) {
+      setState((prev) => ({ ...prev, error: 'Please enter a valid memo' }));
+      return;
+    }
+
+    if (!validateMemo(state.memo, state.memoType)) {
+      setState((prev) => ({
+        ...prev,
+        error: `Invalid ${state.memoType} memo format`,
+      }));
+      return;
+    }
+
+    setState((prev) => ({ ...prev, step: 'preview' }));
+  }, [state.memo, state.memoType]);
+
+  // ── Summary sheet modal ─────────────────────────────────────────────────────────────────────
+
+  const [showSummarySheet, setShowSummarySheet] = useState(false);
+
+  const showSummaryModal = useCallback(() => {
+    setShowSummarySheet(true);
+  }, []);
+
+  const hideSummaryModal = useCallback(() => {
+    setShowSummarySheet(false);
+  }, []);
+
+  // ── Main render ─────────────────────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+
+      {/* Summary Sheet Modal */}
+      <Modal
+        visible={showSummarySheet}
+        transparent
+        animationType="slide"
+        onRequestClose={hideSummaryModal}
+      >
+        <Pressable
+          style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.5)' }]}
+          onPress={hideSummaryModal}
+        >
+          <View style={[styles.summarySheet, { backgroundColor: colors.surface }]}>
+            <View style={styles.summaryHeader}>
+              <View style={styles.summaryTitleRow}>
+                <Text style={[styles.summaryTitle, { color: colors.text }]}>Transfer Details</Text>
+                <Pressable onPress={hideSummaryModal}>
+                  <Text style={[styles.summaryClose, { color: colors.textSecondary }]}>✕</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.summaryContent}>
+              {/* Amount */}
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Amount</Text>
+                <Text style={[styles.summaryValue, { color: colors.text }]}>
+                  {state.amount} {state.token}
+                </Text>
+              </View>
+
+              {/* Recipient */}
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Recipient</Text>
+                <Text style={[styles.summaryValue, { color: colors.text }]}>
+                  {state.recipientName || state.recipientAddress}
+                </Text>
+              </View>
+
+              {/* Memo (if present) */}
+              {state.memo && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
+                    Memo ({state.memoType?.toUpperCase()})
+                  </Text>
+                  <Text style={[styles.summaryValue, { color: colors.text }]}>
+                    {state.memo}
+                  </Text>
+                </View>
+              )}
+
+              {/* Fee breakdown */}
+              <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: colors.border }]}>
+                <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Network Fee</Text>
+                <Text style={[styles.summaryValue, { color: colors.text }]}>
+                  {state.simulationFee 
+                    ? `${(state.simulationFee.totalFeeLumens / 10_000_000).toFixed(7)} XLM`
+                    : 'N/A'}
+                </Text>
+              </View>
+
+              {/* Resource Fee */}
+              {state.simulationFee && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Resource Fee</Text>
+                  <Text style={[styles.summaryValue, { color: colors.text }]}>
+                    {(state.simulationFee.resourceFeeLumens / 10_000_000).toFixed(7)} XLM
+                  </Text>
+                </View>
+              )}
+
+              {/* Inclusion Fee */}
+              {state.simulationFee && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Inclusion Fee</Text>
+                  <Text style={[styles.summaryValue, { color: colors.text }]}>
+                    {(state.simulationFee.inclusionFeeLumens / 10_000_000).toFixed(7)} XLM
+                  </Text>
+                </View>
+              )}
+
+              {/* CPU Instructions */}
+              {state.simulationFee && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>CPU Instructions</Text>
+                  <Text style={[styles.summaryValue, { color: colors.text }]}>
+                    {state.simulationFee.cpuInsns}
+                  </Text>
+                </View>
+              )}
+
+              {/* Memory Bytes */}
+              {state.simulationFee && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Memory</Text>
+                  <Text style={[styles.summaryValue, { color: colors.text }]}>
+                    {state.simulationFee.memBytes}
+                  </Text>
+                </View>
+              )}
+
+              {/* Total Cost */}
+              <View style={[styles.summaryRow, { borderTopWidth: 2, borderTopColor: colors.border, paddingTop: Spacing.lg }]}>
+                <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Total Cost</Text>
+                <Text style={[styles.summaryValue, { color: colors.primary, fontWeight: FontWeight.bold }]}>
+                  {(parseFloat(state.amount) + (state.simulationFee?.totalFeeLumens || 0) / 10_000_000).toFixed(7)} {state.token}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.summaryFooter}>
+              <Pressable
+                onPress={hideSummaryModal}
+                style={styles.summaryButton}
+              >
+                <Text style={[styles.summaryButtonText, { color: colors.primary }]}>Review Details</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  hideSummaryModal();
+                  handleBiometricAuth();
+                }}
+                style={styles.summaryConfirmButton}
+              >
+                <Text style={[styles.summaryConfirmButtonText, { color: '#fff' }]}>
+                  {parseFloat(state.amount) > 10 ? 'Authenticate & Send' : 'Send Now'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
 
       {state.step === 'amount' && (
         <View style={[styles.container, { backgroundColor: colors.surface }]}>
@@ -333,6 +616,116 @@ export function P2PTransferScreen() {
         </View>
       )}
 
+      {state.step === 'destination' && (
+        <View style={[styles.container, { backgroundColor: colors.surface }]}>
+          <Text style={[styles.header, { color: colors.text }]}>Transfer Details</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Step 2 of 7: Enter memo (SEP-29)
+          </Text>
+
+          <View style={[styles.card, { backgroundColor: colors.surfaceElevated }]}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Recipient Address
+            </Text>
+            <Text style={[styles.value, { color: colors.text }]}>
+              {state.recipientName || state.recipientAddress}
+            </Text>
+
+            <Text style={[styles.label, { color: colors.textSecondary, marginTop: Spacing.lg }]}>
+              Memo Type
+            </Text>
+            <View style={styles.memoTypeSelector}>
+              {(['text', 'id', 'hash', 'return'] as const).map((type) => (
+                <Pressable
+                  key={type}
+                  onPress={() => handleMemoTypeSelect(type)}
+                  style={({ pressed }) => [
+                    styles.memoTypeButton,
+                    {
+                      backgroundColor:
+                        state.memoType === type ? colors.primary : colors.border,
+                      opacity: pressed ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.memoTypeText,
+                      {
+                        color:
+                          state.memoType === type ? colors.textInverse : colors.text,
+                      },
+                    ]}
+                  >
+                    {type.toUpperCase()}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={[styles.label, { color: colors.textSecondary, marginTop: Spacing.lg }]}>
+              {state.memoType === 'text' 
+                ? 'Memo Text (max 28 bytes UTF-8)' 
+                : state.memoType === 'id'
+                ? 'Memo ID (numeric)'
+                : 'Memo Hash/Return (64-char hex)'}
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  borderColor: colors.border,
+                  color: colors.text,
+                  backgroundColor: colors.background,
+                },
+              ]}
+              placeholder={state.memoType === 'id' ? 'Enter numeric ID' : 'Enter memo value'}
+              placeholderTextColor={colors.textSecondary}
+              keyboardType={state.memoType === 'id' ? 'numeric' : 'default'}
+              value={state.memo}
+              onChangeText={handleMemoChange}
+            />
+
+            <Text style={[styles.memoHint, { color: colors.textTertiary }]}>
+              {state.memoType === 'text' 
+                ? 'Max 28 bytes when UTF-8 encoded'
+                : state.memoType === 'id'
+                ? 'Must be a number up to 64 bits'
+                : 'Must be exactly 64 hex characters'}
+            </Text>
+
+            {state.error && (
+              <Text style={[styles.error, { color: '#ef4444' }]}>
+                {state.error}
+              </Text>
+            )}
+
+            <Pressable
+              onPress={handleMemoSubmit}
+              disabled={state.isLoading}
+              style={({ pressed }) => [
+                styles.actionButton,
+                {
+                  backgroundColor: state.isLoading
+                    ? colors.border
+                    : pressed
+                      ? colors.primaryLight
+                      : colors.primary,
+                },
+              ]}
+            >
+              {state.isLoading ? (
+                <ActivityIndicator color={colors.textInverse} />
+              ) : (
+                <Text style={[styles.actionText, { color: colors.textInverse }]}>
+                  Next: Review Transfer
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       {state.step === 'preview' && (
         <View style={[styles.container, { backgroundColor: colors.surface }]}>
           <Text style={[styles.header, { color: colors.text }]}>Confirm Transfer</Text>
@@ -402,7 +795,7 @@ export function P2PTransferScreen() {
             )}
 
             <Pressable
-              onPress={handleBiometricAuth}
+              onPress={showSummaryModal}
               disabled={state.isLoading}
               style={({ pressed }) => [
                 styles.actionButton,
@@ -419,7 +812,7 @@ export function P2PTransferScreen() {
                 <ActivityIndicator color={colors.textInverse} />
               ) : (
                 <Text style={[styles.actionText, { color: colors.textInverse }]}>
-                  {parseFloat(state.amount) > 10 ? 'Authenticate & Continue' : 'Continue'}
+                  Review Transfer
                 </Text>
               )}
             </Pressable>
@@ -568,6 +961,26 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     fontWeight: FontWeight.semibold,
   },
+  memoTypeSelector: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'space-around',
+  },
+  memoTypeButton: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.lg,
+    alignItems: 'center',
+  },
+  memoTypeText: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+  },
+  memoHint: {
+    fontSize: FontSize.xs,
+    marginTop: Spacing.xs,
+    lineHeight: 16,
+  },
   error: {
     fontSize: FontSize.sm,
     marginTop: Spacing.sm,
@@ -625,5 +1038,76 @@ const styles = StyleSheet.create({
   successText: {
     fontSize: FontSize['3xl'],
     color: '#fff',
+  },
+  // Summary sheet modal styles
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  summarySheet: {
+    borderTopLeftRadius: Radius.xl * 2,
+    borderTopRightRadius: Radius.xl * 2,
+    maxHeight: '85%',
+  },
+  summaryHeader: {
+    padding: Spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0,0,0,0.1)',
+  },
+  summaryTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  summaryTitle: {
+    fontSize: FontSize.xl,
+    fontWeight: FontWeight.bold,
+  },
+  summaryClose: {
+    fontSize: FontSize['2xl'],
+  },
+  summaryContent: {
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0,0,0,0.05)',
+  },
+  summaryLabel: {
+    fontSize: FontSize.sm,
+  },
+  summaryValue: {
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.medium,
+  },
+  summaryFooter: {
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(0,0,0,0.1)',
+  },
+  summaryButton: {
+    paddingVertical: Spacing.base,
+    alignItems: 'center',
+    borderRadius: Radius.lg,
+  },
+  summaryButtonText: {
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.semibold,
+  },
+  summaryConfirmButton: {
+    paddingVertical: Spacing.base,
+    alignItems: 'center',
+    borderRadius: Radius.lg,
+    backgroundColor: '#10b981',
+  },
+  summaryConfirmButtonText: {
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.semibold,
   },
 });

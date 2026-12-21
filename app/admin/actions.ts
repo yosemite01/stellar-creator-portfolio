@@ -11,6 +11,7 @@ import {
   canSuspendUser,
   canDeleteUser
 } from '@/server/services/permissions';
+import { requireStepUpAuthentication } from '@/lib/auth/admin-auth';
 
 // ── Auth guard ────────────────────────────────────────────────────────────────
 
@@ -39,6 +40,9 @@ export async function changeUserRole(userId: string, newRole: Role) {
   if (!await canChangeUserRole(adminId, userId)) {
     throw new Error('Forbidden: Superadmin role required to change user roles');
   }
+
+  // Role changes are privileged: require a fresh WebAuthn step-up (#1904).
+  await requireStepUpAuthentication(adminId, 'ROLE_PROMOTION');
 
   // Check if promoting to ADMIN requires 4-eyes approval
   if (newRole === 'ADMIN') {
@@ -78,6 +82,9 @@ export async function suspendUser(userId: string, reason: string) {
   if (!await canSuspendUser(adminId, userId)) {
     throw new Error('Forbidden: Moderator role required to suspend users');
   }
+
+  // Suspension is privileged: require a fresh WebAuthn step-up (#1904).
+  await requireStepUpAuthentication(adminId, 'ACCOUNT_SUSPENSION');
 
   if (!reason || reason.trim().length === 0) {
     throw new Error('Suspension reason is required');

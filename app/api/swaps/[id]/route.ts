@@ -122,8 +122,12 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Check expiry
+    // Check expiry; an expired quote is retired so it can never execute (#1917)
     if (new Date() > swapSession.quoteExpiry) {
+      await db.swapSession.updateMany({
+        where: { id, status: 'initiated' },
+        data: { status: 'failed', phase: 'error', completedAt: new Date() },
+      })
       return NextResponse.json(
         { error: 'Quote has expired' },
         { status: 410 },

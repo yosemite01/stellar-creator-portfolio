@@ -37,6 +37,7 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import { useTheme } from "../theme/ThemeProvider";
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from "../theme/tokens";
 
@@ -251,24 +252,24 @@ export function ImagePickerScreen({
 
   // ── Permission helpers ──────────────────────────────────────────────────────
 
-  const requestMediaPermission = useCallback(async (): Promise<boolean> => {
-    /**
-     * In a real Expo app this would call:
-     *   const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-     *
-     * We simulate the permission flow here so the screen works without
-     * expo-image-picker installed in the dev environment.
-     */
-    return true; // Simulated grant
-  }, []);
+  const [permissionResponse, requestPermission] = ImagePicker.useMediaLibraryPermissions();
+  const [cameraPermissionResponse, requestCameraPermissionRequest] = ImagePicker.useCameraPermissions();
 
-  const requestCameraPermission = useCallback(async (): Promise<boolean> => {
-    /**
-     * Real call:
-     *   const { status } = await ImagePicker.requestCameraPermissionsAsync();
-     */
-    return true; // Simulated grant
-  }, []);
+  const ensureMediaPermission = useCallback(async (): Promise<boolean> => {
+    if (permissionResponse?.status !== "granted") {
+      const { status } = await requestPermission();
+      return status === "granted";
+    }
+    return true;
+  }, [permissionResponse, requestPermission]);
+
+  const ensureCameraPermission = useCallback(async (): Promise<boolean> => {
+    if (cameraPermissionResponse?.status !== "granted") {
+      const { status } = await requestCameraPermissionRequest();
+      return status === "granted";
+    }
+    return true;
+  }, [cameraPermissionResponse, requestCameraPermissionRequest]);
 
   const showPermissionDeniedAlert = useCallback(() => {
     Alert.alert(
@@ -292,7 +293,7 @@ export function ImagePickerScreen({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStatus("picking");
 
-    const granted = await requestMediaPermission();
+    const granted = await ensureMediaPermission();
     if (!granted) {
       setPermissionDenied(true);
       setStatus("idle");
@@ -300,52 +301,35 @@ export function ImagePickerScreen({
       return;
     }
 
-    /**
-     * Real expo-image-picker call:
-     *
-     * const result = await ImagePicker.launchImageLibraryAsync({
-     *   mediaTypes: ImagePicker.MediaTypeOptions.Images,
-     *   allowsMultipleSelection: true,
-     *   selectionLimit: maxImages - images.length,
-     *   quality: 0.7,
-     *   exif: false,
-     * });
-     *
-     * if (!result.canceled) {
-     *   const newImages = result.assets.map(asset => ({
-     *     uri: asset.uri,
-     *     width: asset.width,
-     *     height: asset.height,
-     *     fileSize: asset.fileSize,
-     *     mimeType: asset.mimeType,
-     *     uploadProgress: 0,
-     *     uploadStatus: 'pending' as const,
-     *   }));
-     *   setImages(prev => [...prev, ...newImages].slice(0, maxImages));
-     * }
-     */
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      selectionLimit: maxImages - images.length,
+      quality: 0.7,
+      exif: false,
+    });
 
-    // Simulated selection (2 mock images)
-    const mockCount = Math.min(2, maxImages - images.length);
-    const newImages: SelectedImage[] = Array.from(
-      { length: mockCount },
-      (_, i) => ({
-        uri: `mock://gallery-${Date.now()}-${i}`,
-        width: 1200 - i * 100,
-        height: 900 - i * 75,
-        fileSize: 450000 + i * 120000,
-        mimeType: "image/jpeg",
-        uploadProgress: 0,
-        uploadStatus: "pending",
-      }),
-    );
+    if (result.canceled) {
+      setStatus("idle");
+      return;
+    }
+
+    const newImages: SelectedImage[] = result.assets.map((asset) => ({
+      uri: asset.uri,
+      width: asset.width,
+      height: asset.height,
+      fileSize: asset.fileSize,
+      mimeType: asset.mimeType,
+      uploadProgress: 0,
+      uploadStatus: "pending",
+    }));
 
     setImages((prev) => [...prev, ...newImages].slice(0, maxImages));
     setStatus("idle");
   }, [
     images.length,
     maxImages,
-    requestMediaPermission,
+    ensureMediaPermission,
     showPermissionDeniedAlert,
   ]);
 
@@ -360,7 +344,7 @@ export function ImagePickerScreen({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStatus("picking");
 
-    const granted = await requestCameraPermission();
+    const granted = await ensureCameraPermission();
     if (!granted) {
       setPermissionDenied(true);
       setStatus("idle");
@@ -368,36 +352,24 @@ export function ImagePickerScreen({
       return;
     }
 
-    /**
-     * Real expo-image-picker call:
-     *
-     * const result = await ImagePicker.launchCameraAsync({
-     *   mediaTypes: ImagePicker.MediaTypeOptions.Images,
-     *   quality: 0.7,
-     *   exif: false,
-     * });
-     *
-     * if (!result.canceled) {
-     *   const asset = result.assets[0];
-     *   setImages(prev => [...prev, {
-     *     uri: asset.uri,
-     *     width: asset.width,
-     *     height: asset.height,
-     *     fileSize: asset.fileSize,
-     *     mimeType: asset.mimeType,
-     *     uploadProgress: 0,
-     *     uploadStatus: 'pending',
-     *   }].slice(0, maxImages));
-     * }
-     */
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      exif: false,
+    });
 
-    // Simulated capture
+    if (result.canceled) {
+      setStatus("idle");
+      return;
+    }
+
+    const asset = result.assets[0];
     const captured: SelectedImage = {
-      uri: `mock://camera-${Date.now()}`,
-      width: 4032,
-      height: 3024,
-      fileSize: 3200000,
-      mimeType: "image/jpeg",
+      uri: asset.uri,
+      width: asset.width,
+      height: asset.height,
+      fileSize: asset.fileSize,
+      mimeType: asset.mimeType,
       uploadProgress: 0,
       uploadStatus: "pending",
     };
@@ -407,7 +379,7 @@ export function ImagePickerScreen({
   }, [
     images.length,
     maxImages,
-    requestCameraPermission,
+    ensureCameraPermission,
     showPermissionDeniedAlert,
   ]);
 

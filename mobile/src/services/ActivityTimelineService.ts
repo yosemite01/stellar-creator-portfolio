@@ -5,43 +5,14 @@
  * Provides native 60fps rendering support.
  */
 
-import { ActivityEvent, ActivityEventType, ActivitySummary, ActivityFilterType } from '../types';
+import { ActivityEvent, ActivitySummary, ActivityFilterType } from '../types';
+import { fetchActivityEvents } from './screenDataApi';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 const INITIAL_PAGE_SIZE = 20;
 const PAGE_SIZE = 30;
 const CACHE_TTL = 30000; // 30 seconds
-
-// ─── Mock Data Generators ──────────────────────────────────────────────────────
-
-const EVENT_TYPES: ActivityEventType[] = [
-  'bounty_posted', 'bounty_applied', 'bounty_accepted', 'bounty_rejected', 'bounty_completed',
-  'review_received', 'review_left', 'payment_received', 'payment_sent',
-  'message_received', 'profile_viewed', 'match_found', 'dispute_opened', 'dispute_resolved',
-];
-
-const MOCK_NAMES = [
-  'Alice Chen', 'Bob Martinez', 'Sarah Johnson', 'David Kim', 'Emma Wilson',
-  'Michael Brown', 'Jennifer Lee', 'James Davis', 'Lisa Garcia', 'Robert Taylor',
-];
-
-const MOCK_TITLES = {
-  bounty_posted: ['Mobile App Design', 'Backend API Integration', 'UI/UX Redesign', 'Smart Contract Audit'],
-  bounty_applied: ['Application for Mobile App', 'Proposal: API Integration', 'Bid for UI Redesign'],
-  bounty_accepted: ['Accepted: Mobile App Design', 'Contract Signed: API Integration'],
-  bounty_rejected: ['Rejected: Advanced Features'],
-  bounty_completed: ['Completed: Mobile App Design', 'Delivered: UI/UX Redesign'],
-  review_received: ['Review from Alice Chen', '5-star rating received'],
-  review_left: ['Reviewed: Bob Martinez', 'Submitted review for project'],
-  payment_received: ['Payment received: $250 XLM', 'Earnings: $500 XLM'],
-  payment_sent: ['Payment sent: $100 XLM', 'Escrow release: $300 XLM'],
-  message_received: ['New message from Alice', 'Direct message received'],
-  profile_viewed: ['Profile viewed by Bob', 'Creator profile accessed'],
-  match_found: ['New match found', 'Perfect match for your skills'],
-  dispute_opened: ['Dispute opened', 'Payment dispute initiated'],
-  dispute_resolved: ['Dispute resolved', 'Payment dispute settled'],
-};
 
 // ─── Service Class ─────────────────────────────────────────────────────────────
 
@@ -57,6 +28,11 @@ export class ActivityTimelineService {
   }
 
   // ─── Data Management ─────────────────────────────────────────────────────
+
+  /** Drop cached API responses so the next fetch hits the server. */
+  clearCache(): void {
+    this.cache.clear();
+  }
 
   /** Get all events */
   getEvents(): ActivityEvent[] {
@@ -168,39 +144,9 @@ export class ActivityTimelineService {
     return buckets;
   }
 
-  // ─── Mock Data Generation ──────────────────────────────────────────────────
-
-  /** Generate mock events */
-  generateMockEvents(count: number = 50): ActivityEvent[] {
-    const events: ActivityEvent[] = [];
-    const now = Date.now();
-
-    for (let i = 0; i < count; i++) {
-      const type = EVENT_TYPES[Math.floor(Math.random() * EVENT_TYPES.length)];
-      const name = MOCK_NAMES[Math.floor(Math.random() * MOCK_NAMES.length)];
-      const titles = MOCK_TITLES[type] || ['Activity'];
-      const title = titles[Math.floor(Math.random() * titles.length)];
-
-      events.push({
-        id: `evt-${i}`,
-        type,
-        title,
-        subtitle: type === 'bounty_posted' ? `Logo design for Tamgora platform` : undefined,
-        amount: [4, 7, 11].includes(i % 12) ? 250 + i * 10 : undefined,
-        relatedId: `item-${i}`,
-        relatedName: ['Alice Chen', 'Stellar Bounty #42', 'Bob Martinez', undefined][i % 4] ?? undefined,
-        avatarUrl: undefined,
-        read: i > 15,
-        createdAt: new Date(now - i * 3600000 * 6).toISOString(),
-      });
-    }
-
-    return events;
-  }
-
   // ─── API Integration ───────────────────────────────────────────────────────
 
-  /** Fetch events from API (placeholder) */
+  /** Fetch events from the notifications API (#1926); responses are cached for CACHE_TTL. */
   async fetchEvents(limit: number = PAGE_SIZE, offset: number = 0): Promise<ActivityEvent[]> {
     const cacheKey = `events_${limit}_${offset}`;
     const cached = this.cache.get(cacheKey);
@@ -209,11 +155,9 @@ export class ActivityTimelineService {
       return cached.data;
     }
 
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 300));
-
-    const events = this.generateMockEvents(limit);
+    const events = await fetchActivityEvents(limit, offset);
     this.cache.set(cacheKey, { data: events, timestamp: Date.now() });
+    if (offset === 0) this.events = events;
 
     return events;
   }

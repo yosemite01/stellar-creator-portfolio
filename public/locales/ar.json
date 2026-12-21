@@ -54,5 +54,130 @@
   "i18n": {
     "sampleGreeting": "مرحبًا، {{name}}",
     "sampleCurrencyNote": "الأسعار بـ {{currency}}"
+  },
+  "admin": {
+    "common": {
+      "retry": "إعادة المحاولة",
+      "cancel": "إلغاء",
+      "confirm": "تأكيد",
+      "clear": "مسح",
+      "requestFailed": "فشل الطلب ({{status}})",
+      "actionFailed": "فشل: {{reason}}",
+      "unknown": "غير معروف"
+    },
+    "bounties": {
+      "title": "الإشراف على المكافآت",
+      "totalCount": "إجمالي المكافآت: {{count}}",
+      "loadError": "تعذر تحميل المكافآت",
+      "flaggedBannerOne": "{{count}} مكافأة مُبلَّغ عنها تحتاج إلى مراجعة",
+      "flaggedBannerMany": "{{count}} مكافآت مُبلَّغ عنها تحتاج إلى مراجعة",
+      "defaultFlagNote": "تم التبليغ من قبل المشرف للمراجعة",
+      "bulkDeleteNote": "إجراء جماعي",
+      "notifyFlagged": "تم الإبلاغ عن \"{{title}}\".",
+      "notifyApproved": "تمت الموافقة على \"{{title}}\".",
+      "notifyCancelled": "تم إلغاء \"{{title}}\".",
+      "notifyBulkCancelled": "تم إلغاء {{completed}} من أصل {{total}} مكافأة.",
+      "filters": {
+        "searchPlaceholder": "البحث في المكافآت...",
+        "searchAria": "البحث في المكافآت",
+        "statusAria": "التصفية حسب الحالة",
+        "allStatus": "كل الحالات",
+        "open": "مفتوحة",
+        "inProgress": "قيد التنفيذ",
+        "flagged": "مُبلَّغ عنها",
+        "completed": "مكتملة",
+        "cancelled": "ملغاة"
+      },
+      "bulk": {
+        "selected": "تم تحديد {{count}}",
+        "deleteAll": "حذف الكل",
+        "clear": "مسح"
+      },
+      "table": {
+        "selectAll": "تحديد كل المكافآت",
+        "selectItem": "تحديد {{title}}",
+        "bounty": "المكافأة",
+        "postedBy": "نُشرت بواسطة",
+        "budget": "الميزانية",
+        "status": "الحالة",
+        "applicants": "المتقدمون",
+        "actions": "الإجراءات",
+        "loading": "جارٍ تحميل المكافآت…",
+        "empty": "لا توجد مكافآت تطابق عوامل التصفية.",
+        "clearFilters": "مسح الفلاتر",
+        "or": "أو",
+        "viewMarketplace": "عرض في السوق"
+      },
+      "actions": {
+        "approve": "موافقة",
+        "flag": "إبلاغ",
+        "deleteAria": "حذف {{title}}"
+      }
+    },
+    "reports": {
+      "title": "قائمة الإشراف على المحتوى",
+      "loading": "جارٍ التحميل…",
+      "countOne": "{{count}} عنصر مُبلَّغ عنه ({{filter}})",
+      "countMany": "{{count}} عناصر مُبلَّغ عنها ({{filter}})",
+      "loadError": "تعذر تحميل البلاغات",
+      "resolvedToast": "تمت معالجة {{count}} بلاغ: {{action}}.",
+      "resolutionLabels": {
+        "dismiss": "تم رفضه",
+        "remove": "تمت إزالته",
+        "suspendOwner": "تم تعليق المالك"
+      },
+      "export": {
+        "heading": "تصدير التقارير",
+        "startDate": "تاريخ البدء",
+        "endDate": "تاريخ الانتهاء",
+        "exporting": "جارٍ التصدير...",
+        "buttonLabel": "{{type}} {{format}}",
+        "ariaLabel": "تصدير {{type}} بصيغة {{format}}",
+        "success": "تم تصدير تقرير {{type}} بصيغة {{format}}",
+        "error": "فشل تصدير تقرير {{type}}",
+        "types": {
+          "users": "المستخدمون",
+          "bounties": "المكافآت",
+          "disputes": "النزاعات",
+          "revenue": "الإيرادات"
+        }
+      },
+      "autoBlur": {
+        "prefix": "العناصر الموسومة بـ",
+        "badge": "مموه تلقائيًا",
+        "suffix": "لديها 3+ بلاغات وهي مخفية عن المستخدمين بانتظار مراجعتك."
+      },
+      "filters": {
+        "ariaLabel": "تصفية البلاغات حسب الحالة",
+        "panelAria": "بلاغات {{filter}}",
+        "open": "مفتوحة",
+        "actioned": "تم اتخاذ إجراء",
+        "dismissed": "مرفوضة"
+      },
+      "item": {
+        "deletedTarget": "[{{type}} محذوف]",
+        "reportCountAria": "{{count}} بلاغات",
+        "latestBy": "الأحدث بواسطة",
+        "ownerLabel": "المالك:",
+        "resolutionLine": "القرار ({{action}}): {{note}}",
+        "empty": "لا توجد بلاغات في هذه الفئة"
+      },
+      "actions": {
+        "remove": "إزالة",
+        "removeAria": "إزالة المحتوى: {{title}}",
+        "suspendOwner": "تعليق المالك",
+        "suspendOwnerAria": "تعليق مالك: {{title}}",
+        "dismiss": "رفض",
+        "dismissAria": "رفض البلاغات: {{title}}"
+      },
+      "dialog": {
+        "removeTitle": "إزالة المحتوى",
+        "suspendTitle": "تعليق مالك المحتوى",
+        "dismissTitle": "رفض البلاغات",
+        "reasonLabel": "ملاحظة القرار",
+        "reasonPlaceholder": "أدخل السبب…",
+        "requiredMarker": "*"
+      }
+    }
   }
 }

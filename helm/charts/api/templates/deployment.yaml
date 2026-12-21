@@ -37,7 +37,9 @@ spec:
                 name: {{ include "stellar-microservice.fullname" . }}-config
             - secretRef:
                 name: {{ include "stellar-microservice.fullname" . }}-secrets
-          resources: {{ toYaml .Values.resources | nindent 12 }}
+          {{- with .Values.resources }}
+          resources: {{ toYaml . | nindent 12 }}
+          {{- end }}
           livenessProbe: {{ toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe: {{ toYaml .Values.readinessProbe | nindent 12 }}
 ---
@@ -52,6 +54,7 @@ spec:
     - port: {{ .Values.service.port }}
       targetPort: {{ .Values.service.port }}
   selector: {{ include "stellar-microservice.selectorLabels" . | nindent 4 }}
+{{- if .Values.pdb.enabled }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -59,11 +62,16 @@ metadata:
   name: {{ include "stellar-microservice.fullname" . }}
   labels: {{ include "stellar-microservice.labels" . | nindent 4 }}
 spec:
+  {{- if .Values.pdb.minAvailable }}
   minAvailable: {{ .Values.pdb.minAvailable }}
+  {{- else if .Values.pdb.maxUnavailable }}
+  maxUnavailable: {{ .Values.pdb.maxUnavailable }}
+  {{- end }}
   selector:
     matchLabels: {{ include "stellar-microservice.selectorLabels" . | nindent 6 }}
----
+{{- end }}
 {{- if .Values.autoscaling.enabled }}
+---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

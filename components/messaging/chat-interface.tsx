@@ -24,8 +24,20 @@ async function translateMessage(text: string, targetLocale: SupportedLocale): Pr
   if (targetLocale === 'en') return text
   const key = `${targetLocale}:${text}`
   if (translationCache.has(key)) return translationCache.get(key)!
-  await new Promise((r) => setTimeout(r, 80 + Math.random() * 120))
-  const translated = `[${targetLocale.toUpperCase()}] ${text}`
+
+  const response = await fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, sourceLocale: 'en', targetLocale }),
+  })
+  if (!response.ok) throw new Error('Translation unavailable')
+
+  const payload = await response.json().catch(() => null)
+  const translated = payload?.translatedText
+  if (typeof translated !== 'string' || translated.trim().length === 0) {
+    throw new Error('Translation unavailable')
+  }
+
   translationCache.set(key, translated)
   return translated
 }
@@ -191,7 +203,7 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
           </div>
         )}
         {translation?.error && translation.visible && (
-          <p className="text-xs text-destructive">Translation failed</p>
+          <p className="text-xs text-destructive">Translation unavailable</p>
         )}
         {msg.attachment && <AttachmentPreview attachment={msg.attachment} />}
         <div className="flex items-center justify-between text-[11px] text-muted-foreground">

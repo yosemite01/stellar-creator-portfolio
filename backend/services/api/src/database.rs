@@ -74,7 +74,7 @@ pub use db::freelancers::{
 
 pub use db::escrows::{
     Escrow, EscrowCreateRequest, EscrowRefundRequest, get_escrow_by_id, create_escrow, 
-    release_escrow, refund_escrow
+    release_escrow, refund_escrow, set_transaction_hash
 };
 
 pub use db::reviews::{

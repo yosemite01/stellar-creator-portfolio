@@ -23,6 +23,7 @@ backend/limit/.env.*
 .next/
 next.user-config.*
 tsconfig.tsbuildinfo
+*.tsbuildinfo
 .vercel/
 
 # Rust
@@ -76,4 +77,5 @@ __v0_jsx-dev-runtime.ts
 # Local scratch notes
 somzilla.md
 CHANGES_LOCAL.md
+CHANGES_1928_1931.md
 /lib/generated/
