@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 /**
  * Schema for a single Web Vitals metric payload posted to
@@ -9,9 +9,9 @@ import { z } from "zod";
  * numeric values must be finite and non-negative.
  */
 export const webVitalSchema = z.object({
-  name: z.enum(["CLS", "FCP", "FID", "INP", "LCP", "TTFB"]),
+  name: z.enum(['CLS', 'FCP', 'FID', 'INP', 'LCP', 'TTFB']),
   value: z.number().finite().nonnegative(),
-  rating: z.enum(["good", "needs-improvement", "poor"]).optional(),
+  rating: z.enum(['good', 'needs-improvement', 'poor']).optional(),
   id: z.string().min(1).max(128).optional(),
   navigationType: z.string().max(64).optional(),
   url: z.string().max(2048).optional(),
@@ -27,7 +27,7 @@ export type WebVital = z.infer<typeof webVitalSchema>;
  * that legitimate slow sessions are still captured while obviously bogus
  * values (e.g. clock skew, tampered payloads) are discarded.
  */
-export const WEB_VITAL_OUTLIER_THRESHOLDS: Record<WebVital["name"], number> = {
+export const WEB_VITAL_OUTLIER_THRESHOLDS: Record<WebVital['name'], number> = {
   CLS: 10,
   FCP: 60_000,
   FID: 60_000,

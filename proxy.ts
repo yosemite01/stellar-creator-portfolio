@@ -65,7 +65,7 @@ function buildCsp(nonce: string): string {
     "frame-ancestors 'none'",
     
     // Report violations
-    CSP_ENFORCE ? null : `report-uri /api/csp-report`,
+    CSP_ENFORCE ? null : 'report-uri /api/csp-report',
   ].filter(Boolean).join('; ');
 }
 

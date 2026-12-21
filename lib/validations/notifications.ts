@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 /**
  * Validation schemas for notification mutation routes.
@@ -17,10 +17,10 @@ import { z } from "zod";
 export const notificationIdSchema = z.object({
   id: z
     .string({
-      error: (iss) => (iss.input === undefined ? "Notification id is required" : undefined),
+      error: (iss) => (iss.input === undefined ? 'Notification id is required' : undefined),
     })
     .trim()
-    .min(1, "Notification id is required"),
+    .min(1, 'Notification id is required'),
 });
 
 export type NotificationIdInput = z.infer<typeof notificationIdSchema>;
@@ -41,31 +41,31 @@ export type ReadAllNotificationsInput = z.infer<
 export const createNotificationSchema = z.object({
   userId: z
     .string({
-      error: (iss) => (iss.input === undefined ? "User id is required" : undefined),
+      error: (iss) => (iss.input === undefined ? 'User id is required' : undefined),
     })
     .trim()
-    .min(1, "User id is required"),
+    .min(1, 'User id is required'),
   type: z
     .string({
-      error: (iss) => (iss.input === undefined ? "Notification type is required" : undefined),
+      error: (iss) => (iss.input === undefined ? 'Notification type is required' : undefined),
     })
     .trim()
-    .min(1, "Notification type is required"),
+    .min(1, 'Notification type is required'),
   title: z
     .string({
-      error: (iss) => (iss.input === undefined ? "Title is required" : undefined),
+      error: (iss) => (iss.input === undefined ? 'Title is required' : undefined),
     })
     .trim()
-    .min(1, "Title is required")
-    .max(200, "Title must be 200 characters or fewer"),
+    .min(1, 'Title is required')
+    .max(200, 'Title must be 200 characters or fewer'),
   message: z
     .string({
-      error: (iss) => (iss.input === undefined ? "Message is required" : undefined),
+      error: (iss) => (iss.input === undefined ? 'Message is required' : undefined),
     })
     .trim()
-    .min(1, "Message is required")
-    .max(2000, "Message must be 2000 characters or fewer"),
-  link: z.string().trim().url("Link must be a valid URL").optional(),
+    .min(1, 'Message is required')
+    .max(2000, 'Message must be 2000 characters or fewer'),
+  link: z.string().trim().url('Link must be a valid URL').optional(),
 });
 
 export type CreateNotificationInput = z.infer<typeof createNotificationSchema>;

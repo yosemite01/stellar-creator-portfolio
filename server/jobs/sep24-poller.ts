@@ -1,7 +1,7 @@
-import { sep24 } from "@/lib/stellar/sep24";
-import { prisma } from "@/lib/prisma";
+import { sep24 } from '@/lib/stellar/sep24';
+import { prisma } from '@/lib/prisma';
 
-const TERMINAL_STATES = new Set(["completed", "error", "refunded"]);
+const TERMINAL_STATES = new Set(['completed', 'error', 'refunded']);
 
 const BASE_INTERVAL_MS = 5_000;
 const MAX_INTERVAL_MS = 5 * 60_000;

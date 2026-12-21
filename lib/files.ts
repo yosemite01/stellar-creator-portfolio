@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 export const MAX_STORAGE_BYTES = 100 * 1024 * 1024; // 100 MB default quota
 
@@ -26,22 +26,22 @@ export interface FileStore {
 }
 
 export const deleteFileSchema = z.object({
-  fileId: z.string().min(1, "fileId is required"),
+  fileId: z.string().min(1, 'fileId is required'),
 });
 
 export type DeleteFileInput = z.infer<typeof deleteFileSchema>;
 
 export class FileNotFoundError extends Error {
-  constructor(message = "File not found") {
+  constructor(message = 'File not found') {
     super(message);
-    this.name = "FileNotFoundError";
+    this.name = 'FileNotFoundError';
   }
 }
 
 export class FileForbiddenError extends Error {
-  constructor(message = "You do not have access to this file") {
+  constructor(message = 'You do not have access to this file') {
     super(message);
-    this.name = "FileForbiddenError";
+    this.name = 'FileForbiddenError';
   }
 }
 

@@ -52,7 +52,7 @@ export async function checkPermission(action: AdminAction): Promise<boolean> {
 export async function requirePermission(action: AdminAction): Promise<void> {
   const hasAccess = await checkPermission(action);
   if (!hasAccess) {
-    throw new Error(`Forbidden: You do not have permission for this action`);
+    throw new Error('Forbidden: You do not have permission for this action');
   }
 }
 

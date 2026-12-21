@@ -98,7 +98,7 @@ async function cleanupBatch(batchSize: number, dryRun: boolean = false) {
     }
   }
 
-  console.log(`\nCleanup complete.`);
+  console.log('\nCleanup complete.');
   console.log(`  Processed: ${expiredUploads.length} uploads`);
   console.log(`  Deleted: ${deletedCount}`);
   console.log(`  Failed: ${failedCount}`);
@@ -127,10 +127,10 @@ async function main() {
 
   try {
     await cleanupBatch(batchSize, dryRun);
-    console.log(`\nCleanup job complete.`);
+    console.log('\nCleanup job complete.');
     process.exit(0);
   } catch (error) {
-    console.error(`Cleanup job failed:`, (error instanceof Error ? error.message : String(error)));
+    console.error('Cleanup job failed:', (error instanceof Error ? error.message : String(error)));
     process.exit(1);
   }
 }
