@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { TransactionLogTable, type TransactionLogEntry } from '@/components/payments/transaction-log-table';
 
@@ -97,5 +97,118 @@ describe('TransactionLogTable', () => {
     expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
+  });
+
+  it('builds explorer links per network', () => {
+    render(<TransactionLogTable transactions={[base[0]]} network="mainnet" />);
+    const link = screen.getByRole('link');
+    expect(link.getAttribute('href')).toBe(
+      `https://stellar.expert/explorer/public/tx/${base[0].txHash}`,
+    );
+    expect(link.getAttribute('data-network')).toBe('mainnet');
+  });
+
+  it('supports futurenet explorer links', () => {
+    render(<TransactionLogTable transactions={[base[0]]} network="futurenet" />);
+    const link = screen.getByRole('link');
+    expect(link.getAttribute('href')).toBe(
+      `https://stellar.expert/explorer/futurenet/tx/${base[0].txHash}`,
+    );
+  });
+
+  it('uses per-entry network over table default network and explorerBase', () => {
+    const entries: TransactionLogEntry[] = [
+      { ...base[0], network: 'mainnet' },
+      { ...base[1], network: 'futurenet' },
+    ];
+    render(
+      <TransactionLogTable
+        transactions={entries}
+        network="testnet"
+        explorerBase="https://stellar.expert/explorer/testnet/tx"
+      />,
+    );
+    const links = screen.getAllByRole('link');
+    expect(links[0].getAttribute('href')).toBe(
+      `https://stellar.expert/explorer/public/tx/${base[0].txHash}`,
+    );
+    expect(links[1].getAttribute('href')).toBe(
+      `https://stellar.expert/explorer/futurenet/tx/${base[1].txHash}`,
+    );
+  });
+
+  it('trims trailing slash from custom explorerBase', () => {
+    render(
+      <TransactionLogTable
+        transactions={[base[0]]}
+        explorerBase="https://custom.explorer/tx///"
+      />,
+    );
+    expect(screen.getByRole('link').getAttribute('href')).toBe(
+      `https://custom.explorer/tx/${base[0].txHash}`,
+    );
+  });
+
+  it('renders server pagination controls and invokes onPageChange', () => {
+    const onPageChange = vi.fn();
+    render(
+      <TransactionLogTable
+        transactions={base.slice(0, 2)}
+        pagination={{ page: 2, pageSize: 2, total: 6 }}
+        onPageChange={onPageChange}
+      />,
+    );
+
+    expect(screen.getByTestId('tx-pagination-summary').textContent).toBe(
+      'Showing 3–4 of 6 transactions',
+    );
+    expect(screen.getByTestId('tx-page-indicator').textContent).toBe('Page 2 of 3');
+
+    fireEvent.click(screen.getByTestId('tx-page-prev'));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    fireEvent.click(screen.getByTestId('tx-page-next'));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+  });
+
+  it('disables Previous on first page and Next on last page', () => {
+    const onPageChange = vi.fn();
+    const { rerender } = render(
+      <TransactionLogTable
+        transactions={base.slice(0, 2)}
+        pagination={{ page: 1, pageSize: 2, total: 4 }}
+        onPageChange={onPageChange}
+      />,
+    );
+
+    expect((screen.getByTestId('tx-page-prev') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('tx-page-next') as HTMLButtonElement).disabled).toBe(false);
+
+    rerender(
+      <TransactionLogTable
+        transactions={base.slice(2, 4)}
+        pagination={{ page: 2, pageSize: 2, total: 4 }}
+        onPageChange={onPageChange}
+      />,
+    );
+
+    expect((screen.getByTestId('tx-page-prev') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('tx-page-next') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('disables pagination buttons and renders loading state when isLoading is true', () => {
+    const onPageChange = vi.fn();
+    render(
+      <TransactionLogTable
+        transactions={[]}
+        isLoading
+        pagination={{ page: 2, pageSize: 10, total: 30 }}
+        onPageChange={onPageChange}
+      />,
+    );
+
+    expect(screen.getByText(/loading transactions/i)).toBeTruthy();
+    expect((screen.getByTestId('tx-page-prev') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('tx-page-next') as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -54,5 +54,130 @@
   "i18n": {
     "sampleGreeting": "Hola, {{name}}",
     "sampleCurrencyNote": "Precios en {{currency}}"
+  },
+  "admin": {
+    "common": {
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "clear": "Limpiar",
+      "requestFailed": "La solicitud falló ({{status}})",
+      "actionFailed": "Error: {{reason}}",
+      "unknown": "Desconocido"
+    },
+    "bounties": {
+      "title": "Moderación de recompensas",
+      "totalCount": "{{count}} recompensas en total",
+      "loadError": "Error al cargar las recompensas",
+      "flaggedBannerOne": "{{count}} recompensa marcada requiere revisión",
+      "flaggedBannerMany": "{{count}} recompensas marcadas requieren revisión",
+      "defaultFlagNote": "Marcada por un administrador para revisión",
+      "bulkDeleteNote": "Acción masiva",
+      "notifyFlagged": "\"{{title}}\" marcada.",
+      "notifyApproved": "\"{{title}}\" aprobada.",
+      "notifyCancelled": "\"{{title}}\" cancelada.",
+      "notifyBulkCancelled": "{{completed}} de {{total}} recompensas canceladas.",
+      "filters": {
+        "searchPlaceholder": "Buscar recompensas...",
+        "searchAria": "Buscar recompensas",
+        "statusAria": "Filtrar por estado",
+        "allStatus": "Todos los estados",
+        "open": "Abierta",
+        "inProgress": "En progreso",
+        "flagged": "Marcada",
+        "completed": "Completada",
+        "cancelled": "Cancelada"
+      },
+      "bulk": {
+        "selected": "{{count}} seleccionadas",
+        "deleteAll": "Eliminar todas",
+        "clear": "Limpiar"
+      },
+      "table": {
+        "selectAll": "Seleccionar todas las recompensas",
+        "selectItem": "Seleccionar {{title}}",
+        "bounty": "Recompensa",
+        "postedBy": "Publicado por",
+        "budget": "Presupuesto",
+        "status": "Estado",
+        "applicants": "Postulantes",
+        "actions": "Acciones",
+        "loading": "Cargando recompensas…",
+        "empty": "Ninguna recompensa coincide con tus filtros.",
+        "clearFilters": "Limpiar filtros",
+        "or": "o",
+        "viewMarketplace": "Ver en el mercado"
+      },
+      "actions": {
+        "approve": "Aprobar",
+        "flag": "Marcar",
+        "deleteAria": "Eliminar {{title}}"
+      }
+    },
+    "reports": {
+      "title": "Cola de moderación de contenido",
+      "loading": "Cargando…",
+      "countOne": "{{count}} elemento reportado ({{filter}})",
+      "countMany": "{{count}} elementos reportados ({{filter}})",
+      "loadError": "Error al cargar los reportes",
+      "resolvedToast": "{{count}} reporte(s) resuelto(s): {{action}}.",
+      "resolutionLabels": {
+        "dismiss": "descartado",
+        "remove": "eliminado",
+        "suspendOwner": "propietario suspendido"
+      },
+      "export": {
+        "heading": "Exportar reportes",
+        "startDate": "Fecha inicial",
+        "endDate": "Fecha final",
+        "exporting": "Exportando...",
+        "buttonLabel": "{{type}} {{format}}",
+        "ariaLabel": "Exportar {{type}} como {{format}}",
+        "success": "Reporte de {{type}} exportado como {{format}}",
+        "error": "Error al exportar el reporte de {{type}}",
+        "types": {
+          "users": "usuarios",
+          "bounties": "recompensas",
+          "disputes": "disputas",
+          "revenue": "ingresos"
+        }
+      },
+      "autoBlur": {
+        "prefix": "Los elementos marcados como",
+        "badge": "Desenfocado automático",
+        "suffix": "tienen 3+ reportes y están ocultos para los usuarios mientras revisas."
+      },
+      "filters": {
+        "ariaLabel": "Filtrar reportes por estado",
+        "panelAria": "Reportes {{filter}}",
+        "open": "Abiertos",
+        "actioned": "Atendidos",
+        "dismissed": "Descartados"
+      },
+      "item": {
+        "deletedTarget": "[{{type}} eliminado]",
+        "reportCountAria": "{{count}} reportes",
+        "latestBy": "Último por",
+        "ownerLabel": "Propietario:",
+        "resolutionLine": "Resolución ({{action}}): {{note}}",
+        "empty": "No hay reportes en esta categoría"
+      },
+      "actions": {
+        "remove": "Eliminar",
+        "removeAria": "Eliminar contenido: {{title}}",
+        "suspendOwner": "Suspender propietario",
+        "suspendOwnerAria": "Suspender propietario de: {{title}}",
+        "dismiss": "Descartar",
+        "dismissAria": "Descartar reportes: {{title}}"
+      },
+      "dialog": {
+        "removeTitle": "Eliminar contenido",
+        "suspendTitle": "Suspender propietario del contenido",
+        "dismissTitle": "Descartar reportes",
+        "reasonLabel": "Nota de resolución",
+        "reasonPlaceholder": "Indica un motivo…",
+        "requiredMarker": "*"
+      }
+    }
   }
 }

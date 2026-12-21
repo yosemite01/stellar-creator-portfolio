@@ -43,7 +43,7 @@ export function BountyApplicationForm({
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
     const { name, value, type } = e.target;
-    const numValue = type === 'number' ? parseFloat(value) : value;
+    const numValue = type === 'number' ? (value === '' ? 0 : parseFloat(value)) : value;
     setFormData((prev) => ({ ...prev, [name]: numValue }));
     // Clear per-field error on change so assistive technology is informed.
     if (fieldErrors[name as keyof ApplicationFormData]) {
@@ -209,7 +209,11 @@ export function BountyApplicationForm({
           <span id="app-proposal-hint" className="text-xs text-muted-foreground">
             Minimum 50 characters, maximum 2 000
           </span>
-          <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          <span
+            className="text-xs text-muted-foreground tabular-nums"
+            aria-live="polite"
+            aria-label={`${formData.proposal.length} of 2000 characters`}
+          >
             {formData.proposal.length}/2000
           </span>
         </div>
