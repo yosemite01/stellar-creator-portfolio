@@ -30,7 +30,7 @@ export function BountyScopeEditor({ bountyId, initialDeliverables }: Props) {
           Project Scope
         </h2>
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Users className="h-3.5 w-3.5" />
+          <Users className="h-3.5 w-3.5" aria-hidden="true" />
           Live collaborative editing
         </span>
       </div>

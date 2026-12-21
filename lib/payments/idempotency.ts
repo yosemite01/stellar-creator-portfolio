@@ -6,12 +6,12 @@
  * of creating duplicate payments.
  */
 
-export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
+export const IDEMPOTENCY_KEY_HEADER = 'idempotency-key';
 
 export class MissingIdempotencyKeyError extends Error {
   constructor() {
-    super("Missing required Idempotency-Key header");
-    this.name = "MissingIdempotencyKeyError";
+    super('Missing required Idempotency-Key header');
+    this.name = 'MissingIdempotencyKeyError';
   }
 }
 
@@ -55,11 +55,11 @@ export function getIdempotencyStore(): IdempotencyStore {
 export function requireIdempotencyKey(headers: Headers | Record<string, string | string[] | undefined>): string {
   let raw: string | null | undefined;
 
-  if (typeof (headers as Headers).get === "function") {
+  if (typeof (headers as Headers).get === 'function') {
     raw = (headers as Headers).get(IDEMPOTENCY_KEY_HEADER);
   } else {
     const record = headers as Record<string, string | string[] | undefined>;
-    const value = record[IDEMPOTENCY_KEY_HEADER] ?? record["Idempotency-Key"];
+    const value = record[IDEMPOTENCY_KEY_HEADER] ?? record['Idempotency-Key'];
     raw = Array.isArray(value) ? value[0] : value;
   }
 
@@ -92,4 +92,16 @@ export async function withIdempotency<T>(
     createdAt: Date.now(),
   });
   return { status: result.status, body: result.body, replayed: false };
+}
+
+/**
+ * Generate a client-side idempotency key for safe payment/escrow retries (Issue #2000).
+ */
+export function generateIdempotencyKey(prefix = 'escrow-release'): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  const timestamp = Date.now().toString(36);
+  const random = Math.random().toString(36).slice(2, 12);
+  return `${prefix}-${timestamp}-${random}`;
 }
