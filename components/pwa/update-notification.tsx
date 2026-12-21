@@ -1,14 +1,10 @@
 'use client';
 import React, { useState, useEffect } from 'react';
+import { usePWA } from '@/components/pwa/pwa-provider';
 
-// NOTE: components/pwa/pwa-provider (usePWA) does not exist in this repo, so
-// `updateAvailable` is pinned to false and the banner never renders. Swap the
-// constant for the hook if the provider is ever added.
 export default function UpdateNotification() {
-  const updateAvailable = false;
+  const { updateAvailable, applyUpdate } = usePWA();
 
-  // The two pieces of state below were previously never declared — the file
-  // only compiled because of a blanket `@ts-nocheck`, which is now gone.
   const [showUpdate, setShowUpdate] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
 
@@ -18,10 +14,15 @@ export default function UpdateNotification() {
     }
   }, [updateAvailable]);
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     setIsReloading(true);
-    // Reload to activate new service worker
-    window.location.reload();
+    try {
+      // Ask the provider to activate the waiting service worker and reload.
+      await applyUpdate();
+    } catch {
+      // Fall back to a plain reload so the user is never stuck on a stale bundle.
+      window.location.reload();
+    }
   };
 
   const handleDismiss = () => {
