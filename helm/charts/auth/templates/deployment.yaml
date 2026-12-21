@@ -53,15 +53,21 @@ spec:
       targetPort: {{ .Values.service.port }}
   selector: {{ include "stellar-microservice.selectorLabels" . | nindent 4 }}
 ---
+{{- if .Values.pdb.enabled }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: {{ include "stellar-microservice.fullname" . }}
   labels: {{ include "stellar-microservice.labels" . | nindent 4 }}
 spec:
+  {{- if .Values.pdb.maxUnavailable }}
+  maxUnavailable: {{ .Values.pdb.maxUnavailable }}
+  {{- else }}
   minAvailable: {{ .Values.pdb.minAvailable }}
+  {{- end }}
   selector:
     matchLabels: {{ include "stellar-microservice.selectorLabels" . | nindent 6 }}
+{{- end }}
 ---
 {{- if .Values.autoscaling.enabled }}
 apiVersion: autoscaling/v2
