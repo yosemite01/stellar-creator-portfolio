@@ -44,6 +44,13 @@ const eslintConfig = [
       'react-hooks/purity': 'warn',
       'react-hooks/exhaustive-deps': 'warn'
     }
+  },
+  {
+    // Playwright fixtures call `use()`, which is not a React hook.
+    files: ['e2e/**/*.{ts,tsx}'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
   }
 ];
 

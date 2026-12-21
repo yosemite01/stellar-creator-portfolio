@@ -2,7 +2,7 @@ import {
   requireIdempotencyKey,
   withIdempotency,
   type IdempotencyStore,
-} from "./idempotency";
+} from './idempotency';
 
 export interface PaymentRequest {
   amount: string;
@@ -13,7 +13,7 @@ export interface PaymentRequest {
 
 export interface PaymentResult {
   paymentId: string;
-  status: "submitted" | "failed";
+  status: 'submitted' | 'failed';
   amount: string;
   destination: string;
 }
@@ -40,7 +40,7 @@ export async function runPaymentFlow(
     async () => {
       const result = await deps.submitPayment(request);
       return {
-        status: result.status === "submitted" ? 201 : 502,
+        status: result.status === 'submitted' ? 201 : 502,
         body: result,
       };
     },

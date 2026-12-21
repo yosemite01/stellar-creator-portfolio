@@ -307,6 +307,144 @@ export async function postgresFtsSearch(
  * Unified hybrid search delegating directly to Postgres FTS (#1763).
  */
 export async function hybridSearch(
-  optio
+  options: HybridSearchOptions,
+): Promise<SearchResult[]> {
+  return postgresFtsSearch(options);
+}
 
-/* … truncated 4328 chars — edit only what you need near the top … */
+// ── Bounty materialized-view search (#744) ───────────────────────────────────
+
+export interface BountySearchOptions {
+  query: string;
+  limit?: number;
+  minBudget?: number;
+  maxBudget?: number;
+  status?: string;
+  tags?: string[];
+}
+
+export interface BountySearchResult {
+  id: string;
+  creatorId: string;
+  title: string;
+  description: string;
+  budget: number;
+  status: string;
+  category: string | null;
+  tags: string[];
+  createdAt: Date;
+  rank: number;
+  /** Description fragment with matches wrapped in <mark>…</mark>. */
+  snippet?: string | null;
+}
+
+export async function bountyViewSearch(
+  options: BountySearchOptions,
+): Promise<BountySearchResult[]> {
+  const { query, limit = 10, minBudget, maxBudget, status, tags } = options;
+  if (!query.trim()) return [];
+
+  const tsquery = toPrefixTsQuery(query);
+  if (!tsquery) return [];
+
+  // Queries the live "Bounty".fts generated column (20261201000003_bounty_fts)
+  // rather than bounty_search_view, which nothing refreshed: new bounties
+  // never showed up and status/budget filters read stale values.
+  const filters: Prisma.Sql[] = [Prisma.sql`b.status <> 'CANCELLED'`];
+  if (status) filters.push(Prisma.sql`b.status = ${status}::"BountyStatus"`);
+  if (minBudget !== undefined) filters.push(Prisma.sql`b.budget >= ${minBudget}`);
+  if (maxBudget !== undefined) filters.push(Prisma.sql`b.budget <= ${maxBudget}`);
+  if (tags?.length) filters.push(Prisma.sql`b.tags @> ${tags}::text[]`);
+  const where = Prisma.join(filters, ' AND ');
+
+  interface BountyRow {
+    id: string;
+    creatorId: string;
+    title: string;
+    description: string;
+    budget: number;
+    status: string;
+    category: string | null;
+    tags: string[];
+    createdAt: Date;
+    rank: number;
+    snippet: string | null;
+  }
+
+  // Lexical rank (cover density, normalised by length) plus a trigram boost
+  // so typos in the title ("sorobn") still match; open bounties first.
+  const rows = await prisma.$queryRaw<BountyRow[]>`
+    WITH q AS (SELECT to_tsquery('english', ${tsquery}) AS tsq),
+    hits AS (
+      SELECT b.id, b."creatorId", b.title, b.description, b.budget,
+             b.status::text AS status, b.category, b.tags, b."createdAt",
+             ts_rank_cd(b.fts, q.tsq, 32) + 0.3 * word_similarity(${query}, b.title) AS rank,
+             q.tsq
+      FROM "Bounty" b, q
+      WHERE (b.fts @@ q.tsq OR ${query} <% b.title) AND ${where}
+      ORDER BY (b.status = 'OPEN') DESC, rank DESC, b."createdAt" DESC
+      LIMIT ${limit}
+    )
+    SELECT id, "creatorId", title, description, budget, status, category, tags, "createdAt", rank,
+           -- HTML-escape first so only our <mark> tags are markup.
+           ts_headline('english',
+             replace(replace(replace(description, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), tsq,
+             'MaxFragments=1, MaxWords=24, MinWords=8, StartSel=<mark>, StopSel=</mark>') AS snippet
+    FROM hits
+    ORDER BY (status = 'OPEN') DESC, rank DESC, "createdAt" DESC
+  `;
+
+  return rows.map((r) => ({
+    id: r.id,
+    creatorId: r.creatorId,
+    title: r.title,
+    description: r.description,
+    budget: Number(r.budget),
+    status: r.status,
+    category: r.category,
+    tags: r.tags ?? [],
+    createdAt: r.createdAt,
+    rank: Number(r.rank),
+    snippet: r.snippet,
+  }));
+}
+
+export async function refreshBountySearchView(): Promise<void> {
+  await prisma.$executeRaw`REFRESH MATERIALIZED VIEW CONCURRENTLY bounty_search_view`;
+}
+
+// ── Health & Stats ────────────────────────────────────────────────────────────
+
+export async function checkClusterHealth(): Promise<{
+  healthy: boolean;
+  status: 'green' | 'yellow' | 'red' | 'unreachable';
+  nodeCount?: number;
+  indexCount?: number;
+}> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return {
+      healthy: true,
+      status: 'green',
+      nodeCount: 1,
+      indexCount: 2,
+    };
+  } catch {
+    return { healthy: false, status: 'unreachable' };
+  }
+}
+
+export async function getIndexStats(): Promise<{
+  docCount: number;
+  sizeBytes: number;
+}> {
+  try {
+    const count = await prisma.creatorProfile.count();
+    return {
+      docCount: count,
+      sizeBytes: count * 1024,
+    };
+  } catch {
+    return { docCount: 0, sizeBytes: 0 };
+  }
+}

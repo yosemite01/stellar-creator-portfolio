@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes } from 'crypto';
 
 /**
  * Email delivery + verification-token helpers.
@@ -23,11 +23,11 @@ export interface SendMailResult {
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function generateVerificationToken(): string {
-  return randomBytes(32).toString("hex");
+  return randomBytes(32).toString('hex');
 }
 
 export function hashVerificationToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+  return createHash('sha256').update(token).digest('hex');
 }
 
 export function verificationTokenExpiry(from: Date = new Date()): Date {
@@ -39,9 +39,9 @@ export function buildVerificationUrl(token: string, baseUrl?: string): string {
     baseUrl ??
     process.env.NEXTAUTH_URL ??
     process.env.APP_URL ??
-    "http://localhost:3000";
-  const url = new URL("/api/auth/verify-email", origin);
-  url.searchParams.set("token", token);
+    'http://localhost:3000';
+  const url = new URL('/api/auth/verify-email', origin);
+  url.searchParams.set('token', token);
   return url.toString();
 }
 
@@ -51,7 +51,7 @@ export function buildVerificationUrl(token: string, baseUrl?: string): string {
  */
 export async function sendMail(options: SendMailOptions): Promise<SendMailResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? "no-reply@localhost";
+  const from = process.env.EMAIL_FROM ?? 'no-reply@localhost';
 
   if (!apiKey) {
     console.info(`[email] (no provider configured) would send "${options.subject}" to ${options.to}`);
@@ -59,11 +59,11 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
   }
 
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         from,
@@ -79,7 +79,7 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
     }
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "unknown mail error" };
+    return { ok: false, error: err instanceof Error ? err.message : 'unknown mail error' };
   }
 }
 
@@ -87,7 +87,7 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
   const url = buildVerificationUrl(token);
   return sendMail({
     to,
-    subject: "Verify your email address",
+    subject: 'Verify your email address',
     text: `Confirm your email address by visiting:\n\n${url}\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.`,
     html: `<p>Confirm your email address by clicking the link below:</p><p><a href="${url}">Verify email</a></p><p>This link expires in 24 hours. If you did not create an account, ignore this email.</p>`,
   });

@@ -18,7 +18,7 @@ export default async function setup() {
   } catch (err: any) {
     console.warn(
       `[Integration Test Setup] Could not connect to test PostgreSQL instance: ${err.message}. ` +
-      `Start it with: "pnpm run db:test:up"`
+      'Start it with: "pnpm run db:test:up"'
     );
   } finally {
     if (isConnected) {
