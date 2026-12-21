@@ -21,11 +21,11 @@ interface MilestoneTrackerProps {
 }
 
 const STATUS_CONFIG: Record<MilestoneStatus, { icon: ReactNode; label: string; color: string }> = {
-  pending:   { icon: <Circle className="h-5 w-5" />,       label: 'Pending',     color: 'text-muted-foreground' },
-  'in-review': { icon: <Eye className="h-5 w-5" />,        label: 'In Review',   color: 'text-yellow-500' },
-  accepted:  { icon: <CheckCircle2 className="h-5 w-5" />, label: 'Accepted',    color: 'text-green-500' },
-  released:  { icon: <CheckCircle2 className="h-5 w-5" />, label: 'Released',    color: 'text-blue-500' },
-  rejected:  { icon: <XCircle className="h-5 w-5" />,      label: 'Changes Requested', color: 'text-red-500' },
+  pending:   { icon: <Circle className="h-5 w-5" aria-hidden="true" />,       label: 'Pending',     color: 'text-muted-foreground' },
+  'in-review': { icon: <Eye className="h-5 w-5" aria-hidden="true" />,        label: 'In Review',   color: 'text-yellow-500' },
+  accepted:  { icon: <CheckCircle2 className="h-5 w-5" aria-hidden="true" />, label: 'Accepted',    color: 'text-green-500' },
+  released:  { icon: <CheckCircle2 className="h-5 w-5" aria-hidden="true" />, label: 'Released',    color: 'text-blue-500' },
+  rejected:  { icon: <XCircle className="h-5 w-5" aria-hidden="true" />,      label: 'Changes Requested', color: 'text-red-500' },
 }
 
 function MilestoneRow({
@@ -53,6 +53,9 @@ function MilestoneRow({
   const [showRejectInput, setShowRejectInput] = useState(false)
 
   const cfg = STATUS_CONFIG[milestone.status]
+  const panelId = `milestone-panel-${milestone.id}`
+  const rejectInputId = `milestone-reject-${milestone.id}`
+  const commentInputId = `milestone-comment-${milestone.id}`
 
   function handleReject() {
     if (!rejectText.trim()) return
@@ -71,7 +74,7 @@ function MilestoneRow({
     <div className="relative flex gap-4">
       {/* Vertical timeline line */}
       {index < total - 1 && (
-        <div className="absolute left-[18px] top-10 bottom-0 w-px bg-border" />
+        <div aria-hidden="true" className="absolute left-[18px] top-10 bottom-0 w-px bg-border" />
       )}
 
       {/* Status icon */}
@@ -79,9 +82,11 @@ function MilestoneRow({
 
       <div className="flex-1 pb-6">
         <button
+          type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="flex w-full items-center justify-between text-left group"
+          className="flex w-full items-center justify-between text-left group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-expanded={expanded}
+          aria-controls={panelId}
         >
           <div>
             <div className="flex items-center gap-2">
@@ -93,14 +98,19 @@ function MilestoneRow({
             <p className="text-sm text-muted-foreground mt-0.5">{milestone.description}</p>
           </div>
           <div className="flex items-center gap-3 shrink-0 ml-4">
-            <span className="text-sm font-semibold">{milestone.amount} {}</span>
-            {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+            <span className="text-sm font-semibold">{milestone.amount}</span>
+            {expanded
+              ? <ChevronUp className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              : <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
           </div>
         </button>
 
         <AnimatePresence initial={false}>
           {expanded && (
             <motion.div
+              id={panelId}
+              role="region"
+              aria-label={`Details for milestone ${milestone.title}`}
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
@@ -120,7 +130,13 @@ function MilestoneRow({
                       <Button size="sm" variant="default" className="bg-green-600 hover:bg-green-700" onClick={() => onAccept?.(milestone.id)}>
                         Accept & Release
                       </Button>
-                      <Button size="sm" variant="outline" className="border-red-500 text-red-500 hover:bg-red-50" onClick={() => setShowRejectInput((v) => !v)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-red-500 text-red-500 hover:bg-red-50"
+                        aria-expanded={showRejectInput}
+                        onClick={() => setShowRejectInput((v) => !v)}
+                      >
                         Request Changes
                       </Button>
                     </>
@@ -130,7 +146,11 @@ function MilestoneRow({
                 {/* Reject reason input */}
                 {showRejectInput && (
                   <div className="space-y-2">
+                    <label htmlFor={rejectInputId} className="sr-only">
+                      Describe what needs to be changed for {milestone.title}
+                    </label>
                     <Textarea
+                      id={rejectInputId}
                       placeholder="Describe what needs to be changed..."
                       value={rejectText}
                       onChange={(e) => setRejectText(e.target.value)}
@@ -163,7 +183,11 @@ function MilestoneRow({
                 {/* New comment */}
                 {role && (
                   <div className="flex gap-2">
+                    <label htmlFor={commentInputId} className="sr-only">
+                      Add a comment on {milestone.title}
+                    </label>
                     <Textarea
+                      id={commentInputId}
                       placeholder="Add a comment..."
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
@@ -171,7 +195,7 @@ function MilestoneRow({
                       className="text-sm min-h-[2.25rem] resize-none"
                     />
                     <Button size="icon" variant="ghost" onClick={handleComment} disabled={!commentText.trim()} aria-label="Send comment">
-                      <Send className="h-4 w-4" />
+                      <Send className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 )}
@@ -204,7 +228,14 @@ export function MilestoneTracker({
           <span className="text-muted-foreground">{completed} / {total} milestones</span>
         </div>
         {/* Animated progress bar */}
-        <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className="h-2 rounded-full bg-muted overflow-hidden"
+          role="progressbar"
+          aria-label="Milestone completion progress"
+          aria-valuenow={Math.round(progress)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <motion.div
             className="h-full rounded-full bg-green-500"
             initial={{ width: 0 }}

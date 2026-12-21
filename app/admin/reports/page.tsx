@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/components/providers/i18n-provider';
 import {
   XCircle, Flag, MessageSquare, User, Briefcase, Star,
   AlertTriangle, Ban, Trash2,
@@ -46,16 +47,31 @@ const TYPE_ICON: Record<QueueItem['targetType'], React.ElementType> = {
 const FILTERS = ['open', 'actioned', 'dismissed'] as const;
 type FilterValue = typeof FILTERS[number];
 
+const REPORT_TYPES = ['users', 'bounties', 'disputes', 'revenue'] as const;
+
 // ── Dialogs ───────────────────────────────────────────────────────────────────
 
 interface ReasonDialogProps {
   title: string;
   label: string;
+  placeholder: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  requiredMarker: string;
   onConfirm: (reason: string) => void;
   onCancel: () => void;
 }
 
-function ReasonDialog({ title, label, onConfirm, onCancel }: ReasonDialogProps) {
+function ReasonDialog({
+  title,
+  label,
+  placeholder,
+  cancelLabel,
+  confirmLabel,
+  requiredMarker,
+  onConfirm,
+  onCancel,
+}: ReasonDialogProps) {
   const [value, setValue] = useState('');
   return (
     <div
@@ -68,7 +84,7 @@ function ReasonDialog({ title, label, onConfirm, onCancel }: ReasonDialogProps) 
         <h2 id="reason-dialog-title" className="text-lg font-semibold">{title}</h2>
         <div>
           <label htmlFor="reason-input" className="block text-sm font-medium mb-1">
-            {label} <span aria-hidden="true">*</span>
+            {label} <span aria-hidden="true">{requiredMarker}</span>
           </label>
           <textarea
             id="reason-input"
@@ -77,13 +93,13 @@ function ReasonDialog({ title, label, onConfirm, onCancel }: ReasonDialogProps) 
             onChange={(e) => setValue(e.target.value)}
             aria-required="true"
             className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            placeholder="Provide a reason…"
+            placeholder={placeholder}
           />
         </div>
         <div className="flex gap-2 justify-end">
-          <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button variant="outline" size="sm" onClick={onCancel}>{cancelLabel}</Button>
           <Button size="sm" disabled={!value.trim()} onClick={() => onConfirm(value.trim())}>
-            Confirm
+            {confirmLabel}
           </Button>
         </div>
       </div>
@@ -94,6 +110,7 @@ function ReasonDialog({ title, label, onConfirm, onCancel }: ReasonDialogProps) 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminReportsPage() {
+  const { t, formatNumber } = useI18n();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -122,15 +139,17 @@ export default function AdminReportsPage() {
     try {
       const res = await fetch(`/api/admin/moderation?status=${filter}&limit=100`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+      if (!res.ok) {
+        throw new Error(data.error ?? t('admin.common.requestFailed', { status: res.status }));
+      }
       setItems(data.items);
       setTotal(data.total);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load reports');
+      setError(e instanceof Error ? e.message : t('admin.reports.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, t]);
 
   useEffect(() => {
     load();
@@ -145,17 +164,29 @@ export default function AdminReportsPage() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      notify(`Failed: ${data.error ?? res.statusText}`);
+      notify(t('admin.common.actionFailed', { reason: data.error ?? res.statusText }));
       return;
     }
-    const label = action === 'dismiss' ? 'dismissed' : action === 'remove' ? 'removed' : 'owner suspended';
-    notify(`${data.resolvedReports} report(s) resolved: ${label}.`);
+    const labelKey =
+      action === 'dismiss'
+        ? 'admin.reports.resolutionLabels.dismiss'
+        : action === 'remove'
+          ? 'admin.reports.resolutionLabels.remove'
+          : 'admin.reports.resolutionLabels.suspendOwner';
+    notify(
+      t('admin.reports.resolvedToast', {
+        count: data.resolvedReports,
+        action: t(labelKey),
+      }),
+    );
     await load();
   }
 
   const filtered = items;
 
   const handleExport = async (reportType: string, format: 'csv' | 'json') => {
+    const localizedType = t(`admin.reports.export.types.${reportType}`);
+    const formatUpper = format.toUpperCase();
     try {
       setExporting(`${reportType}-${format}`);
       const params = new URLSearchParams({
@@ -173,21 +204,33 @@ export default function AdminReportsPage() {
       link.click();
       document.body.removeChild(link);
 
-      notify(`${reportType} report exported as ${format.toUpperCase()}`);
-    } catch (error) {
-      console.error('Export failed:', error);
-      notify(`Failed to export ${reportType} report`);
+      notify(
+        t('admin.reports.export.success', {
+          type: localizedType,
+          format: formatUpper,
+        }),
+      );
+    } catch (exportError) {
+      console.error('Export failed:', exportError);
+      notify(t('admin.reports.export.error', { type: localizedType }));
     } finally {
       setExporting(null);
     }
   };
 
+  const activeFilterLabel = t(`admin.reports.filters.${filter}`);
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold mb-1">Content Moderation Queue</h1>
+        <h1 className="text-2xl font-bold mb-1">{t('admin.reports.title')}</h1>
         <p className="text-muted-foreground text-sm">
-          {loading ? 'Loading…' : `${total} reported item${total === 1 ? '' : 's'} (${filter})`}
+          {loading
+            ? t('admin.reports.loading')
+            : t(total === 1 ? 'admin.reports.countOne' : 'admin.reports.countMany', {
+                count: formatNumber(total),
+                filter: activeFilterLabel,
+              })}
         </p>
       </div>
 
@@ -204,7 +247,10 @@ export default function AdminReportsPage() {
 
       {error && (
         <div role="alert" className="px-4 py-3 rounded-lg bg-red-500/5 text-red-600 text-sm border border-red-500/20">
-          {error} <Button size="sm" variant="ghost" onClick={load}>Retry</Button>
+          {error}{' '}
+          <Button size="sm" variant="ghost" onClick={load}>
+            {t('admin.common.retry')}
+          </Button>
         </div>
       )}
 
@@ -216,17 +262,19 @@ export default function AdminReportsPage() {
         >
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            Items marked <strong>Auto-blurred</strong> have 3+ flags and are hidden from users
-            pending your review.
+            {t('admin.reports.autoBlur.prefix')}{' '}
+            <strong>{t('admin.reports.autoBlur.badge')}</strong>{' '}
+            {t('admin.reports.autoBlur.suffix')}
           </span>
         </div>
       )}
 
       {/* Filter tabs */}
-      <div role="tablist" aria-label="Filter reports by status" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={t('admin.reports.filters.ariaLabel')} className="flex flex-wrap gap-2">
         {FILTERS.map((s) => (
           <button
             key={s}
+            type="button"
             role="tab"
             aria-selected={filter === s}
             onClick={() => setFilter(s)}
@@ -236,9 +284,9 @@ export default function AdminReportsPage() {
                 : 'text-muted-foreground hover:bg-secondary'
             }`}
           >
-            {s.charAt(0).toUpperCase() + s.slice(1)}
+            {t(`admin.reports.filters.${s}`)}
             {filter === s && !loading && (
-              <span className="ml-1.5 text-xs opacity-70">{total}</span>
+              <span className="ml-1.5 text-xs opacity-70">{formatNumber(total)}</span>
             )}
           </button>
         ))}
@@ -249,7 +297,7 @@ export default function AdminReportsPage() {
         <div className="flex flex-wrap gap-4 items-end">
           <div>
             <label htmlFor="start-date" className="block text-sm font-medium mb-1">
-              Start Date
+              {t('admin.reports.export.startDate')}
             </label>
             <input
               id="start-date"
@@ -261,7 +309,7 @@ export default function AdminReportsPage() {
           </div>
           <div>
             <label htmlFor="end-date" className="block text-sm font-medium mb-1">
-              End Date
+              {t('admin.reports.export.endDate')}
             </label>
             <input
               id="end-date"
@@ -275,42 +323,53 @@ export default function AdminReportsPage() {
 
         {/* Export buttons */}
         <div className="space-y-2">
-          <p className="text-sm font-medium">Export Reports</p>
+          <p className="text-sm font-medium">{t('admin.reports.export.heading')}</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {['users', 'bounties', 'disputes', 'revenue'].map((reportType) => (
-              <div key={reportType} className="flex gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="flex-1 text-xs"
-                  onClick={() => handleExport(reportType, 'csv')}
-                  disabled={!!exporting}
-                  aria-label={`Export ${reportType} as CSV`}
-                >
-                  {exporting === `${reportType}-csv` ? 'Exporting...' : `${reportType} CSV`}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="flex-1 text-xs"
-                  onClick={() => handleExport(reportType, 'json')}
-                  disabled={!!exporting}
-                  aria-label={`Export ${reportType} as JSON`}
-                >
-                  {exporting === `${reportType}-json` ? 'Exporting...' : `${reportType} JSON`}
-                </Button>
-              </div>
-            ))}
+            {REPORT_TYPES.map((reportType) => {
+              const typeLabel = t(`admin.reports.export.types.${reportType}`);
+              return (
+                <div key={reportType} className="flex gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1 text-xs"
+                    onClick={() => handleExport(reportType, 'csv')}
+                    disabled={!!exporting}
+                    aria-label={t('admin.reports.export.ariaLabel', { type: typeLabel, format: 'CSV' })}
+                  >
+                    {exporting === `${reportType}-csv`
+                      ? t('admin.reports.export.exporting')
+                      : t('admin.reports.export.buttonLabel', { type: typeLabel, format: 'CSV' })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1 text-xs"
+                    onClick={() => handleExport(reportType, 'json')}
+                    disabled={!!exporting}
+                    aria-label={t('admin.reports.export.ariaLabel', { type: typeLabel, format: 'JSON' })}
+                  >
+                    {exporting === `${reportType}-json`
+                      ? t('admin.reports.export.exporting')
+                      : t('admin.reports.export.buttonLabel', { type: typeLabel, format: 'JSON' })}
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
       {/* Report cards */}
-      <div className="space-y-3" role="tabpanel" aria-label={`${filter} reports`}>
+      <div
+        className="space-y-3"
+        role="tabpanel"
+        aria-label={t('admin.reports.filters.panelAria', { filter: activeFilterLabel })}
+      >
         {filtered.map((item) => {
           const Icon = TYPE_ICON[item.targetType] ?? Flag;
           const key = `${item.targetType}:${item.targetId}`;
-          const title = item.target?.preview ?? `[deleted ${item.targetType}]`;
+          const title = item.target?.preview ?? t('admin.reports.item.deletedTarget', { type: item.targetType });
           const latest = item.reports[0];
           return (
             <Card key={key}>
@@ -328,15 +387,15 @@ export default function AdminReportsPage() {
                         {filter === 'open' && item.reportCount >= AUTO_BLUR_THRESHOLD && (
                           <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 border border-amber-500/20 font-medium">
                             <AlertTriangle size={10} aria-hidden="true" />
-                            Auto-blurred
+                            {t('admin.reports.autoBlur.badge')}
                           </span>
                         )}
                         <span
                           className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-                          aria-label={`${item.reportCount} reports`}
+                          aria-label={t('admin.reports.item.reportCountAria', { count: item.reportCount })}
                         >
                           <Flag size={10} aria-hidden="true" />
-                          {item.reportCount}
+                          {formatNumber(item.reportCount)}
                         </span>
                       </div>
 
@@ -344,18 +403,28 @@ export default function AdminReportsPage() {
                         {Object.entries(item.reasons).map(([r, n]) => `${r} (${n})`).join(' · ')}
                       </p>
                       {latest?.details && (
-                        <p className="text-sm text-muted-foreground mb-1">&ldquo;{latest.details}&rdquo;</p>
+                        <p className="text-sm text-muted-foreground mb-1">{`\u201C${latest.details}\u201D`}</p>
                       )}
 
                       <p className="text-xs text-muted-foreground">
-                        Latest by <strong>{latest?.reporter.name ?? 'Unknown'}</strong> ·{' '}
-                        {new Date(item.latestAt).toISOString().slice(0, 10)}
-                        {item.target && <> · Owner: <strong>{item.target.ownerId}</strong></>}
+                        {t('admin.reports.item.latestBy')}{' '}
+                        <strong>{latest?.reporter.name ?? t('admin.common.unknown')}</strong>{' '}
+                        {`· ${new Date(item.latestAt).toISOString().slice(0, 10)}`}
+                        {item.target && (
+                          <>
+                            {' · '}
+                            {t('admin.reports.item.ownerLabel')}{' '}
+                            <strong>{item.target.ownerId}</strong>
+                          </>
+                        )}
                       </p>
 
                       {latest?.resolutionNote && (
                         <p className="text-xs text-purple-700 mt-1">
-                          Resolution ({latest.action}): {latest.resolutionNote}
+                          {t('admin.reports.item.resolutionLine', {
+                            action: latest.action ?? '',
+                            note: latest.resolutionNote,
+                          })}
                         </p>
                       )}
                     </div>
@@ -368,27 +437,30 @@ export default function AdminReportsPage() {
                         variant="destructive"
                         className="h-7 text-xs gap-1"
                         onClick={() => setDialog({ action: 'remove', item })}
-                        aria-label={`Remove content: ${title}`}
+                        aria-label={t('admin.reports.actions.removeAria', { title })}
                       >
-                        <Trash2 size={12} aria-hidden="true" /> Remove
+                        <Trash2 size={12} aria-hidden="true" />
+                        {t('admin.reports.actions.remove')}
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
                         className="h-7 text-xs gap-1"
                         onClick={() => setDialog({ action: 'suspend_owner', item })}
-                        aria-label={`Suspend owner of: ${title}`}
+                        aria-label={t('admin.reports.actions.suspendOwnerAria', { title })}
                       >
-                        <Ban size={12} aria-hidden="true" /> Suspend owner
+                        <Ban size={12} aria-hidden="true" />
+                        {t('admin.reports.actions.suspendOwner')}
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
                         className="h-7 text-xs gap-1"
                         onClick={() => setDialog({ action: 'dismiss', item })}
-                        aria-label={`Dismiss reports: ${title}`}
+                        aria-label={t('admin.reports.actions.dismissAria', { title })}
                       >
-                        <XCircle size={12} aria-hidden="true" /> Dismiss
+                        <XCircle size={12} aria-hidden="true" />
+                        {t('admin.reports.actions.dismiss')}
                       </Button>
                     </div>
                   )}
@@ -400,7 +472,7 @@ export default function AdminReportsPage() {
 
         {!loading && !error && filtered.length === 0 && (
           <div className="text-center py-12 text-muted-foreground text-sm">
-            No reports in this category
+            {t('admin.reports.item.empty')}
           </div>
         )}
       </div>
@@ -409,11 +481,17 @@ export default function AdminReportsPage() {
       {dialog && (
         <ReasonDialog
           title={
-            dialog.action === 'remove' ? 'Remove Content'
-              : dialog.action === 'suspend_owner' ? 'Suspend Content Owner'
-              : 'Dismiss Reports'
+            dialog.action === 'remove'
+              ? t('admin.reports.dialog.removeTitle')
+              : dialog.action === 'suspend_owner'
+                ? t('admin.reports.dialog.suspendTitle')
+                : t('admin.reports.dialog.dismissTitle')
           }
-          label="Resolution note"
+          label={t('admin.reports.dialog.reasonLabel')}
+          placeholder={t('admin.reports.dialog.reasonPlaceholder')}
+          cancelLabel={t('admin.common.cancel')}
+          confirmLabel={t('admin.common.confirm')}
+          requiredMarker={t('admin.reports.dialog.requiredMarker')}
           onConfirm={(note) => {
             const { item, action } = dialog;
             setDialog(null);

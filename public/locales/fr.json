@@ -54,5 +54,130 @@
   "i18n": {
     "sampleGreeting": "Bonjour, {{name}}",
     "sampleCurrencyNote": "Prix affichés en {{currency}}"
+  },
+  "admin": {
+    "common": {
+      "retry": "Réessayer",
+      "cancel": "Annuler",
+      "confirm": "Confirmer",
+      "clear": "Effacer",
+      "requestFailed": "Échec de la requête ({{status}})",
+      "actionFailed": "Échec : {{reason}}",
+      "unknown": "Inconnu"
+    },
+    "bounties": {
+      "title": "Modération des récompenses",
+      "totalCount": "{{count}} récompenses au total",
+      "loadError": "Impossible de charger les récompenses",
+      "flaggedBannerOne": "{{count}} récompense signalée nécessite une vérification",
+      "flaggedBannerMany": "{{count}} récompenses signalées nécessitent une vérification",
+      "defaultFlagNote": "Signalée par un administrateur pour vérification",
+      "bulkDeleteNote": "Action groupée",
+      "notifyFlagged": "\"{{title}}\" signalée.",
+      "notifyApproved": "\"{{title}}\" approuvée.",
+      "notifyCancelled": "\"{{title}}\" annulée.",
+      "notifyBulkCancelled": "{{completed}} sur {{total}} récompenses annulées.",
+      "filters": {
+        "searchPlaceholder": "Rechercher des récompenses...",
+        "searchAria": "Rechercher des récompenses",
+        "statusAria": "Filtrer par statut",
+        "allStatus": "Tous les statuts",
+        "open": "Ouverte",
+        "inProgress": "En cours",
+        "flagged": "Signalée",
+        "completed": "Terminée",
+        "cancelled": "Annulée"
+      },
+      "bulk": {
+        "selected": "{{count}} sélectionnées",
+        "deleteAll": "Tout supprimer",
+        "clear": "Effacer"
+      },
+      "table": {
+        "selectAll": "Sélectionner toutes les récompenses",
+        "selectItem": "Sélectionner {{title}}",
+        "bounty": "Récompense",
+        "postedBy": "Publiée par",
+        "budget": "Budget",
+        "status": "Statut",
+        "applicants": "Candidats",
+        "actions": "Actions",
+        "loading": "Chargement des récompenses…",
+        "empty": "Aucune récompense ne correspond à vos filtres.",
+        "clearFilters": "Effacer les filtres",
+        "or": "ou",
+        "viewMarketplace": "Voir sur la place de marché"
+      },
+      "actions": {
+        "approve": "Approuver",
+        "flag": "Signaler",
+        "deleteAria": "Supprimer {{title}}"
+      }
+    },
+    "reports": {
+      "title": "File de modération de contenu",
+      "loading": "Chargement…",
+      "countOne": "{{count}} élément signalé ({{filter}})",
+      "countMany": "{{count}} éléments signalés ({{filter}})",
+      "loadError": "Impossible de charger les signalements",
+      "resolvedToast": "{{count}} signalement(s) résolu(s) : {{action}}.",
+      "resolutionLabels": {
+        "dismiss": "rejeté",
+        "remove": "supprimé",
+        "suspendOwner": "propriétaire suspendu"
+      },
+      "export": {
+        "heading": "Exporter les rapports",
+        "startDate": "Date de début",
+        "endDate": "Date de fin",
+        "exporting": "Exportation...",
+        "buttonLabel": "{{type}} {{format}}",
+        "ariaLabel": "Exporter {{type}} en {{format}}",
+        "success": "Rapport {{type}} exporté en {{format}}",
+        "error": "Échec de l'export du rapport {{type}}",
+        "types": {
+          "users": "utilisateurs",
+          "bounties": "récompenses",
+          "disputes": "litiges",
+          "revenue": "revenus"
+        }
+      },
+      "autoBlur": {
+        "prefix": "Les éléments marqués",
+        "badge": "Flouté automatiquement",
+        "suffix": "ont 3+ signalements et sont masqués aux utilisateurs en attente de vérification."
+      },
+      "filters": {
+        "ariaLabel": "Filtrer les signalements par statut",
+        "panelAria": "Signalements {{filter}}",
+        "open": "Ouverts",
+        "actioned": "Traités",
+        "dismissed": "Rejetés"
+      },
+      "item": {
+        "deletedTarget": "[{{type}} supprimé]",
+        "reportCountAria": "{{count}} signalements",
+        "latestBy": "Dernier par",
+        "ownerLabel": "Propriétaire :",
+        "resolutionLine": "Résolution ({{action}}) : {{note}}",
+        "empty": "Aucun signalement dans cette catégorie"
+      },
+      "actions": {
+        "remove": "Supprimer",
+        "removeAria": "Supprimer le contenu : {{title}}",
+        "suspendOwner": "Suspendre le propriétaire",
+        "suspendOwnerAria": "Suspendre le propriétaire de : {{title}}",
+        "dismiss": "Rejeter",
+        "dismissAria": "Rejeter les signalements : {{title}}"
+      },
+      "dialog": {
+        "removeTitle": "Supprimer le contenu",
+        "suspendTitle": "Suspendre le propriétaire du contenu",
+        "dismissTitle": "Rejeter les signalements",
+        "reasonLabel": "Note de résolution",
+        "reasonPlaceholder": "Indiquez un motif…",
+        "requiredMarker": "*"
+      }
+    }
   }
 }
