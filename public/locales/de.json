@@ -54,5 +54,130 @@
   "i18n": {
     "sampleGreeting": "Hallo, {{name}}",
     "sampleCurrencyNote": "Preise in {{currency}}"
+  },
+  "admin": {
+    "common": {
+      "retry": "Erneut versuchen",
+      "cancel": "Abbrechen",
+      "confirm": "Bestätigen",
+      "clear": "Zurücksetzen",
+      "requestFailed": "Anfrage fehlgeschlagen ({{status}})",
+      "actionFailed": "Fehler: {{reason}}",
+      "unknown": "Unbekannt"
+    },
+    "bounties": {
+      "title": "Prämien-Moderation",
+      "totalCount": "{{count}} Prämien insgesamt",
+      "loadError": "Prämien konnten nicht geladen werden",
+      "flaggedBannerOne": "{{count}} gemeldete Prämie muss geprüft werden",
+      "flaggedBannerMany": "{{count}} gemeldete Prämien müssen geprüft werden",
+      "defaultFlagNote": "Vom Administrator zur Prüfung markiert",
+      "bulkDeleteNote": "Sammelaktion",
+      "notifyFlagged": "\"{{title}}\" markiert.",
+      "notifyApproved": "\"{{title}}\" freigegeben.",
+      "notifyCancelled": "\"{{title}}\" abgebrochen.",
+      "notifyBulkCancelled": "{{completed}} von {{total}} Prämien abgebrochen.",
+      "filters": {
+        "searchPlaceholder": "Prämien suchen...",
+        "searchAria": "Prämien suchen",
+        "statusAria": "Nach Status filtern",
+        "allStatus": "Alle Status",
+        "open": "Offen",
+        "inProgress": "In Bearbeitung",
+        "flagged": "Markiert",
+        "completed": "Abgeschlossen",
+        "cancelled": "Abgebrochen"
+      },
+      "bulk": {
+        "selected": "{{count}} ausgewählt",
+        "deleteAll": "Alle löschen",
+        "clear": "Zurücksetzen"
+      },
+      "table": {
+        "selectAll": "Alle Prämien auswählen",
+        "selectItem": "{{title}} auswählen",
+        "bounty": "Prämie",
+        "postedBy": "Erstellt von",
+        "budget": "Budget",
+        "status": "Status",
+        "applicants": "Bewerber",
+        "actions": "Aktionen",
+        "loading": "Prämien werden geladen…",
+        "empty": "Keine Prämien entsprechen deinen Filtern.",
+        "clearFilters": "Filter zurücksetzen",
+        "or": "oder",
+        "viewMarketplace": "Auf dem Marktplatz ansehen"
+      },
+      "actions": {
+        "approve": "Freigeben",
+        "flag": "Markieren",
+        "deleteAria": "{{title}} löschen"
+      }
+    },
+    "reports": {
+      "title": "Inhaltsmoderations-Warteschlange",
+      "loading": "Wird geladen…",
+      "countOne": "{{count}} gemeldeter Eintrag ({{filter}})",
+      "countMany": "{{count}} gemeldete Einträge ({{filter}})",
+      "loadError": "Meldungen konnten nicht geladen werden",
+      "resolvedToast": "{{count}} Meldung(en) bearbeitet: {{action}}.",
+      "resolutionLabels": {
+        "dismiss": "abgelehnt",
+        "remove": "entfernt",
+        "suspendOwner": "Eigentümer gesperrt"
+      },
+      "export": {
+        "heading": "Berichte exportieren",
+        "startDate": "Startdatum",
+        "endDate": "Enddatum",
+        "exporting": "Wird exportiert...",
+        "buttonLabel": "{{type}} {{format}}",
+        "ariaLabel": "{{type}} als {{format}} exportieren",
+        "success": "{{type}}-Bericht als {{format}} exportiert",
+        "error": "Export des {{type}}-Berichts fehlgeschlagen",
+        "types": {
+          "users": "Benutzer",
+          "bounties": "Prämien",
+          "disputes": "Streitfälle",
+          "revenue": "Umsatz"
+        }
+      },
+      "autoBlur": {
+        "prefix": "Einträge mit",
+        "badge": "Automatisch unscharf",
+        "suffix": "haben 3+ Meldungen und sind bis zur Prüfung vor Nutzern verborgen."
+      },
+      "filters": {
+        "ariaLabel": "Meldungen nach Status filtern",
+        "panelAria": "{{filter}} Meldungen",
+        "open": "Offen",
+        "actioned": "Bearbeitet",
+        "dismissed": "Abgelehnt"
+      },
+      "item": {
+        "deletedTarget": "[gelöschter {{type}}]",
+        "reportCountAria": "{{count}} Meldungen",
+        "latestBy": "Zuletzt von",
+        "ownerLabel": "Eigentümer:",
+        "resolutionLine": "Lösung ({{action}}): {{note}}",
+        "empty": "Keine Meldungen in dieser Kategorie"
+      },
+      "actions": {
+        "remove": "Entfernen",
+        "removeAria": "Inhalt entfernen: {{title}}",
+        "suspendOwner": "Eigentümer sperren",
+        "suspendOwnerAria": "Eigentümer sperren von: {{title}}",
+        "dismiss": "Ablehnen",
+        "dismissAria": "Meldungen ablehnen: {{title}}"
+      },
+      "dialog": {
+        "removeTitle": "Inhalt entfernen",
+        "suspendTitle": "Inhaltseigentümer sperren",
+        "dismissTitle": "Meldungen ablehnen",
+        "reasonLabel": "Begründung",
+        "reasonPlaceholder": "Grund angeben…",
+        "requiredMarker": "*"
+      }
+    }
   }
 }
