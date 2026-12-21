@@ -105,115 +105,115 @@ export interface Milestone {
  * only append new ones. See docs/contracts.md for the full table.
  */
 export const EscrowError = {
-  1 : { message: "EscrowNotFound" },
-  2 : { message: "AdminNotSet" },
-  3 : { message: "AdminAlreadySet" },
-  4 : { message: "Unauthorized" },
-  5 : { message: "EscrowNotActive" },
-  6 : { message: "ReleaseConditionNotMet" },
-  7 : { message: "OraclePriceStale" },
-  8 : { message: "InvalidAmount" },
-  9 : { message: "NoEscrowForBounty" },
-  10 : { message: "EscrowNotDisputed" },
-  11 : { message: "DisputeNotExpired" },
-  12 : { message: "DisputeExpiryMissing" },
-  13 : { message: "InvalidBps" },
-  14 : { message: "MilestoneNotFound" },
-  15 : { message: "MilestoneAlreadyExists" },
-  16 : { message: "MilestoneAlreadyReleased" },
-  17 : { message: "MilestoneExceedsEscrow" },
-  18 : { message: "UnsupportedOperation" },
-  19 : { message: "YieldPaused" },
-  20 : { message: "YieldNotConfigured" },
-  21 : { message: "YieldAccrualNotFound" },
-  22 : { message: "NoYieldToWithdraw" },
-  23 : { message: "InsufficientLiquidity" },
-  24 : { message: "InvalidFeeConfig" },
-  25 : { message: "InvalidStaleness" },
+  1 : { message: 'EscrowNotFound' },
+  2 : { message: 'AdminNotSet' },
+  3 : { message: 'AdminAlreadySet' },
+  4 : { message: 'Unauthorized' },
+  5 : { message: 'EscrowNotActive' },
+  6 : { message: 'ReleaseConditionNotMet' },
+  7 : { message: 'OraclePriceStale' },
+  8 : { message: 'InvalidAmount' },
+  9 : { message: 'NoEscrowForBounty' },
+  10 : { message: 'EscrowNotDisputed' },
+  11 : { message: 'DisputeNotExpired' },
+  12 : { message: 'DisputeExpiryMissing' },
+  13 : { message: 'InvalidBps' },
+  14 : { message: 'MilestoneNotFound' },
+  15 : { message: 'MilestoneAlreadyExists' },
+  16 : { message: 'MilestoneAlreadyReleased' },
+  17 : { message: 'MilestoneExceedsEscrow' },
+  18 : { message: 'UnsupportedOperation' },
+  19 : { message: 'YieldPaused' },
+  20 : { message: 'YieldNotConfigured' },
+  21 : { message: 'YieldAccrualNotFound' },
+  22 : { message: 'NoYieldToWithdraw' },
+  23 : { message: 'InsufficientLiquidity' },
+  24 : { message: 'InvalidFeeConfig' },
+  25 : { message: 'InvalidStaleness' },
   /**
    * #1715: `deposit` with a token that is not on the admin allowlist.
    */
-  26 : { message: "TokenNotAllowed" },
+  26 : { message: 'TokenNotAllowed' },
   /**
    * #1715: the token moved a different amount than requested
    * (fee-on-transfer, rebasing or no-op `transfer`).
    */
-  27 : { message: "TokenTransferMismatch" },
+  27 : { message: 'TokenTransferMismatch' },
   /**
    * #1714: a bounty-driven call before `set_bounty_contract`.
    */
-  28 : { message: "BountyContractNotSet" },
+  28 : { message: 'BountyContractNotSet' },
   /**
    * #1714: caller is not the registered bounty contract.
    */
-  29 : { message: "NotBountyContract" },
+  29 : { message: 'NotBountyContract' },
   /**
    * #1714: escrow is bound to a bounty; drive it through the bounty contract.
    */
-  30 : { message: "ManagedByBounty" },
+  30 : { message: 'ManagedByBounty' },
   /**
    * #1714: escrow or bounty is already bound.
    */
-  31 : { message: "EscrowAlreadyBound" },
+  31 : { message: 'EscrowAlreadyBound' },
   /**
    * #1714: escrow belongs to another bounty or payer.
    */
-  32 : { message: "BountyMismatch" },
+  32 : { message: 'BountyMismatch' },
   /**
    * The effective platform fee exceeds the caller-supplied `max_fee` (#1724).
    */
-  33 : { message: "FeeExceedsMax" },
+  33 : { message: 'FeeExceedsMax' },
   /**
    * No fee change is scheduled (or it already took effect).
    */
-  34 : { message: "NoPendingFeeUpdate" },
+  34 : { message: 'NoPendingFeeUpdate' },
   /**
    * `apply_fee_update` called before `FEE_CHANGE_DELAY_SECS` elapsed.
    */
-  35 : { message: "FeeTimelockActive" },
-  36 : { message: "ArbitrationNotConfigured" },
-  37 : { message: "ArbitrationAlreadyConfigured" },
-  38 : { message: "InsufficientStake" },
-  39 : { message: "ArbiterNotFound" },
-  40 : { message: "ArbiterBusy" },
-  41 : { message: "NotEnoughArbiters" },
-  42 : { message: "CaseNotFound" },
-  43 : { message: "NotOnPanel" },
-  44 : { message: "WrongPhase" },
-  45 : { message: "AlreadyCommitted" },
-  46 : { message: "CommitmentNotFound" },
-  47 : { message: "CommitmentMismatch" },
-  48 : { message: "AlreadyRevealed" },
-  49 : { message: "AppealNotAllowed" },
-  50 : { message: "TooMuchEvidence" },
-  51 : { message: "CaseAlreadyOpen" },
-  52 : { message: "ArbiterPoolFull" },
-  53 : { message: "TooManyIds" },
+  35 : { message: 'FeeTimelockActive' },
+  36 : { message: 'ArbitrationNotConfigured' },
+  37 : { message: 'ArbitrationAlreadyConfigured' },
+  38 : { message: 'InsufficientStake' },
+  39 : { message: 'ArbiterNotFound' },
+  40 : { message: 'ArbiterBusy' },
+  41 : { message: 'NotEnoughArbiters' },
+  42 : { message: 'CaseNotFound' },
+  43 : { message: 'NotOnPanel' },
+  44 : { message: 'WrongPhase' },
+  45 : { message: 'AlreadyCommitted' },
+  46 : { message: 'CommitmentNotFound' },
+  47 : { message: 'CommitmentMismatch' },
+  48 : { message: 'AlreadyRevealed' },
+  49 : { message: 'AppealNotAllowed' },
+  50 : { message: 'TooMuchEvidence' },
+  51 : { message: 'CaseAlreadyOpen' },
+  52 : { message: 'ArbiterPoolFull' },
+  53 : { message: 'TooManyIds' },
   /**
    * Milestone amounts do not sum to the escrow amount (#1712).
    */
-  54 : { message: "MilestoneSumMismatch" },
+  54 : { message: 'MilestoneSumMismatch' },
   /**
    * More than `MAX_MILESTONES` milestones on one escrow.
    */
-  55 : { message: "TooManyMilestones" },
+  55 : { message: 'TooManyMilestones' },
   /**
    * Milestone plan cannot be amended after a milestone was released.
    */
-  56 : { message: "MilestoneAmendLocked" },
+  56 : { message: 'MilestoneAmendLocked' },
   /**
    * An outflow would leave the contract holding less than its tracked
    * principal liabilities for that token (#1706).
    */
-  57 : { message: "Insolvent" },
+  57 : { message: 'Insolvent' },
   /**
    * `withdraw_yield` is behind a feature flag that is disabled (#1706).
    */
-  58 : { message: "YieldWithdrawDisabled" },
+  58 : { message: 'YieldWithdrawDisabled' },
   /**
    * Arithmetic overflow while accruing yield (#1707).
    */
-  59 : { message: "Overflow" }
+  59 : { message: 'Overflow' }
 }
 
 /**
@@ -293,8 +293,8 @@ export interface PendingFeeConfig {
  * Release Condition
  */
  export type ReleaseCondition =
-  { tag: "OnCompletion"; values: void } |
-  { tag: "Timelock"; values: readonly [bigint] };
+  { tag: 'OnCompletion'; values: void } |
+  { tag: 'Timelock'; values: readonly [bigint] };
 
 /**
  * Errors raised by the shared upgrade/admin helpers.
@@ -306,27 +306,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: "Unauthorized" },
+  900 : { message: 'Unauthorized' },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: "NoPendingUpgrade" },
+  901 : { message: 'NoPendingUpgrade' },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: "TimelockNotElapsed" },
+  902 : { message: 'TimelockNotElapsed' },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: "NoPendingAdmin" },
+  903 : { message: 'NoPendingAdmin' },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: "NotPendingAdmin" },
+  904 : { message: 'NotPendingAdmin' },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: "SameAdmin" }
+  905 : { message: 'SameAdmin' }
 }
 
 /**

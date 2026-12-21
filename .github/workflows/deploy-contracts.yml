@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  STELLAR_CLI_VERSION: 28.1.0
+  STELLAR_CLI_VERSION: 30.1.0
   TESTNET_RPC_URL: https://soroban-testnet.stellar.org
   TESTNET_PASSPHRASE: "Test SDF Network ; September 2015"
   MAINNET_RPC_URL: https://soroban-mainnet.stellar.org
