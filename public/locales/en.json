@@ -54,5 +54,130 @@
   "i18n": {
     "sampleGreeting": "Hello, {{name}}",
     "sampleCurrencyNote": "Prices shown in {{currency}}"
+  },
+  "admin": {
+    "common": {
+      "retry": "Retry",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "clear": "Clear",
+      "requestFailed": "Request failed ({{status}})",
+      "actionFailed": "Failed: {{reason}}",
+      "unknown": "Unknown"
+    },
+    "bounties": {
+      "title": "Bounty Moderation",
+      "totalCount": "{{count}} total bounties",
+      "loadError": "Failed to load bounties",
+      "flaggedBannerOne": "{{count}} flagged bounty needs review",
+      "flaggedBannerMany": "{{count}} flagged bounties need review",
+      "defaultFlagNote": "Flagged by admin for review",
+      "bulkDeleteNote": "Bulk action",
+      "notifyFlagged": "\"{{title}}\" flagged.",
+      "notifyApproved": "\"{{title}}\" approved.",
+      "notifyCancelled": "\"{{title}}\" cancelled.",
+      "notifyBulkCancelled": "{{completed}} of {{total}} bounties cancelled.",
+      "filters": {
+        "searchPlaceholder": "Search bounties...",
+        "searchAria": "Search bounties",
+        "statusAria": "Filter by status",
+        "allStatus": "All Status",
+        "open": "Open",
+        "inProgress": "In Progress",
+        "flagged": "Flagged",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "bulk": {
+        "selected": "{{count}} selected",
+        "deleteAll": "Delete all",
+        "clear": "Clear"
+      },
+      "table": {
+        "selectAll": "Select all bounties",
+        "selectItem": "Select {{title}}",
+        "bounty": "Bounty",
+        "postedBy": "Posted By",
+        "budget": "Budget",
+        "status": "Status",
+        "applicants": "Applicants",
+        "actions": "Actions",
+        "loading": "Loading bounties…",
+        "empty": "No bounties match your filters.",
+        "clearFilters": "Clear Filters",
+        "or": "or",
+        "viewMarketplace": "View on Marketplace"
+      },
+      "actions": {
+        "approve": "Approve",
+        "flag": "Flag",
+        "deleteAria": "Delete {{title}}"
+      }
+    },
+    "reports": {
+      "title": "Content Moderation Queue",
+      "loading": "Loading…",
+      "countOne": "{{count}} reported item ({{filter}})",
+      "countMany": "{{count}} reported items ({{filter}})",
+      "loadError": "Failed to load reports",
+      "resolvedToast": "{{count}} report(s) resolved: {{action}}.",
+      "resolutionLabels": {
+        "dismiss": "dismissed",
+        "remove": "removed",
+        "suspendOwner": "owner suspended"
+      },
+      "export": {
+        "heading": "Export Reports",
+        "startDate": "Start Date",
+        "endDate": "End Date",
+        "exporting": "Exporting...",
+        "buttonLabel": "{{type}} {{format}}",
+        "ariaLabel": "Export {{type}} as {{format}}",
+        "success": "{{type}} report exported as {{format}}",
+        "error": "Failed to export {{type}} report",
+        "types": {
+          "users": "users",
+          "bounties": "bounties",
+          "disputes": "disputes",
+          "revenue": "revenue"
+        }
+      },
+      "autoBlur": {
+        "prefix": "Items marked",
+        "badge": "Auto-blurred",
+        "suffix": "have 3+ flags and are hidden from users pending your review."
+      },
+      "filters": {
+        "ariaLabel": "Filter reports by status",
+        "panelAria": "{{filter}} reports",
+        "open": "Open",
+        "actioned": "Actioned",
+        "dismissed": "Dismissed"
+      },
+      "item": {
+        "deletedTarget": "[deleted {{type}}]",
+        "reportCountAria": "{{count}} reports",
+        "latestBy": "Latest by",
+        "ownerLabel": "Owner:",
+        "resolutionLine": "Resolution ({{action}}): {{note}}",
+        "empty": "No reports in this category"
+      },
+      "actions": {
+        "remove": "Remove",
+        "removeAria": "Remove content: {{title}}",
+        "suspendOwner": "Suspend owner",
+        "suspendOwnerAria": "Suspend owner of: {{title}}",
+        "dismiss": "Dismiss",
+        "dismissAria": "Dismiss reports: {{title}}"
+      },
+      "dialog": {
+        "removeTitle": "Remove Content",
+        "suspendTitle": "Suspend Content Owner",
+        "dismissTitle": "Dismiss Reports",
+        "reasonLabel": "Resolution note",
+        "reasonPlaceholder": "Provide a reason…",
+        "requiredMarker": "*"
+      }
+    }
   }
 }

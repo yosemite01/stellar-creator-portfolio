@@ -311,12 +311,26 @@ export async function submitEscrowTransaction(
   });
 }
 
+export interface ReleaseEscrowOptions {
+  /** Idempotency key echoed via `Idempotency-Key` header to prevent duplicate releases. */
+  idempotencyKey?: string;
+}
+
 export async function releaseEscrow(
   escrowId: string,
   authorizerAddress: string,
+  options?: ReleaseEscrowOptions,
 ): Promise<EscrowTransactionResponse> {
-  return apiFetch(`${API_BASE}/escrow/${escrowId}/release`, {
+  const headers: Record<string, string> = {};
+  if (options?.idempotencyKey) {
+    headers['Idempotency-Key'] = options.idempotencyKey;
+  }
+  return apiFetch(`${API_BASE}/escrow/${encodeURIComponent(escrowId)}/release`, {
     method: 'POST',
-    body: JSON.stringify({ authorizerAddress }),
+    headers,
+    body: JSON.stringify({
+      authorizerAddress,
+      ...(options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+    }),
   });
 }
