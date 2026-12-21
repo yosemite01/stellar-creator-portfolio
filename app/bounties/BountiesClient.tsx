@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Bookmark, BookmarkPlus, SlidersHorizontal, Sparkles, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LiveRegion, useFocusTrap } from '@/lib/accessibility';
 import { trpc } from '@/lib/trpc-client';
 import { isValidStellarAddress } from '@/lib/utils/stellar-address';
 import type { Bounty } from '@/lib/services/creators-data';
@@ -46,8 +47,7 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
   const [timeline, setTimeline] = useState(14);
   const [proposal, setProposal] = useState('');
   const modalRef = useRef<HTMLDivElement>(null);
-  const previousActiveElement = useRef<HTMLElement | null>(null);
-  
+
   // Use tRPC mutation for escrow creation
   const createEscrowMutation = trpc.escrow.create.useMutation({
     onSuccess: (data: any) => {
@@ -60,40 +60,16 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{ txHash: string; escrowId: string } | null>(null);
+  const submitting = createEscrowMutation.isPending;
 
-  useEffect(() => {
-    previousActiveElement.current = document.activeElement as HTMLElement;
-    if (modalRef.current) {
-      modalRef.current.focus();
-    }
-    return () => {
-      previousActiveElement.current?.focus();
-    };
-  }, []);
+  useFocusTrap(modalRef, {
+    enabled: true,
+    onEscape: () => {
+      if (!submitting) onClose();
+    },
+  });
 
-  const handleKeyDown = (e: any) => {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-    if (e.key === 'Tab') {
-      const focusableElements = modalRef.current?.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusableElements) {
-        const firstElement = focusableElements[0] as HTMLElement;
-        const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
-        if (e.shiftKey && document.activeElement === firstElement) {
-          e.preventDefault();
-          lastElement.focus();
-        } else if (!e.shiftKey && document.activeElement === lastElement) {
-          e.preventDefault();
-          firstElement.focus();
-        }
-      }
-    }
-  };
-
-  const handleSubmit = async (e: any) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!proposal.trim()) { setError('Proposal is required.'); return; }
@@ -102,7 +78,7 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
       setError('Enter a valid Stellar wallet address (G...).');
       return;
     }
-    
+
     createEscrowMutation.mutate({
       bountyId: bounty.id,
       payerAddress: walletAddress.trim(),
@@ -112,18 +88,19 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
     });
   };
 
-  const submitting = createEscrowMutation.isPending;
-
   const inputCls = 'w-full px-3 py-2 text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary';
+  const errorId = error ? 'apply-modal-error' : undefined;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Apply to ${bounty.title}`}
+      aria-describedby="apply-modal-escrow-note"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={onClose}
-      onKeyDown={handleKeyDown}
+      onClick={() => {
+        if (!submitting) onClose();
+      }}
     >
       <div
         ref={modalRef}
@@ -133,21 +110,31 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">Apply: {bounty.title}</h2>
-          <button 
-            aria-label="Close modal" 
-            onClick={onClose} 
-            className="text-muted-foreground hover:text-foreground p-2 rounded hover:bg-secondary/50 focus:outline-none focus:ring-2 focus:ring-ring"
+          <button
+            type="button"
+            aria-label="Close modal"
+            disabled={submitting}
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground p-2 rounded hover:bg-secondary/50 focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
           >
-            ✕
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="text-xs bg-muted/50 border border-border rounded-md px-3 py-2 text-muted-foreground">
-          🔒 Escrow-protected payment — funds are held securely until delivery is confirmed.
+        <div
+          id="apply-modal-escrow-note"
+          className="text-xs bg-muted/50 border border-border rounded-md px-3 py-2 text-muted-foreground"
+        >
+          <span aria-hidden="true">🔒 </span>
+          Escrow-protected payment — funds are held securely until delivery is confirmed.
         </div>
 
+        {submitting && (
+          <LiveRegion message="Sending your bounty application…" role="status" />
+        )}
+
         {success ? (
-          <div data-testid="apply-success" className="space-y-2 text-sm text-foreground">
+          <div data-testid="apply-success" role="status" aria-live="polite" className="space-y-2 text-sm text-foreground">
             <p className="font-semibold text-green-600">Application submitted!</p>
             <p>Your escrow transaction has been recorded.</p>
             <p className="text-xs text-muted-foreground">Escrow ID: {success.escrowId} · TX: {success.txHash}</p>
@@ -157,56 +144,63 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
             {/* noValidate: handleSubmit validates so errors reach the role="alert" region */}
             <div>
               <label htmlFor="wallet-address" className="block text-sm font-medium text-foreground mb-1">Stellar Wallet Address</label>
-              <input 
-                id="wallet-address" 
-                type="text" 
-                value={walletAddress} 
-                onChange={e => setWalletAddress(e.target.value)} 
-                className={inputCls} 
-                placeholder="G..." 
+              <input
+                id="wallet-address"
+                type="text"
+                value={walletAddress}
+                onChange={e => setWalletAddress(e.target.value)}
+                className={inputCls}
+                placeholder="G..."
                 aria-required="true"
                 aria-invalid={!!error && !isValidStellarAddress(walletAddress)}
+                aria-describedby={error && !isValidStellarAddress(walletAddress) ? errorId : undefined}
               />
             </div>
             <div>
               <label htmlFor="proposed-budget" className="block text-sm font-medium text-foreground mb-1">Proposed Budget (USD)</label>
-              <input 
-                id="proposed-budget" 
-                type="number" 
-                value={budget} 
-                onChange={e => setBudget(Number(e.target.value))} 
-                min={1} 
+              <input
+                id="proposed-budget"
+                type="number"
+                value={budget}
+                onChange={e => setBudget(Number(e.target.value))}
+                min={1}
                 className={inputCls}
                 aria-required="true"
                 aria-invalid={!!error && budget <= 0}
+                aria-describedby={error && budget <= 0 ? errorId : undefined}
               />
             </div>
             <div>
               <label htmlFor="delivery-timeline" className="block text-sm font-medium text-foreground mb-1">Delivery Timeline (days)</label>
-              <input 
-                id="delivery-timeline" 
-                type="number" 
-                value={timeline} 
-                onChange={e => setTimeline(Number(e.target.value))} 
-                min={1} 
+              <input
+                id="delivery-timeline"
+                type="number"
+                value={timeline}
+                onChange={e => setTimeline(Number(e.target.value))}
+                min={1}
                 className={inputCls}
                 aria-required="true"
               />
             </div>
             <div>
               <label htmlFor="proposal-text" className="block text-sm font-medium text-foreground mb-1">Proposal</label>
-              <textarea 
-                id="proposal-text" 
-                value={proposal} 
-                onChange={e => setProposal(e.target.value)} 
-                rows={4} 
-                className={inputCls} 
+              <textarea
+                id="proposal-text"
+                value={proposal}
+                onChange={e => setProposal(e.target.value)}
+                rows={4}
+                className={inputCls}
                 placeholder="Describe your approach..."
                 aria-required="true"
                 aria-invalid={!!error && !proposal.trim()}
+                aria-describedby={error && !proposal.trim() ? errorId : undefined}
               />
             </div>
-            {error && <p role="alert" aria-live="assertive" className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p id="apply-modal-error" role="alert" aria-live="assertive" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <div className="flex gap-3 justify-end">
               <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
               <Button type="submit" disabled={submitting} aria-busy={submitting}>

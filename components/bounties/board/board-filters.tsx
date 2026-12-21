@@ -166,6 +166,7 @@ export function BoardFiltersPanel({ filters, onChange, categories, skills }: Pro
             value={filters.minBudget ?? ''}
             onChange={(e) => set('minBudget', toBudget(e.target.value))}
             aria-invalid={budgetInvalid}
+            aria-describedby={budgetInvalid ? `${ids}-budget-error` : undefined}
             className="h-8 text-sm"
           />
           <span aria-hidden="true" className="text-muted-foreground">–</span>
@@ -181,11 +182,12 @@ export function BoardFiltersPanel({ filters, onChange, categories, skills }: Pro
             value={filters.maxBudget ?? ''}
             onChange={(e) => set('maxBudget', toBudget(e.target.value))}
             aria-invalid={budgetInvalid}
+            aria-describedby={budgetInvalid ? `${ids}-budget-error` : undefined}
             className="h-8 text-sm"
           />
         </div>
         {budgetInvalid && (
-          <p role="alert" className="mt-1 text-xs text-destructive">
+          <p id={`${ids}-budget-error`} role="alert" className="mt-1 text-xs text-destructive">
             Minimum is higher than maximum.
           </p>
         )}

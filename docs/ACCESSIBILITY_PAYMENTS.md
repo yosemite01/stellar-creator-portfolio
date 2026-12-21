@@ -60,3 +60,26 @@
    - Trigger connection error → verify assertive alert read immediately and Retry button focusable.
    - Submit invalid amount in Swap / SEP-24 form → verify `aria-invalid` and error message read on field focus.
    - Advance Swap / SEP-24 status → verify polite live region announces status updates without stealing focus.
+
+---
+
+## Bounty Creation & Application Audit (Issue #2002)
+
+### Issues Identified & Resolved
+1. **Focus traps & Escape dismissal**:
+   - `ApplyModal` (`app/bounties/BountiesClient.tsx`) used a manual `Tab` handler that did not filter disabled elements or handle empty focusable lists, and did not prevent Escape dismissal while submitting. Replaced with the shared `useFocusTrap` hook (`lib/accessibility.tsx`).
+   - `FundBountyModal` (`app/bounties/[id]/components/fund-bounty-modal.tsx`) had `role="dialog"` and `aria-modal="true"` with no focus trap, Escape handler, or focus restoration. Wired `useFocusTrap`, added `aria-describedby`, and guarded dismissal while busy.
+2. **Semantic interactive structure**:
+   - `FeaturedBounties` (`components/bounties/featured-bounties.tsx`) wrapped a `<Button>` inside a `<div role="button">` (nested interactive elements). Converted cards to semantic `<article>` containers with a single `<Link>` overlay and `aria-hidden` visual CTA indicator.
+3. **Accessible labels, errors, and live regions**:
+   - `ApplyModal` and `FundBountyModal` now link validation errors to invalid fields via `aria-describedby` and announce async submission/fee-estimation states via `LiveRegion`.
+   - `BoardFiltersPanel` (`components/bounties/board/board-filters.tsx`) now links the inverted budget error alert to both minimum and maximum inputs via `aria-describedby`.
+   - `MilestoneTracker` (`components/bounties/milestone-tracker.tsx`) now links accordion triggers to panels with `aria-controls` and `role="region"`, adds an accessible label to the progress bar, associates screen-reader labels with reject/comment textareas, and marks decorative icons `aria-hidden="true"`.
+   - `BountyApplicationForm` (`components/bounties/bounty-application-form.tsx`) handles cleared numeric inputs safely (`0` instead of `NaN`) and adds an explicit `aria-label` to the live character counter.
+   - `BountyScopeEditor` (`app/bounties/[id]/bounty-scope-editor.tsx`) marks its decorative icon `aria-hidden="true"`.
+
+### Verification
+```bash
+pnpm test __tests__/bounty-flows-a11y.test.tsx __tests__/bounty-application-form-accessibility.test.tsx
+pnpm test:e2e -- e2e/a11y.spec.ts
+```
