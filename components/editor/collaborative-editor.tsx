@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
-import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
+import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 
@@ -171,13 +171,13 @@ function EditorSurface({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        // Disable built-in history – Yjs handles undo/redo
-        history: false,
+        // Disable built-in undo/redo – Yjs handles undo/redo
+        undoRedo: false,
       }),
       Collaboration.configure({
         document: session.ydoc,
       }),
-      CollaborationCursor.configure({
+      CollaborationCaret.configure({
         provider: session.provider,
         user,
       }),

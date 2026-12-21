@@ -1,6 +1,7 @@
 import nextConfig from 'eslint-config-next';
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
+import i18nPlugin from './eslint-plugin-i18n.js';
 
 /** @type {import('eslint').Linter.Config[]} */
 const eslintConfig = [

@@ -93,3 +93,15 @@ export async function withIdempotency<T>(
   });
   return { status: result.status, body: result.body, replayed: false };
 }
+
+/**
+ * Generate a client-side idempotency key for safe payment/escrow retries (Issue #2000).
+ */
+export function generateIdempotencyKey(prefix = 'escrow-release'): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  const timestamp = Date.now().toString(36);
+  const random = Math.random().toString(36).slice(2, 12);
+  return `${prefix}-${timestamp}-${random}`;
+}
