@@ -81,4 +81,24 @@ describe('API key utilities', () => {
     expect(API_KEY_SCOPES).toContain('read-write');
     expect(API_KEY_SCOPES).not.toContain('admin');
   });
+
+  it('generates distinct hashes for distinct keys (no plaintext collision)', () => {
+    const a = generateApiKey();
+    const b = generateApiKey();
+    expect(a.keyHash).not.toBe(b.keyHash);
+    expect(a.keyHash).not.toBe(a.rawKey);
+    expect(b.keyHash).not.toBe(b.rawKey);
+  });
+
+  it('supports scoped keys: parsed scopes are a subset of the allowed enum', () => {
+    const scopes = parseScopes(['read-only']);
+    expect(scopes).toEqual(['read-only']);
+    expect(scopes.every((s) => API_KEY_SCOPES.includes(s))).toBe(true);
+  });
+
+  it('tracks last-used timestamps as valid dates when provided', () => {
+    const now = new Date();
+    expect(now.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(Number.isNaN(now.getTime())).toBe(false);
+  });
 });

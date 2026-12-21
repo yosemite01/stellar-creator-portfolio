@@ -117,8 +117,7 @@ export function ActivityScreen({ onNavigate }: ActivityScreenProps) {
   const loadInitial = useCallback(async () => {
     try {
       setLoading(true);
-      const data = activityTimelineService.generateMockEvents(50);
-      activityTimelineService['events'] = data; // hydrate service
+      const data = await activityTimelineService.fetchEvents(50, 0);
       setEvents(data);
     } catch (err) {
       showError?.('Error', t('common.error'));
@@ -132,12 +131,18 @@ export function ActivityScreen({ onNavigate }: ActivityScreenProps) {
   const handleRefresh = useCallback(async () => {
     if (refreshing) return;
     setRefreshing(true);
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const data = activityTimelineService.generateMockEvents(50);
-    setEvents(data);
-    setPage(1);
-    setRefreshing(false);
-  }, [refreshing]);
+    try {
+      activityTimelineService.clearCache();
+      const data = await activityTimelineService.fetchEvents(50, 0);
+      setEvents(data);
+      setPage(1);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      showError?.('Error', t('common.error'));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, showError, t]);
 
   // ── Derived data ────────────────────────────────────────────────────────────
 

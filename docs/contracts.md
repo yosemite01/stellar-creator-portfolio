@@ -9,7 +9,11 @@ already live without breaking its callers.
 | Network | Workflow | Trigger | Approval |
 |---|---|---|---|
 | Testnet | [`deploy-contracts.yml`](../.github/workflows/deploy-contracts.yml) | Every push to `main` | None — automatic |
-| Mainnet | [`deploy-mainnet.yml`](../.github/workflows/deploy-mainnet.yml) | A GitHub **release** being published (not drafts, not pre-releases) | Manual: the `mainnet` GitHub Environment requires reviewer approval before the job runs |
+| Mainnet | [`deploy-mainnet.yml`](../.github/workflows/deploy-mainnet.yml) | A GitHub **release** being published (not drafts, not pre-releases) | Manual: the `mainnet` GitHub Environment requires reviewer approval before the job runs, and the release must carry a changelog entry |
+
+See the [docs index](./README.md) for the full documentation map, including
+the archived issue write-ups under [`docs/issues/archive/`](./issues/archive/).
+=======
 
 Merging to `main` only ever reaches Testnet. Mainnet always requires a
 deliberate release (see "Promoting to Mainnet" below) — this is enforced by
@@ -39,15 +43,21 @@ flowchart LR
    `wasm32v1-none` (soroban-sdk 23 refuses `wasm32-unknown-unknown` on
    Rust ≥ 1.82), then runs
    `stellar contract optimize` on each `.wasm` and uploads them as a build
-   artifact (`contract-wasm-${{ github.sha }}`).
-3. `deploy-testnet` — downloads that artifact and runs
+   artifact (`contract-wasm-${{ github.sha }}`). The build is reproducible:
+   the same commit produces byte-identical `.wasm` files, and the workflow
+   records the SHA-256 hash of every built `.wasm` (#2010).
+3. `deploy-testnet` — downloads that artifact, **verifies each `.wasm` hash
+   against the hash recorded by `build`** (a mismatch fails the job before
+   anything is deployed), and runs
    [`scripts/deploy.cjs`](../scripts/deploy.cjs) against
    `https://soroban-testnet.stellar.org` using the `TESTNET_DEPLOYER_SECRET`
    repository secret (or a throwaway Friendbot identity when unset). It
    writes `contracts.json` and
    [`deployments/testnet.json`](../deployments/testnet.json), uploads both as
-   the `contracts-testnet-${{ github.sha }}` artifact, and commits the
-   manifest back to the branch (see [`docs/deployments.md`](./deployments.md)).
+   the `contracts-testnet-${{ github.sha }}` artifact, and opens a PR that
+   updates the deployment record (see [`docs/deployments.md`](./deployments.md)
+   and the [docs index](./README.md)) rather than pushing straight to the
+   branch (#2010).
 4. `notify` — posts success/failure to Slack (if `SLACK_WEBHOOK_URL` is
    set) and writes a `$GITHUB_STEP_SUMMARY`.
 
@@ -55,8 +65,9 @@ flowchart LR
 
 1. `validate-release` — rejects the run unless `GITHUB_REF_NAME` is a plain
    semver tag (`vX.Y.Z`) with no pre-release suffix (`v1.0.0-rc.1` is
-   rejected). This is the only gate that stands between a release and a
-   mainnet deploy, so it fails closed.
+   rejected) **and** the release notes include a changelog entry (#2011).
+   This gate stands between a release and a mainnet deploy, so it fails
+   closed.
 2. `simulate-contracts` — rebuilds the same packages, reruns the unit
    tests, then runs `node scripts/deploy.cjs --simulate-only` against the
    primary Mainnet RPC (blocking) and again against a secondary RPC
@@ -64,7 +75,8 @@ flowchart LR
    doesn't block a release).
 3. `deploy-contracts` — gated on the `mainnet` GitHub Environment (configure
    required reviewers there — this is what makes the deploy "manual
-   approval" in practice). Runs `node scripts/deploy.cjs --manifest deployments/mainnet.json` for
+   approval" in practice; the job waits for approval before running, #2011).
+   Runs `node scripts/deploy.cjs --manifest deployments/mainnet.json` for
    real against Mainnet with `MAINNET_DEPLOYER_SECRET`, exposes each contract
    ID as a job output, and attaches `deployments/mainnet.json` to the release.
 4. `deploy-frontend` — builds the Next.js app with
@@ -76,10 +88,12 @@ flowchart LR
 
 Addresses are published to committed manifests under
 [`deployments/`](../deployments). See [`docs/deployments.md`](./deployments.md)
-for the schema; the app reads them via `lib/contracts/deployments.ts`.
+for the schema and the [docs index](./README.md) for related docs; the app
+reads them via `lib/contracts/deployments.ts`.
 
 - **Testnet**: [`deployments/testnet.json`](../deployments/testnet.json),
-  committed by `deploy-contracts.yml` after every deploy (also uploaded in the
+  updated by a PR opened by `deploy-contracts.yml` after every deploy once the
+  built WASM hashes have been verified (#2010) (also uploaded in the
   `contracts-testnet-${{ github.sha }}` artifact alongside `contracts.json`).
 - **Mainnet**: emitted as `deploy-contracts` job outputs
   (`bounty_contract_id`, `escrow_contract_id`, `freelancer_contract_id`,
@@ -96,12 +110,13 @@ for the schema; the app reads them via `lib/contracts/deployments.ts`.
 
 1. Confirm the commit has been live on Testnet and manually exercised.
 2. Tag it and publish a GitHub release with a plain semver tag, e.g. `v1.4.0`
-   — publishing a **draft** or a **pre-release** tag will not trigger
-   `deploy-mainnet.yml` at all (draft) or will be rejected by
-   `validate-release` (pre-release suffix).
+   and a changelog entry in the release notes (#2011) — publishing a
+   **draft** or a **pre-release** tag will not trigger `deploy-mainnet.yml`
+   at all (draft) or will be rejected by `validate-release` (pre-release
+   suffix or missing changelog entry).
 3. The `mainnet` GitHub Environment will block `deploy-contracts` until a
-   configured reviewer approves the run — approve it from the Actions tab
-   once you've checked `simulate-contracts` passed cleanly.
+   configured reviewer approves the run (#2011) — approve it from the Actions
+   tab once you've checked `simulate-contracts` passed cleanly.
 4. After `deploy-frontend` finishes, confirm the new contract IDs in the
    Slack/Discord notification (or the run's `$GITHUB_STEP_SUMMARY`) match
    what you expect before telling anyone the release is out.
@@ -396,8 +411,9 @@ The insurance contract
 workspace member and is covered by the workspace-level clippy gate, but is
 **not** yet in the `deploy-contracts.yml` build/deploy pipeline or the
 `package.json` `smart-contract:clippy` script. See
-[`docs/issues/1554-insurance-contract.md`](issues/1554-insurance-contract.md)
+[`docs/issues/archive/1554-insurance-contract.md`](issues/archive/1554-insurance-contract.md)
 and [ADR 0005](adr/0005-insurance-contract-status.md) for the wiring plan.
+See the [docs index](./README.md) for the full list of archived issue write-ups.
 
 | Code | Variant | Meaning |
 |---|---|---|
@@ -417,7 +433,7 @@ and [ADR 0005](adr/0005-insurance-contract-status.md) for the wiring plan.
 `backend/contracts/stellar_insights/` is the platform's creator reputation
 and review-integrity contract — records 1–5 star reviews, allows staked
 challenges against fake reviews, and tracks time-decaying reputation.
-See [`docs/issues/1553-stellar-insights-contract.md`](issues/1553-stellar-insights-contract.md)
+See [`docs/issues/archive/1553-stellar-insights-contract.md`](issues/archive/1553-stellar-insights-contract.md)
 and [ADR 0004](adr/0004-stellar-insights-contract-purpose.md) for the
 planned rename to `reputation`. Like `insurance`, it is a workspace member
 but not yet in the deploy pipeline.
@@ -484,7 +500,7 @@ topic names so current consumers don't break.
 
 Topics are `("ins", action)`. Emitted by
 [`backend/contracts/insurance/`](../backend/contracts/insurance/); see
-[`docs/issues/1554-insurance-contract.md`](issues/1554-insurance-contract.md).
+[`docs/issues/archive/1554-insurance-contract.md`](issues/archive/1554-insurance-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|
@@ -499,7 +515,7 @@ Topics are `("ins", action)`. Emitted by
 Topics are `("review", action)` or `("rep", action)` / `("bty_done", …)` /
 `("contract", action)`. Emitted by
 [`backend/contracts/stellar_insights/`](../backend/contracts/stellar_insights/);
-see [`docs/issues/1553-stellar-insights-contract.md`](issues/1553-stellar-insights-contract.md).
+see [`docs/issues/archive/1553-stellar-insights-contract.md`](issues/archive/1553-stellar-insights-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|

@@ -1169,6 +1169,50 @@ mod tests {
         assert_eq!(INSURANCE_BPS, 10);
         assert_eq!(1_000i128 * INSURANCE_BPS / 10_000, 1);
     }
+
+    #[test]
+    fn test_solvency_invariant_under_fuzzed_claims() {
+        let c = setup();
+        let initial_pool = c.client.get_pool_balance(&c.token);
+        let mut total_paid: i128 = 0;
+
+        // Deterministic pseudo-random fuzz sequence of claim amounts and coverages
+        let cases: [(u64, i128, i128); 6] = [
+            (10, 1_000, 250),
+            (11, 2_000, 750),
+            (12, 1_500, 1_500),
+            (13, 500, 100),
+            (14, 3_000, 2_000),
+            (15, 800, 400),
+        ];
+
+        for (escrow_id, coverage, claim_amt) in cases {
+            StellarAssetClient::new(&c.env, &c.token).mint(&c.payer, &coverage);
+            let pid = c.client.buy_policy(&c.payer, &escrow_id, &c.token, &coverage);
+            resolve(&c, escrow_id, coverage * 2, claim_amt);
+
+            let claim_res = c.client.try_submit_claim(&c.payer, &pid, &claim_amt, &ev(&c));
+            if let Ok(Ok(claim_id)) = claim_res {
+                pass_voting(&c);
+                let _ = c.client.try_approve_claim(&c.admin, &claim_id);
+                if c.client.try_execute_payout(&c.payer, &claim_id).is_ok() {
+                    total_paid += claim_amt;
+                }
+            }
+
+            let pool = c.client.get_pool_balance(&c.token);
+            let reserved = c.client.get_reserved(&c.token);
+            let available = c.client.get_available_balance(&c.token);
+
+            // Solvency invariants: reserved never exceeds pool, available == pool - reserved,
+            // and cumulative payouts never exceed total funded pool.
+            assert!(pool >= 0);
+            assert!(reserved >= 0);
+            assert!(reserved <= pool);
+            assert_eq!(available, pool - reserved);
+            assert!(total_paid <= initial_pool + pool);
+        }
+    }
 }
 
 // Issue #1719: shared upgrade-timelock conformance tests.

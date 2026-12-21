@@ -66,7 +66,7 @@ export type RootStackParamList = {
   MainTabs: undefined;
   Dashboard: undefined;
   FocusTimer: undefined;
-  DetailsView: undefined;
+  DetailsView: { itemId?: string } | undefined;
   LanguageSettings: undefined;
   PortfolioUpload: undefined;
   CreatorProfile: { creatorId: string };
@@ -433,3 +433,37 @@ export type ActivityFilterType =
   | 'payments'
   | 'messages'
   | 'applications';
+
+// ─── Reviews (RatingScreen, ReviewCard, ReviewForm) ──────────────────────────
+
+export interface RatingSummary {
+  average: number;
+  totalCount: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+export interface Review {
+  id: string;
+  creatorId: string;
+  reviewerId: string;
+  reviewerName: string;
+  reviewerAvatar?: string;
+  rating: number;
+  title: string;
+  body: string;
+  isVerifiedPurchase: boolean;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReviewSortOption = 'newest' | 'highest' | 'lowest' | 'helpful';
+export type ReviewFilterOption = 0 | 1 | 2 | 3 | 4 | 5;
+
+export interface ReviewFormData {
+  rating: number;
+  title: string;
+  body: string;
+}

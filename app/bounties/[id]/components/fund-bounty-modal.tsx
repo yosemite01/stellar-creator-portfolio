@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { LiveRegion, useFocusTrap } from '@/lib/accessibility';
 import { submitEscrowTransaction } from '@/lib/api-client';
 import { validateEscrowTransaction } from '@/lib/api-models';
 import { ApiClientError } from '@/lib/api-client';
 import { getAllowedEscrowTokens, isAllowedEscrowToken } from '@/lib/escrow/allowed-tokens';
 import { simulateForFeeEstimate, type FeeEstimate } from '@/lib/soroban/simulate-before-sign';
+import { getExplorerTxUrl, type StellarNetwork } from '@/lib/stellar/explorer';
 import { CheckCircle, Loader2, X, ExternalLink, AlertTriangle, Info } from 'lucide-react';
 
 interface FundBountyModalProps {
@@ -16,6 +18,7 @@ interface FundBountyModalProps {
   escrowContractId?: string;
   budget: number;
   currency: string;
+  network?: StellarNetwork;
   onClose: () => void;
 }
 
@@ -27,6 +30,7 @@ export function FundBountyModal({
   escrowContractId,
   budget,
   currency,
+  network = 'testnet',
   onClose,
 }: FundBountyModalProps) {
   const [amount, setAmount] = useState(String(budget));
@@ -40,6 +44,15 @@ export function FundBountyModal({
   const [txHash, setTxHash] = useState('');
   const [feeEstimate, setFeeEstimate] = useState<FeeEstimate | null>(null);
   const [simWarning, setSimWarning] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const isBusy = state === 'simulating' || state === 'submitting';
+  useFocusTrap(dialogRef, {
+    enabled: true,
+    onEscape: () => {
+      if (!isBusy) onClose();
+    },
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,46 +144,70 @@ export function FundBountyModal({
     setError('');
   }
 
+  const errorId = error ? 'fund-modal-error' : undefined;
+  const liveMessage =
+    state === 'simulating'
+      ? 'Estimating escrow deposit transaction fee…'
+      : state === 'simulated'
+        ? 'Fee estimate ready. Review and confirm to lock funds in escrow.'
+        : state === 'submitting'
+          ? 'Submitting escrow deposit transaction on Stellar…'
+          : state === 'success'
+            ? 'Funds locked in escrow.'
+            : '';
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fund-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isBusy) onClose();
+      }}
     >
-      <div className="bg-background border border-border rounded-2xl shadow-2xl w-full max-w-md">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fund-modal-title"
+        aria-describedby="fund-modal-desc"
+        className="bg-background border border-border rounded-2xl shadow-2xl w-full max-w-md"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border">
           <h2 id="fund-modal-title" className="text-lg font-semibold">
             Fund Bounty
           </h2>
           <button
+            type="button"
             onClick={onClose}
+            disabled={isBusy}
             aria-label="Close modal"
-            className="text-muted-foreground hover:text-foreground transition-colors"
+            className="text-muted-foreground hover:text-foreground transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
+
+        {liveMessage && <LiveRegion message={liveMessage} role="status" />}
 
         {/* Body */}
         <div className="p-6">
           {state === 'success' ? (
             <div className="text-center space-y-4">
-              <CheckCircle className="w-12 h-12 text-green-500 mx-auto" />
+              <CheckCircle className="w-12 h-12 text-green-500 mx-auto" aria-hidden="true" />
               <p className="font-semibold text-lg text-foreground">Funds Locked in Escrow</p>
-              <p className="text-sm text-muted-foreground">
+              <p id="fund-modal-desc" className="text-sm text-muted-foreground">
                 Your deposit for <span className="font-medium text-foreground">{bountyTitle}</span> has been
                 confirmed. Funds are now securely held in the Soroban escrow contract.
               </p>
               {txHash && (
                 <a
-                  href={`https://stellar.expert/explorer/testnet/tx/${txHash}`}
+                  href={getExplorerTxUrl(txHash, { network })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                  aria-label="View transaction on Stellar explorer (opens in new tab)"
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                 >
-                  View transaction <ExternalLink className="w-3 h-3" />
+                  View transaction <ExternalLink className="w-3 h-3" aria-hidden="true" />
                 </a>
               )}
               <Button onClick={onClose} className="w-full mt-2">
@@ -179,7 +216,7 @@ export function FundBountyModal({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <p className="text-sm text-muted-foreground">
+              <p id="fund-modal-desc" className="text-sm text-muted-foreground">
                 Deposit funds into escrow for{' '}
                 <span className="font-medium text-foreground">{bountyTitle}</span>.
                 Funds are held securely until the bounty is completed.
@@ -198,6 +235,8 @@ export function FundBountyModal({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   disabled={state === 'simulated'}
+                  aria-invalid={Boolean(error && (!Number(amount) || Number(amount) <= 0))}
+                  aria-describedby={errorId}
                   className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                   required
                 />
@@ -215,6 +254,8 @@ export function FundBountyModal({
                   value={walletAddress}
                   onChange={(e) => setWalletAddress(e.target.value)}
                   disabled={state === 'simulated'}
+                  aria-invalid={Boolean(error && !walletAddress.trim())}
+                  aria-describedby={errorId}
                   className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                   required
                 />
@@ -232,6 +273,8 @@ export function FundBountyModal({
                   value={payeeAddress}
                   onChange={(e) => setPayeeAddress(e.target.value)}
                   disabled={state === 'simulated'}
+                  aria-invalid={Boolean(error && !payeeAddress.trim())}
+                  aria-describedby={errorId}
                   className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                   required
                 />
@@ -246,6 +289,7 @@ export function FundBountyModal({
                   id="fund-token"
                   value={tokenAddress}
                   onChange={(e) => setTokenAddress(e.target.value)}
+                  aria-describedby={errorId}
                   className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   disabled={allowedTokens.length === 0 || state === 'simulated'}
                   required
@@ -263,7 +307,7 @@ export function FundBountyModal({
               {state === 'simulated' && feeEstimate && (
                 <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-sm font-medium text-blue-700 dark:text-blue-300">
-                    <Info className="w-4 h-4 shrink-0" />
+                    <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
                     Transaction Fee Estimate
                   </div>
                   <div className="text-xs text-blue-600 dark:text-blue-400 space-y-0.5">
@@ -285,15 +329,15 @@ export function FundBountyModal({
 
               {/* Simulation warning */}
               {simWarning && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950 p-3 text-sm text-amber-700 dark:text-amber-300">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950 p-3 text-sm text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   {simWarning}
                 </div>
               )}
 
               {/* Error */}
               {error && (
-                <p role="alert" className="text-sm text-destructive">
+                <p id="fund-modal-error" role="alert" aria-live="assertive" className="text-sm text-destructive">
                   {error}
                 </p>
               )}
@@ -310,7 +354,7 @@ export function FundBountyModal({
                     Edit
                   </Button>
                   <Button type="submit" className="flex-1">
-                    {state === 'simulated' ? 'Confirm & Sign' : 'Deposit Funds'}
+                    Confirm &amp; Sign
                   </Button>
                 </div>
               ) : (
@@ -320,23 +364,24 @@ export function FundBountyModal({
                     variant="outline"
                     onClick={onClose}
                     className="flex-1"
-                    disabled={state === 'simulating' || state === 'submitting'}
+                    disabled={isBusy}
                   >
                     Cancel
                   </Button>
                   <Button
                     type="submit"
                     className="flex-1"
-                    disabled={state === 'simulating' || state === 'submitting'}
+                    disabled={isBusy}
+                    aria-busy={isBusy}
                   >
                     {state === 'simulating' ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
                         Estimating fee…
                       </>
                     ) : state === 'submitting' ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
                         Depositing…
                       </>
                     ) : (

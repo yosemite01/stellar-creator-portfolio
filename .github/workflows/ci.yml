@@ -11,6 +11,7 @@
 #   #2585 — cargo test --workspace covers every contract crate (incl. insurance)
 #   #1586 — Vitest --coverage + cargo-llvm-cov uploaded to Codecov; badge in README
 #   #1587 — pnpm typecheck (tsc --noEmit) is a mandatory, loud-failing CI step
+#   #1986 — single migration owner per table (Prisma vs sqlx); ownership check
 #
 # Caching: pnpm store (actions/setup-node cache:'pnpm') and Cargo registry
 # + target directory (Swatinem/rust-cache) are restored on every run.
@@ -108,6 +109,45 @@ jobs:
             exit 1
           fi
           echo "Migration prefixes are unique ✓"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Issue #1986 — Single migration owner per table.
+  #
+  # backend/migrations (sqlx) and prisma/migrations both modify Postgres. Two
+  # tools owning the same table causes drift and outages, so every table must
+  # be created by exactly one of them. This job scans both migration trees for
+  # CREATE TABLE statements and fails if any table is claimed by both tools.
+  #
+  # Ownership is documented in docs/migration-ownership.md.
+  # ─────────────────────────────────────────────────────────────────────────────
+  migration-ownership:
+    name: Migration ownership (one owner per table)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check no table is owned by both Prisma and sqlx
+        run: |
+          set -euo pipefail
+          extract_tables() {
+            # $1 = directory of migration files; prints sorted unique table names
+            find "$1" -type f \( -name '*.sql' -o -name '*.rs' \) -print0 \
+              | xargs -0 -r grep -hoiE 'CREATE[[:space:]]+TABLE([[:space:]]+IF[[:space:]]+NOT[[:space:]]+EXISTS)?[[:space:]]+("?[A-Za-z_][A-Za-z0-9_]*"?\.)?"?[A-Za-z_][A-Za-z0-9_]*"?' \
+              | sed -E 's/.*[[:space:]]//; s/"//g; s/^.*\.//' \
+              | tr '[:upper:]' '[:lower:]' \
+              | sort -u
+          }
+          prisma_tables=$(extract_tables prisma/migrations || true)
+          sqlx_tables=$(extract_tables backend/migrations || true)
+          overlap=$(comm -12 <(printf '%s\n' "$prisma_tables") <(printf '%s\n' "$sqlx_tables") | sed '/^$/d')
+          if [ -n "$overlap" ]; then
+            echo "::error::Tables owned by both Prisma and sqlx migrations:"
+            echo "$overlap"
+            echo "Each table must have exactly one migration owner (see docs/migration-ownership.md)."
+            exit 1
+          fi
+          echo "Prisma-owned tables: $(printf '%s\n' "$prisma_tables" | sed '/^$/d' | wc -l)"
+          echo "sqlx-owned tables:   $(printf '%s\n' "$sqlx_tables" | sed '/^$/d' | wc -l)"
+          echo "No overlapping table ownership ✓"
 
   prisma-migrations:
     name: Prisma migrations apply to an empty database
@@ -389,7 +429,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Stellar CLI
         run: |
-          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v28.1.0/stellar-cli-28.1.0-x86_64-unknown-linux-gnu.tar.gz" \
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz" \
             | sudo tar -xz -C /usr/local/bin stellar
           stellar --version
       - name: Regenerate bindings

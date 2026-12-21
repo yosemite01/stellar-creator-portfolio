@@ -1,5 +1,5 @@
 /**
- * Double-entry ledger for platform balances (#1737).
+ * Double-entry ledger for platform balances (#1737, #1963).
  *
  * Every financial movement is recorded as a pair of entries: a debit on one
  * account and a matching credit on another.  The invariant "sum of all debit
@@ -55,6 +55,32 @@ function newId(): string {
 }
 
 /**
+ * Validate that a set of entries is balanced per currency.  Throws if any
+ * currency has unequal debit and credit totals.  Used both as the write-time
+ * check (DB-constraint equivalent for the in-memory store) and by the
+ * reconciliation job.
+ */
+export function assertEntriesBalanced(entries: LedgerEntry[]): void {
+  const totals: Record<string, { debit: number; credit: number }> = {};
+
+  for (const entry of entries) {
+    const key = entry.currency;
+    if (!totals[key]) totals[key] = { debit: 0, credit: 0 };
+    if (entry.type === 'DEBIT') totals[key].debit += entry.amount;
+    else totals[key].credit += entry.amount;
+  }
+
+  for (const [currency, { debit, credit }] of Object.entries(totals)) {
+    // Use integer comparison with rounding to avoid floating-point drift.
+    if (Math.round(debit * 1e7) !== Math.round(credit * 1e7)) {
+      throw new Error(
+        `Ledger imbalance for ${currency}: debits=${debit} credits=${credit}`,
+      );
+    }
+  }
+}
+
+/**
  * Record a balanced double-entry movement.  Both legs are written atomically
  * (in-process) so the store is never left with a dangling single entry.
  *
@@ -73,11 +99,13 @@ export function recordMovement(
   description: string,
   referenceId: string,
 ): void {
-  if (amount <= 0) throw new Error(`Ledger amount must be positive, got ${amount}`);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error(`Ledger amount must be positive, got ${amount}`);
+  }
   const now = new Date().toISOString();
   const store = getStore();
 
-  store.entries.push({
+  const debitEntry: LedgerEntry = {
     id: newId(),
     createdAt: now,
     account: debitAccount,
@@ -86,9 +114,9 @@ export function recordMovement(
     currency,
     description,
     referenceId,
-  });
+  };
 
-  store.entries.push({
+  const creditEntry: LedgerEntry = {
     id: newId(),
     createdAt: now,
     account: creditAccount,
@@ -97,7 +125,13 @@ export function recordMovement(
     currency,
     description,
     referenceId,
-  });
+  };
+
+  // Enforce the double-entry invariant before committing: the pair must be
+  // balanced, otherwise reject the write and leave the store untouched.
+  assertEntriesBalanced([debitEntry, creditEntry]);
+
+  store.entries.push(debitEntry, creditEntry);
 }
 
 /** Return all ledger entries, optionally filtered by reference ID. */
@@ -112,6 +146,23 @@ export function getLedgerEntries(referenceId?: string): LedgerEntry[] {
  * Useful in test suites and health checks.
  */
 export function assertLedgerBalanced(): void {
+  assertEntriesBalanced(getStore().entries);
+}
+
+export interface ReconciliationResult {
+  balanced: boolean;
+  /** Per-currency debit/credit totals observed during reconciliation. */
+  totals: Record<string, { debit: number; credit: number }>;
+  /** Currencies whose debits and credits do not match. */
+  imbalancedCurrencies: string[];
+}
+
+/**
+ * Reconciliation job: scan the ledger and report whether every currency is
+ * balanced.  Unlike `assertLedgerBalanced`, this never throws so it can be
+ * run from a scheduled job or health endpoint and surface the imbalance.
+ */
+export function reconcileLedger(): ReconciliationResult {
   const totals: Record<string, { debit: number; credit: number }> = {};
 
   for (const entry of getStore().entries) {
@@ -121,14 +172,15 @@ export function assertLedgerBalanced(): void {
     else totals[key].credit += entry.amount;
   }
 
-  for (const [currency, { debit, credit }] of Object.entries(totals)) {
-    // Use integer comparison with rounding to avoid floating-point drift.
-    if (Math.round(debit * 1e7) !== Math.round(credit * 1e7)) {
-      throw new Error(
-        `Ledger imbalance for ${currency}: debits=${debit} credits=${credit}`,
-      );
-    }
-  }
+  const imbalancedCurrencies = Object.entries(totals)
+    .filter(([, { debit, credit }]) => Math.round(debit * 1e7) !== Math.round(credit * 1e7))
+    .map(([currency]) => currency);
+
+  return {
+    balanced: imbalancedCurrencies.length === 0,
+    totals,
+    imbalancedCurrencies,
+  };
 }
 
 /** Test helper: wipe all ledger entries. */

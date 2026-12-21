@@ -41,89 +41,18 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme/ThemeProvider';
 import { useOfflineData } from '../hooks/useOfflineData';
+import {
+  fetchCreatorProfile,
+  type CreatorProfile,
+  type CreatorProject as Project,
+} from '../services/screenDataApi';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '../theme/tokens';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const PROJECT_CARD_WIDTH = (SCREEN_WIDTH - Spacing.base * 2 - Spacing.sm) / 2;
 
 // ─── Domain types ─────────────────────────────────────────────────────────────
-
-interface Project {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  tags: string[];
-  year: number;
-}
-
-interface Service {
-  id: string;
-  name: string;
-  description: string;
-  basePrice: number;
-  deliveryTime: number;
-  rating: number;
-  reviewCount: number;
-}
-
-interface CreatorProfile {
-  id: string;
-  name: string;
-  title: string;
-  discipline: string;
-  bio: string;
-  tagline: string;
-  linkedIn?: string;
-  twitter?: string;
-  portfolio?: string;
-  skills: string[];
-  projects: Project[];
-  services?: Service[];
-  stats?: { projects: number; clients: number; experience: number };
-  hourlyRate?: number;
-  responseTime?: string;
-  availability?: 'available' | 'limited' | 'unavailable';
-  rating?: number;
-  reviewCount?: number;
-}
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const MOCK_CREATOR: CreatorProfile = {
-  id: 'alex-studio',
-  name: 'Alex Chen',
-  title: 'Product Designer',
-  discipline: 'UI/UX Design',
-  bio: 'Crafting intuitive digital experiences that solve real problems. Specialized in design systems and user-centered methodology.',
-  tagline: 'Design systems that scale',
-  linkedIn: 'https://linkedin.com/in/alexchen',
-  twitter: 'https://x.com/alexchen',
-  portfolio: 'https://alexchen.design',
-  skills: ['Figma', 'Design Systems', 'Prototyping', 'User Research', 'Accessibility', 'Design Thinking', 'Wireframing', 'Motion Design'],
-  stats: { projects: 48, clients: 22, experience: 8 },
-  hourlyRate: 120,
-  responseTime: '2 hours',
-  availability: 'available',
-  rating: 4.9,
-  reviewCount: 37,
-  projects: [
-    { id: 'p1', title: 'SaaSPro Design System', description: 'Comprehensive design system for enterprise SaaS', category: 'Design System', tags: ['Figma', 'Enterprise'], year: 2024 },
-    { id: 'p2', title: 'FinTech Mobile App', description: 'Redesigned mobile banking app with improved UX', category: 'Product Design', tags: ['Mobile', 'Finance'], year: 2023 },
-    { id: 'p3', title: 'E-commerce Redesign', description: 'Complete redesign — 40% conversion increase', category: 'E-commerce', tags: ['UX Research', 'Conversion'], year: 2023 },
-    { id: 'p4', title: 'Healthcare Dashboard', description: 'Accessible analytics dashboard for clinicians', category: 'Healthcare', tags: ['Accessibility', 'Data Viz'], year: 2022 },
-  ],
-  services: [
-    { id: 's1', name: 'Design System Audit', description: 'Full audit and improvement plan for your design system', basePrice: 1200, deliveryTime: 7, rating: 5.0, reviewCount: 12 },
-    { id: 's2', name: 'UX Research Sprint', description: 'User interviews, synthesis, and actionable insights', basePrice: 2400, deliveryTime: 14, rating: 4.9, reviewCount: 8 },
-    { id: 's3', name: 'Prototype & Handoff', description: 'High-fidelity prototype with developer-ready specs', basePrice: 800, deliveryTime: 5, rating: 4.8, reviewCount: 17 },
-  ],
-};
-
-async function fetchCreatorProfile(creatorId: string): Promise<CreatorProfile> {
-  await new Promise((r) => setTimeout(r, 500));
-  return { ...MOCK_CREATOR, id: creatorId };
-}
+// Data comes from the creators API (#1924); the mock lives in test fixtures.
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -225,7 +154,7 @@ export function CreatorProfileScreen({
 
   const fetcher = useCallback(() => fetchCreatorProfile(creatorId), [creatorId]);
 
-  const { data: creator, isLoading, isStale, cachedAt, refetch } = useOfflineData<CreatorProfile>(
+  const { data: creator, isLoading, isStale, cachedAt, error, refetch } = useOfflineData<CreatorProfile>(
     `creator-profile-${creatorId}`,
     fetcher,
     { ttlMs: 10 * 60 * 1000 },
@@ -495,6 +424,15 @@ export function CreatorProfileScreen({
         <View style={styles.loadingCenter}>
           <ActivityIndicator color={colors.primary} size="large" />
           <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading profile…</Text>
+        </View>
+      ) : !creator ? (
+        <View style={styles.loadingCenter} accessibilityRole="alert">
+          <Text style={[styles.loadingText, { color: error ? colors.error : colors.textSecondary }]}>
+            {error ? `Couldn't load this profile. ${error}` : 'This creator profile is not available.'}
+          </Text>
+          <Pressable onPress={handleRefresh} accessibilityRole="button" accessibilityLabel="Retry loading profile">
+            <Text style={[styles.loadingText, { color: colors.primary }]}>Retry</Text>
+          </Pressable>
         </View>
       ) : (
         <ScrollView

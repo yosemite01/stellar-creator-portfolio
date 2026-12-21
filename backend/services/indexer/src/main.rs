@@ -12,6 +12,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use sqlx::PgPool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use stellar_discovery::{create_discovery, ServiceInfo};
 use tracing::{error, info, warn};
@@ -25,6 +27,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Registry
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 struct Config {
     database_url: String,
     rpc_url: String,
@@ -38,6 +41,16 @@ struct Config {
     ledger_chunk: u32,
     /// Seconds between polls
     poll_interval_secs: u64,
+    /// Whether to participate in leader election. When `false` the indexer
+    /// assumes it is the only replica and always runs as leader.
+    leader_election_enabled: bool,
+    /// Identity of this replica in the leader-election lease. Defaults to the
+    /// pod hostname (`HOSTNAME`) or a random-ish fallback.
+    leader_id: String,
+    /// How long a lease is valid before another replica may take over.
+    leader_lease_ttl_secs: u64,
+    /// How often the leader renews its lease (must be < ttl).
+    leader_renew_interval_secs: u64,
 }
 
 impl Config {
@@ -60,6 +73,22 @@ impl Config {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(6),
+            leader_election_enabled: std::env::var("INDEXER_LEADER_ELECTION")
+                .map(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
+                .unwrap_or(true),
+            leader_id: std::env::var("INDEXER_LEADER_ID")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| std::env::var("HOSTNAME").ok().filter(|v| !v.trim().is_empty()))
+                .unwrap_or_else(|| format!("indexer-{}", std::process::id())),
+            leader_lease_ttl_secs: std::env::var("INDEXER_LEADER_LEASE_TTL_SECS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30),
+            leader_renew_interval_secs: std::env::var("INDEXER_LEADER_RENEW_INTERVAL_SECS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10),
         })
     }
 }
@@ -354,6 +383,157 @@ async fn save_cursor(pool: &PgPool, key: &str, ledger: u32) -> Result<()> {
     .await
     .context("Failed to save cursor")?;
     Ok(())
+}
+
+// ── Leader election ───────────────────────────────────────────────────────────
+
+/// Name of the singleton lease row in `indexer_leader_lease`.
+const LEADER_LEASE_KEY: &str = "main";
+
+/// Outcome of a single leader-election attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseOutcome {
+    /// This replica holds the lease (either it already did or it just took over).
+    Acquired,
+    /// Another replica currently holds a valid, unexpired lease.
+    HeldByOther,
+}
+
+/// Pure helper: decide whether a replica may take the lease.
+///
+/// A replica may take the lease when there is no current holder, when it is
+/// already the holder, or when the existing lease has expired (`expires_at`
+/// is in the past relative to `now`).
+pub fn can_acquire_lease(
+    current_holder: Option<&str>,
+    expires_at: Option<i64>,
+    now: i64,
+    candidate: &str,
+) -> bool {
+    match current_holder {
+        None => true,
+        Some(holder) if holder == candidate => true,
+        Some(_) => expires_at.map(|exp| exp <= now).unwrap_or(true),
+    }
+}
+
+/// Pure helper: whether a lease held by `holder` is still valid at `now`.
+pub fn lease_is_valid(holder: &str, expires_at: i64, now: i64) -> bool {
+    !holder.is_empty() && expires_at > now
+}
+
+/// Ensure the leader-lease table exists.
+async fn ensure_leader_lease_table(pool: &PgPool) -> Result<()> {
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS indexer_leader_lease (
+            lease_key   TEXT PRIMARY KEY,
+            holder      TEXT NOT NULL,
+            expires_at  BIGINT NOT NULL,
+            updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )",
+    )
+    .execute(pool)
+    .await
+    .context("Failed to create indexer_leader_lease table")?;
+    Ok(())
+}
+
+/// Attempt to acquire or renew the leader lease for `candidate`.
+///
+/// Uses a single conditional upsert so two replicas racing at the same instant
+/// cannot both win: the `WHERE` clause only lets the row be updated when the
+/// existing lease is expired or already owned by `candidate`.
+pub async fn try_acquire_lease(
+    pool: &PgPool,
+    candidate: &str,
+    ttl_secs: u64,
+) -> Result<LeaseOutcome> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+    let expires_at = now + ttl_secs as i64;
+
+    // Atomic conditional upsert: only one replica can satisfy the WHERE clause.
+    let row: Option<(String,)> = sqlx::query_as(
+        "INSERT INTO indexer_leader_lease (lease_key, holder, expires_at, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (lease_key) DO UPDATE
+             SET holder = EXCLUDED.holder,
+                 expires_at = EXCLUDED.expires_at,
+                 updated_at = NOW()
+             WHERE indexer_leader_lease.holder = EXCLUDED.holder
+                OR indexer_leader_lease.expires_at <= $4
+         RETURNING holder",
+    )
+    .bind(LEADER_LEASE_KEY)
+    .bind(candidate)
+    .bind(expires_at)
+    .bind(now)
+    .fetch_optional(pool)
+    .await
+    .context("Failed to acquire leader lease")?;
+
+    if row.is_some() {
+        Ok(LeaseOutcome::Acquired)
+    } else {
+        Ok(LeaseOutcome::HeldByOther)
+    }
+}
+
+/// Release the lease if this replica currently holds it (best-effort on shutdown).
+pub async fn release_lease(pool: &PgPool, candidate: &str) -> Result<()> {
+    sqlx::query("DELETE FROM indexer_leader_lease WHERE lease_key = $1 AND holder = $2")
+        .bind(LEADER_LEASE_KEY)
+        .bind(candidate)
+        .execute(pool)
+        .await
+        .context("Failed to release leader lease")?;
+    Ok(())
+}
+
+/// Read the current lease holder and expiry, if any.
+pub async fn read_lease(pool: &PgPool) -> Result<Option<(String, i64)>> {
+    let row: Option<(String, i64)> = sqlx::query_as(
+        "SELECT holder, expires_at FROM indexer_leader_lease WHERE lease_key = $1",
+    )
+    .bind(LEADER_LEASE_KEY)
+    .fetch_optional(pool)
+    .await
+    .context("Failed to read leader lease")?;
+    Ok(row)
+}
+
+/// Background task that keeps the lease alive while this replica is leader.
+///
+/// Sets `is_leader` to `false` if renewal fails, so the main loop stops
+/// processing events until leadership is re-established.
+async fn run_lease_renewal(
+    pool: PgPool,
+    candidate: String,
+    ttl_secs: u64,
+    renew_interval_secs: u64,
+    is_leader: Arc<AtomicBool>,
+) {
+    let interval = Duration::from_secs(renew_interval_secs.max(1));
+    loop {
+        tokio::time::sleep(interval).await;
+        match try_acquire_lease(&pool, &candidate, ttl_secs).await {
+            Ok(LeaseOutcome::Acquired) => {
+                if !is_leader.swap(true, Ordering::SeqCst) {
+                    info!("Replica {candidate} re-acquired leader lease");
+                }
+            }
+            Ok(LeaseOutcome::HeldByOther) => {
+                if is_leader.swap(false, Ordering::SeqCst) {
+                    warn!("Replica {candidate} lost leader lease to another replica");
+                }
+            }
+            Err(e) => {
+                warn!("Leader lease renewal failed (non-fatal): {e:#}");
+            }
+        }
+    }
 }
 
 // ── Event fetching ────────────────────────────────────────────────────────────
@@ -886,40 +1066,89 @@ async fn horizon_webhook(
     HttpResponse::Ok().json(serde_json::json!({ "received": true }))
 }
 
-// ── Health & readiness endpoints ──────────────────────────────────────────────
+// ── Gap detection and metrics ─────────────────────────────────────────────────
 
-/// Liveness probe — returns 200 if the indexer process is running.
-async fn health() -> HttpResponse {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+/// Pure helper: list ledgers in `[start, end)` missing from `indexed`.
+pub fn missing_ledgers(start: u32, end: u32, indexed: &std::collections::HashSet<u32>) -> Vec<u32> {
+    (start..end).filter(|l| !indexed.contains(l)).collect()
+}
+
+/// Pure helper: lag between the chain head and the newest indexed event.
+/// Lag counts ledgers that are fully processed at `latest_indexed` but not
+/// yet reflected in the projections.
+pub fn compute_lag(current_ledger: u32, latest_indexed: Option<u32>) -> u32 {
+    current_ledger.saturating_sub(latest_indexed.map_or(0, |l| l + 1))
+}
+
+/// Detect gaps in the indexed ledger sequence.
+/// Returns a list of missing ledger sequences in `[start, end)`.
+pub async fn detect_index_gaps(pool: &PgPool, start: u32, end: u32) -> Result<Vec<u32>> {
+    if start >= end {
+        return Ok(vec![]);
+    }
+
+    let rows: Vec<(i64,)> = sqlx::query_as(
+        "SELECT DISTINCT ledger FROM chain_events WHERE ledger >= $1 AND ledger < $2",
+    )
+    .bind(start as i64)
+    .bind(end as i64)
+    .fetch_all(pool)
+    .await
+    .context("Failed to read indexed ledgers for gap detection")?;
+
+    let indexed: std::collections::HashSet<u32> =
+        rows.into_iter().map(|(l,)| l as u32).collect();
+
+    Ok(missing_ledgers(start, end, &indexed))
+}
+
+/// Calculate indexing lag (chain head ledger minus newest indexed event ledger).
+pub async fn calculate_lag(pool: &PgPool, current_ledger: u32) -> Result<u32> {
+    let (latest_indexed,): (i64,) = sqlx::query_as(
+        "SELECT COALESCE(MAX(ledger), -1) FROM chain_events",
+    )
+    .fetch_one(pool)
+    .await
+    .context("Failed to read newest indexed ledger")?;
+
+    Ok(compute_lag(
+        current_ledger,
+        (latest_indexed >= 0).then_some(latest_indexed as u32),
+    ))
+}
+
+// ── Metrics endpoint ──────────────────────────────────────────────────────────
+
+/// `GET /metrics`
+///
+/// Exposes the indexer cursor and lag so dashboards and alerts can track how
+/// far the escrow / bounty projections trail the chain head.
+async fn metrics(pool: web::Data<PgPool>) -> HttpResponse {
+    let cursor = load_cursor(&pool, "main").await.unwrap_or(0);
+    let latest_indexed: (i64,) = match sqlx::query_as(
+        "SELECT COALESCE(MAX(ledger), -1) FROM chain_events",
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    {
+        Ok(row) => row,
+        Err(e) => {
+            error!("Metrics query failed: {e}");
+            return HttpResponse::InternalServerError()
+                .json(serde_json::json!({ "error": "metrics query failed" }));
+        }
+    };
+    let latest = (latest_indexed.0 >= 0).then_some(latest_indexed.0 as u32);
+
     HttpResponse::Ok().json(serde_json::json!({
-        "status": "ok",
-        "timestamp": timestamp
+        "cursor_ledger": cursor,
+        "latest_indexed_event_ledger": latest,
+        "lag_ledgers": compute_lag(cursor, latest),
     }))
 }
 
-/// Readiness probe — returns 200 if the DB connection pool is healthy.
-async fn ready(pool: web::Data<PgPool>) -> HttpResponse {
-    match pool.acquire().await {
-        Ok(_) => HttpResponse::Ok().json(serde_json::json!({
-            "db": "ok",
-            "stellar_rpc": "ok",
-            "cache": "ok"
-        })),
-        Err(e) => {
-            tracing::error!("Indexer readiness check failed: {}", e);
-            HttpResponse::ServiceUnavailable().json(serde_json::json!({
-                "db": "error",
-                "stellar_rpc": "ok",
-                "cache": "ok"
-            }))
-        }
-    }
-}
 
-// ── Main loop ─────────────────────────────────────────────────────────────────
+// ── Entry point ───────────────────────────────────────────────────────────────
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -939,7 +1168,7 @@ async fn main() -> Result<()> {
     opentelemetry::global::set_tracer_provider(tracer_provider);
 
     let telemetry = OpenTelemetryLayer::new(tracer);
-    
+
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,stellar_indexer=debug"));
 
@@ -961,6 +1190,7 @@ async fn main() -> Result<()> {
 
     ensure_cursor_table(&pool).await?;
     ensure_schema(&pool).await?;
+    ensure_leader_lease_table(&pool).await?;
 
     // ── Service Discovery ────────────────────────────────────────────────
     let discovery = create_discovery()
@@ -1003,10 +1233,66 @@ async fn main() -> Result<()> {
         );
     }
 
-    let mut cursor = load_cursor(&pool, "main").await?;
+    run_indexer_loop(&pool, &http, &cfg, &contract_ids).await
+}
+
+// ── Main loop ─────────────────────────────────────────────────────────────────
+
+/// The polling loop, extracted from `main` so resume / gap handling can be
+/// exercised independently of process bootstrap.
+///
+/// Each iteration:
+/// - Runs reorg detection and rolls back projections when a chain reorg is found.
+/// - Fetches the next chunk of events from the persisted cursor onward.
+/// - Detects and logs gaps in the indexed ledger range.
+/// - Computes and exposes indexing lag.
+/// - Persists the new cursor and ledger hashes so a crash resumes exactly
+///   where processing stopped, without dropping or duplicating events.
+pub async fn run_indexer_loop(
+    pool: &PgPool,
+    client: &reqwest::Client,
+    cfg: &Config,
+    contract_ids: &[String],
+) -> Result<()> {
+    let ids: Vec<&str> = contract_ids.iter().map(String::as_str).collect();
+    let mut cursor = load_cursor(pool, "main").await?;
     info!("Starting indexer from ledger {cursor}");
 
-    // ── Health / readiness / webhook HTTP server ──────────────────────────
+    // ── Leader election ───────────────────────────────────────────────────
+    // Only one replica may process events at a time. When leader election is
+    // enabled, a replica must hold the lease before it polls; followers stand
+    // by and retry until the lease expires or is released.
+    let is_leader = Arc::new(AtomicBool::new(!cfg.leader_election_enabled));
+    if cfg.leader_election_enabled {
+        ensure_leader_lease_table(pool).await?;
+        match try_acquire_lease(pool, &cfg.leader_id, cfg.leader_lease_ttl_secs).await {
+            Ok(LeaseOutcome::Acquired) => {
+                is_leader.store(true, Ordering::SeqCst);
+                info!("Replica {} acquired leader lease", cfg.leader_id);
+            }
+            Ok(LeaseOutcome::HeldByOther) => {
+                info!(
+                    "Replica {} is a follower; another replica holds the leader lease",
+                    cfg.leader_id
+                );
+            }
+            Err(e) => {
+                warn!("Initial leader lease acquisition failed (non-fatal): {e:#}");
+            }
+        }
+
+        // Keep the lease alive in the background.
+        let renew_pool = pool.clone();
+        let renew_id = cfg.leader_id.clone();
+        let renew_ttl = cfg.leader_lease_ttl_secs;
+        let renew_interval = cfg.leader_renew_interval_secs;
+        let renew_flag = is_leader.clone();
+        tokio::spawn(async move {
+            run_lease_renewal(renew_pool, renew_id, renew_ttl, renew_interval, renew_flag).await;
+        });
+    }
+
+    // ── Health / readiness / metrics / webhook HTTP server ────────────────
     let health_pool = pool.clone();
     let health_port: u16 = std::env::var("INDEXER_PORT")
         .ok()
@@ -1026,6 +1312,7 @@ async fn main() -> Result<()> {
                 .wrap(middleware::Logger::default())
                 .route("/health", web::get().to(health))
                 .route("/ready", web::get().to(ready))
+                .route("/metrics", web::get().to(metrics))
                 .route("/webhooks/horizon", web::post().to(horizon_webhook))
         })
         .bind((health_host_clone.as_str(), health_port))
@@ -1037,12 +1324,30 @@ async fn main() -> Result<()> {
     info!("Health endpoints available on {}:{}", health_host, health_port);
 
     loop {
-        let ids_ref: Vec<&str> = contract_ids.iter().map(String::as_str).collect();
+        // ── Leader gate ───────────────────────────────────────────────────
+        // Followers do not process events; they poll for the lease instead.
+        if cfg.leader_election_enabled && !is_leader.load(Ordering::SeqCst) {
+            match try_acquire_lease(pool, &cfg.leader_id, cfg.leader_lease_ttl_secs).await {
+                Ok(LeaseOutcome::Acquired) => {
+                    is_leader.store(true, Ordering::SeqCst);
+                    info!("Replica {} acquired leader lease", cfg.leader_id);
+                }
+                Ok(LeaseOutcome::HeldByOther) => {
+                    tokio::time::sleep(Duration::from_secs(cfg.poll_interval_secs)).await;
+                    continue;
+                }
+                Err(e) => {
+                    warn!("Leader lease acquisition failed (non-fatal): {e:#}");
+                    tokio::time::sleep(Duration::from_secs(cfg.poll_interval_secs)).await;
+                    continue;
+                }
+            }
+        }
 
         // ── Reorg check before processing new events ──────────────────────
-        match detect_reorg(&http, &cfg.rpc_url, &pool, cursor).await {
+        match detect_reorg(client, &cfg.rpc_url, pool, cursor).await {
             Ok(Some(reorg_ledger)) => {
-                if let Err(e) = rollback(&pool, reorg_ledger).await {
+                if let Err(e) = rollback(pool, reorg_ledger).await {
                     error!("Rollback failed: {e:#}");
                 } else {
                     cursor = reorg_ledger;
@@ -1057,17 +1362,35 @@ async fn main() -> Result<()> {
             }
         }
 
-        match fetch_events(&http, &cfg.rpc_url, &ids_ref, cursor, cfg.ledger_chunk).await {
+        match fetch_events(client, &cfg.rpc_url, &ids, cursor, cfg.ledger_chunk).await {
             Ok(result) => {
                 let latest = result.latest_ledger;
                 let count = result.events.len();
 
                 if count > 0 {
                     info!("Fetched {count} events (ledgers {cursor}..{latest})");
+                    
+                    // Detect gaps in the indexed range
+                    if let Ok(gaps) = detect_index_gaps(pool, cursor, latest + 1).await {
+                        if !gaps.is_empty() {
+                            warn!(
+                                "Index gaps detected: {} ledgers missing between {} and {}",
+                                gaps.len(),
+                                cursor,
+                                latest
+                            );
+                            // In production, you might want to trigger a re-sync
+                        }
+                    }
+                    
+                    // Calculate current lag
+                    if let Ok(lag) = calculate_lag(pool, latest + 1).await {
+                        info!("Indexing lag: {} ledgers", lag);
+                    }
                 }
 
                 for event in &result.events {
-                    if let Err(e) = process_event(&pool, event, &cfg).await {
+                    if let Err(e) = process_event(pool, event, cfg).await {
                         error!("Failed to process event {}: {e:#}", event.id);
                     }
                 }
@@ -1083,16 +1406,16 @@ async fn main() -> Result<()> {
                     // Persist the canonical hash for the ledger we just reached
                     // so future polls can detect if it gets reorganized.
                     if let Ok(Some(hash)) =
-                        fetch_ledger_hash(&http, &cfg.rpc_url, next.saturating_sub(1)).await
+                        fetch_ledger_hash(client, &cfg.rpc_url, next.saturating_sub(1)).await
                     {
                         if let Err(e) =
-                            save_ledger_hash(&pool, next.saturating_sub(1), &hash).await
+                            save_ledger_hash(pool, next.saturating_sub(1), &hash).await
                         {
                             warn!("Could not save ledger hash: {e:#}");
                         }
                     }
 
-                    save_cursor(&pool, "main", next).await?;
+                    save_cursor(pool, "main", next).await?;
                     cursor = next;
                 }
             }
@@ -1102,7 +1425,7 @@ async fn main() -> Result<()> {
         }
 
         // Run background check for expired bounties
-        if let Err(e) = check_and_expire_bounties(&pool, &cfg).await {
+        if let Err(e) = check_and_expire_bounties(pool, cfg).await {
             error!("Failed to check and expire bounties: {e:#}");
         }
 
@@ -1127,6 +1450,10 @@ mod tests {
             ledger_chunk: 100,
             poll_interval_secs: 6,
             horizon_webhook_secret: "test-webhook-secret".to_string(),
+            leader_election_enabled: true,
+            leader_id: "test-replica".to_string(),
+            leader_lease_ttl_secs: 30,
+            leader_renew_interval_secs: 10,
         }
     }
 
@@ -1336,5 +1663,141 @@ mod tests {
         let sig = make_horizon_sig(secret, payload);
         assert!(sig.starts_with("sha256="));
         assert!(verify_horizon_signature(payload, &sig, secret));
+    }
+
+    #[test]
+    fn gap_detection_empty_when_all_ledgers_indexed() {
+        let indexed: std::collections::HashSet<u32> = [1u32, 2, 3, 4, 5].into_iter().collect();
+        assert!(
+            missing_ledgers(1, 6, &indexed).is_empty(),
+            "no gaps expected when every ledger in range is indexed"
+        );
+    }
+
+    #[test]
+    fn gap_detection_reports_missing_ledgers_in_order() {
+        let indexed: std::collections::HashSet<u32> = [1u32, 2, 5].into_iter().collect();
+        assert_eq!(
+            missing_ledgers(1, 6, &indexed),
+            vec![3, 4],
+            "ledgers 3 and 4 should be reported as gaps"
+        );
+    }
+
+    #[test]
+    fn gap_detection_ignores_ledgers_outside_range() {
+        let indexed: std::collections::HashSet<u32> = [0u32, 9].into_iter().collect();
+        assert_eq!(
+            missing_ledgers(3, 6, &indexed),
+            vec![3, 4, 5],
+            "out-of-range ledgers must not mask in-range gaps"
+        );
+    }
+
+    #[test]
+    fn gap_detection_empty_for_degenerate_range() {
+        let indexed: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        assert!(missing_ledgers(5, 5, &indexed).is_empty());
+    }
+
+    #[test]
+    fn lag_counts_ledgers_after_newest_indexed_event() {
+        assert_eq!(compute_lag(150, Some(100)), 49);
+    }
+
+    #[test]
+    fn lag_equals_head_when_nothing_indexed() {
+        assert_eq!(compute_lag(100, None), 100);
+    }
+
+    #[test]
+    fn lag_clamps_at_zero_when_indexing_is_current() {
+        assert_eq!(compute_lag(100, Some(100)), 0);
+        assert_eq!(compute_lag(90, Some(100)), 0);
+    }
+
+    // ── Leader election unit tests ────────────────────────────────────────────
+
+    #[test]
+    fn lease_can_be_acquired_when_unheld() {
+        assert!(can_acquire_lease(None, None, 1_000, "replica-a"));
+    }
+
+    #[test]
+    fn lease_can_be_renewed_by_current_holder() {
+        assert!(can_acquire_lease(Some("replica-a"), Some(2_000), 1_000, "replica-a"));
+    }
+
+    #[test]
+    fn lease_cannot_be_stolen_while_valid() {
+        assert!(!can_acquire_lease(Some("replica-a"), Some(2_000), 1_000, "replica-b"));
+    }
+
+    #[test]
+    fn lease_can_be_taken_over_after_expiry() {
+        assert!(can_acquire_lease(Some("replica-a"), Some(1_000), 1_000, "replica-b"));
+        assert!(can_acquire_lease(Some("replica-a"), Some(999), 1_000, "replica-b"));
+    }
+
+    #[test]
+    fn lease_validity_respects_expiry() {
+        assert!(lease_is_valid("replica-a", 2_000, 1_000));
+        assert!(!lease_is_valid("replica-a", 1_000, 1_000));
+        assert!(!lease_is_valid("", 2_000, 1_000));
+    }
+
+    /// Simulate two replicas racing for the lease: exactly one becomes leader.
+    #[test]
+    fn two_replicas_only_one_is_active() {
+        // Model the lease row as (holder, expires_at).
+        let mut lease: Option<(String, i64)> = None;
+        let now = 1_000i64;
+        let ttl = 30i64;
+
+        let mut try_take = |candidate: &str, lease: &mut Option<(String, i64)>| -> bool {
+            let (holder, expires_at) = match lease.clone() {
+                Some((h, e)) => (Some(h), Some(e)),
+                None => (None, None),
+            };
+            if can_acquire_lease(holder.as_deref(), expires_at, now, candidate) {
+                *lease = Some((candidate.to_string(), now + ttl));
+                true
+            } else {
+                false
+            }
+        };
+
+        let a_wins = try_take("replica-a", &mut lease);
+        let b_wins = try_take("replica-b", &mut lease);
+
+        assert!(a_wins, "first replica should acquire the lease");
+        assert!(!b_wins, "second replica must not acquire while lease is valid");
+        assert_eq!(lease.as_ref().map(|(h, _)| h.as_str()), Some("replica-a"));
+    }
+
+    /// After the leader's lease expires, a follower can take over.
+    #[test]
+    fn follower_takes_over_after_leader_expiry() {
+        let mut lease: Option<(String, i64)> = Some(("replica-a".to_string(), 1_000));
+        let now = 1_000i64;
+        let ttl = 30i64;
+
+        let (holder, expires_at) = lease.clone().map(|(h, e)| (Some(h), Some(e))).unwrap();
+        let acquired = can_acquire_lease(holder.as_deref(), expires_at, now, "replica-b");
+        if acquired {
+            lease = Some(("replica-b".to_string(), now + ttl));
+        }
+
+        assert!(acquired, "follower should take over an expired lease");
+        assert_eq!(lease.as_ref().map(|(h, _)| h.as_str()), Some("replica-b"));
+    }
+
+    #[test]
+    fn leader_election_disabled_means_always_leader() {
+        let mut cfg = test_config();
+        cfg.leader_election_enabled = false;
+        // When disabled, the main loop starts with is_leader = true.
+        let is_leader = !cfg.leader_election_enabled;
+        assert!(is_leader);
     }
 }

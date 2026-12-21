@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
     );
   }
   if (!isValidSkillCategory(category)) {
-    return NextResponse.json({ error: `category must be one of the known SkillCategory values` }, { status: 400 });
+    return NextResponse.json({ error: 'category must be one of the known SkillCategory values' }, { status: 400 });
   }
 
   let skill;

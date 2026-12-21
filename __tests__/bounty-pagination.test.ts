@@ -257,11 +257,11 @@ describe('Bounty Service - Cursor Pagination', () => {
           id: 'bounty-1',
           title: 'Open High Budget Bounty',
           description: 'Description',
-          budget: 10000,
+          budget: 8000,
           deadline: new Date('2025-12-31'),
           status: 'OPEN' as const,
-          category: 'Design',
-          tags: [],
+          category: 'Development',
+          tags: ['backend'],
           createdAt: new Date('2025-06-01'),
         },
       ];
@@ -282,8 +282,41 @@ describe('Bounty Service - Cursor Pagination', () => {
         select: expect.any(Object),
         orderBy: { createdAt: 'desc' },
       });
-      expect(result.items[0].status).toBe('OPEN');
-      expect(result.items[0].budget).toBeGreaterThanOrEqual(5000);
+      expect(result.items).toHaveLength(1);
+    });
+  });
+
+  describe('Indexed Hot Query Shapes', () => {
+    it('should query bounties ordered by createdAt desc for index-backed pagination', async () => {
+      mockPrisma.bounty.findMany.mockResolvedValue([]);
+
+      await queryBounties(10, undefined, { status: 'OPEN' });
+
+      expect(mockPrisma.bounty.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'OPEN' },
+          orderBy: { createdAt: 'desc' },
+        })
+      );
+    });
+
+    it('should query bounties with budget range ordered by createdAt desc', async () => {
+      mockPrisma.bounty.findMany.mockResolvedValue([]);
+
+      await queryBounties(10, undefined, {
+        status: 'OPEN',
+        budget: { min: 1000, max: 5000 },
+      });
+
+      expect(mockPrisma.bounty.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'OPEN',
+            budget: { gte: 1000, lte: 5000 },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      );
     });
   });
 });

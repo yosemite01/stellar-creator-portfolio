@@ -43,17 +43,13 @@ import { FontSize, FontWeight, Radius, Spacing } from '../theme/tokens';
 import i18n, { AppLocale, LOCALE_INFO, SUPPORTED_LOCALES } from '../i18n';
 import { useChatTranslation } from '../hooks/useChatTranslation';
 import { useSecureMessaging } from '../messaging/useSecureMessaging';
+import { useConversationMessages, type ChatMessage } from '../hooks/useConversationMessages';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface Message {
-  id: string;
-  text: string;
-  senderId: string;
-  senderName: string;
-  timestamp: Date;
-  status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
-}
+// Messages come from GET /api/messages (issue #1922); see
+// hooks/useConversationMessages.ts. Test fixtures live in __fixtures__/.
+export type Message = ChatMessage;
 
 interface MessagingScreenProps {
   conversationId: string;
@@ -61,51 +57,6 @@ interface MessagingScreenProps {
   recipientName: string;
   onBack?: () => void;
 }
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const MOCK_MESSAGES: Message[] = [
-  {
-    id: '1',
-    text: "Hey! I saw your portfolio and I'm really impressed with your design work.",
-    senderId: 'user-2',
-    senderName: 'Alice Johnson',
-    timestamp: new Date(Date.now() - 3600000),
-    status: 'read',
-  },
-  {
-    id: '2',
-    text: "Thank you! I appreciate that. What kind of project are you working on?",
-    senderId: 'user-1',
-    senderName: 'You',
-    timestamp: new Date(Date.now() - 3500000),
-    status: 'read',
-  },
-  {
-    id: '3',
-    text: "We're building a new fintech app and need help with the UI/UX design. Would you be interested in discussing a potential collaboration?",
-    senderId: 'user-2',
-    senderName: 'Alice Johnson',
-    timestamp: new Date(Date.now() - 3400000),
-    status: 'read',
-  },
-  {
-    id: '4',
-    text: "Absolutely! That sounds exciting. I'd love to learn more about the project scope and timeline.",
-    senderId: 'user-1',
-    senderName: 'You',
-    timestamp: new Date(Date.now() - 3300000),
-    status: 'read',
-  },
-  {
-    id: '5',
-    text: "Perfect! Let me send you the project brief. We're looking to start in the next 2 weeks.",
-    senderId: 'user-2',
-    senderName: 'Alice Johnson',
-    timestamp: new Date(Date.now() - 300000),
-    status: 'delivered',
-  },
-];
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -116,7 +67,16 @@ export function MessagingScreen({
   onBack,
 }: MessagingScreenProps) {
   const { colors, isDark } = useTheme();
-  const [messages, setMessages] = useState<Message[]>(MOCK_MESSAGES);
+  const {
+    messages: history,
+    isLoading: historyLoading,
+    error: historyError,
+    isStale,
+    refetch,
+  } = useConversationMessages(conversationId, currentUserId, recipientName);
+  // Messages sent from this device in this session, shown until the next
+  // history refresh includes them.
+  const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -192,9 +152,16 @@ export function MessagingScreen({
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await refetch();
     setRefreshing(false);
-  }, []);
+  }, [refetch]);
+
+  // History from the API plus local sends not yet in it, oldest first.
+  const allMessages = React.useMemo(() => {
+    const base = history ?? [];
+    const known = new Set(base.map((m) => m.id));
+    return [...base, ...messages.filter((m) => !known.has(m.id))];
+  }, [history, messages]);
 
   const handleLocaleChange = useCallback((locale: AppLocale) => {
     setTranslationLocale(locale);
@@ -272,7 +239,7 @@ export function MessagingScreen({
 
             {/* Translation error */}
             {translation?.error && translation.isVisible && (
-              <Text style={styles.translationError}>{i18n.t('chat.translationFailed')}</Text>
+              <Text style={styles.translationError}>{i18n.t('chat.translationUnavailable')}</Text>
             )}
 
             <View style={styles.messageFooter}>
@@ -446,9 +413,21 @@ export function MessagingScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
+        {historyLoading && !history ? (
+          <View style={[styles.flex, styles.stateCenter]} accessibilityLabel="Loading messages">
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : historyError && !history ? (
+          <View style={[styles.flex, styles.stateCenter]} accessibilityRole="alert">
+            <Text style={{ color: colors.text }}>Couldn't load messages.</Text>
+            <Pressable onPress={handleRefresh} accessibilityRole="button" accessibilityLabel="Retry loading messages">
+              <Text style={{ color: colors.primary, marginTop: Spacing.sm }}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : (
         <FlatList
           ref={flatListRef}
-          data={messages}
+          data={allMessages}
           renderItem={renderMessage}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messagesList}
@@ -463,7 +442,22 @@ export function MessagingScreen({
             />
           }
           ListFooterComponent={renderTypingIndicator}
+          ListHeaderComponent={
+            isStale ? (
+              <Text style={[styles.stateNote, { color: colors.textTertiary }]}>
+                Offline — showing saved messages
+              </Text>
+            ) : null
+          }
+          ListEmptyComponent={
+            <View style={styles.stateCenter}>
+              <Text style={{ color: colors.textSecondary }}>
+                No messages yet. Say hello to {recipientName}!
+              </Text>
+            </View>
+          }
         />
+        )}
 
         {/* Input Bar */}
         <View style={[styles.inputBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
@@ -507,6 +501,16 @@ export function MessagingScreen({
 }
 
 const styles = StyleSheet.create({
+  stateCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  stateNote: {
+    textAlign: 'center',
+    fontSize: FontSize.xs,
+    paddingVertical: Spacing.xs,
+  },
   container: {
     flex: 1,
   },

@@ -18,7 +18,7 @@ import * as PushNotificationIOS from '@react-native-push-notification-ios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { notificationAggregator, RawNotification } from './NotificationAggregator';
-import { API_BASE_URL } from './ApiClient';
+import { WEB_API_BASE_URL } from './ApiClient';
 import { useAuthStore } from '../store/authStore';
 
 // ─── Configuration ────────────────────────────────────────────────────────────
@@ -334,7 +334,7 @@ export class PushNotificationService {
     const platform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/push/register`, {
+      const response = await fetch(`${WEB_API_BASE_URL}/api/push/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

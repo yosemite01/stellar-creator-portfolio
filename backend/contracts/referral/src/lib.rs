@@ -756,6 +756,29 @@ mod test {
             Err(Ok(ReferralError::RefereeIsReferrer))
         );
     }
+
+    #[test]
+    fn test_rejects_self_referral_and_enforces_monthly_limit() {
+        let env = Env::default();
+        let ctx = setup(&env);
+        let referrer = Address::generate(&env);
+
+        assert_eq!(
+            ctx.contract.try_register_referral(&referrer, &referrer, &None),
+            Err(Ok(ReferralError::SelfReferral))
+        );
+
+        for _ in 0..MAX_REFERRALS_PER_MONTH {
+            let referred = Address::generate(&env);
+            ctx.contract.register_referral(&referrer, &referred, &None);
+        }
+
+        let overflow = Address::generate(&env);
+        assert_eq!(
+            ctx.contract.try_register_referral(&referrer, &overflow, &None),
+            Err(Ok(ReferralError::MonthlyLimitReached))
+        );
+    }
 }
 
 // Issue #1719: shared upgrade-timelock conformance tests.

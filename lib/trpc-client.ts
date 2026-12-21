@@ -1,98 +1,14 @@
 /**
- * tRPC Client Configuration for Frontend
- * 
- * Provides type-safe API calls with automatic error handling,
- * loading states, and optimistic updates.
+ * tRPC client for the Next.js app.
+ *
+ * Per ADR 0001 (docs/adr/0001-api-style.md), tRPC is the default API style for
+ * new endpoints consumed by the app. Add new procedures to
+ * `server/api/router.ts` and call them through this client rather than adding
+ * new REST routes under `app/api/**`.
  */
-
 import { createTRPCReact } from '@trpc/react-query';
-import { createTRPCProxyClient, httpBatchLink } from '@trpc/client';
-import { QueryClient } from '@tanstack/react-query';
 import type { AppRouter } from '@/server/api/router';
-
-// ─── tRPC React Hooks ─────────────────────────────────────────────────────────
 
 export const trpc = createTRPCReact<AppRouter>();
 
-// ─── Client Configuration ─────────────────────────────────────────────────────
-
-function getBaseUrl() {
-  if (typeof window !== 'undefined') {
-    // Browser should use relative url
-    return '';
-  }
-  if (process.env.VERCEL_URL) {
-    // SSR should use vercel url
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  // dev SSR should use localhost
-  return `http://localhost:${process.env.PORT ?? 3000}`;
-}
-
-export const trpcClient = trpc.createClient({
-  links: [
-    httpBatchLink({
-      url: `${getBaseUrl()}/api/trpc`,
-      // Add auth headers
-      headers: async () => {
-        const token = typeof window !== 'undefined' 
-          ? localStorage.getItem('auth-token')
-          : null;
-        
-        return token ? { Authorization: `Bearer ${token}` } : {};
-      },
-    }),
-  ],
-});
-
-// ─── Proxy Client for Server-Side Usage ──────────────────────────────────────
-
-export const trpcProxy = createTRPCProxyClient<AppRouter>({
-  links: [
-    httpBatchLink({
-      url: `${getBaseUrl()}/api/trpc`,
-    }),
-  ],
-});
-
-// ─── Query Client with Optimized Defaults ────────────────────────────────────
-
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60 * 1000, // 5 minutes
-      gcTime: 10 * 60 * 1000, // 10 minutes (renamed from cacheTime in React Query v5)
-      retry: (failureCount, error: any) => {
-        // Don't retry on 4xx errors
-        if (error?.data?.httpStatus >= 400 && error?.data?.httpStatus < 500) {
-          return false;
-        }
-        return failureCount < 2;
-      },
-    },
-    mutations: {
-      retry: false,
-    },
-  },
-});
-
-// ─── Utility Hooks ────────────────────────────────────────────────────────────
-
-export function useTrpcErrorHandler() {
-  return {
-    onError: (error: any) => {
-      console.error('tRPC Error:', error);
-      // Could integrate with toast notifications here
-      if (error?.data?.code === 'UNAUTHORIZED') {
-        // Redirect to login, returning here afterwards
-        const login = new URL('/auth/login', window.location.origin);
-        login.searchParams.set('callbackUrl', window.location.pathname);
-        window.location.assign(login.toString());
-      }
-    },
-  };
-}
-
-// ─── Type Exports ─────────────────────────────────────────────────────────────
-
-export type { AppRouter };
+export type TrpcClient = typeof trpc;

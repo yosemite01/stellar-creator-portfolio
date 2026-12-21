@@ -3,26 +3,62 @@ import { prisma } from '@/lib/prisma';
 
 export type { RevokedToken };
 
+const REVOCATION_CACHE_TTL_MS = 30_000;
+
+interface RevocationCacheEntry {
+  revoked: boolean;
+  expiresAt: number;
+}
+
+const revocationCache = new Map<string, RevocationCacheEntry>();
+
+function getCachedRevocation(jti: string): boolean | undefined {
+  const entry = revocationCache.get(jti);
+  if (!entry) {
+    return undefined;
+  }
+  if (entry.expiresAt <= Date.now()) {
+    revocationCache.delete(jti);
+    return undefined;
+  }
+  return entry.revoked;
+}
+
+function setCachedRevocation(jti: string, revoked: boolean): void {
+  revocationCache.set(jti, {
+    revoked,
+    expiresAt: Date.now() + REVOCATION_CACHE_TTL_MS,
+  });
+}
+
 /**
  * Check if a token has been revoked
  * @param jti - Token ID to check
  * @returns boolean - true if token is revoked
  */
 export async function isTokenRevoked(jti: string): Promise<boolean> {
+  const cached = getCachedRevocation(jti);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const revoked = await prisma.revokedToken.findUnique({
     where: { jti },
   });
 
   if (!revoked) {
+    setCachedRevocation(jti, false);
     return false;
   }
 
   // Check if revocation has expired (cleanup old entries)
   if (revoked.exp < new Date()) {
     await prisma.revokedToken.delete({ where: { jti } });
+    setCachedRevocation(jti, false);
     return false;
   }
 
+  setCachedRevocation(jti, true);
   return true;
 }
 
@@ -38,6 +74,7 @@ export async function revokeToken(jti: string, exp: number): Promise<void> {
     update: { exp: expiresAt },
     create: { jti, exp: expiresAt },
   });
+  setCachedRevocation(jti, true);
 }
 
 /**

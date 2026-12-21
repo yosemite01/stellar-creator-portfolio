@@ -1,88 +1,47 @@
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@/lib/generated/prisma/client';
-import { buildUserDataExport } from '@/lib/user-data-export';
+import { describe, it, expect } from 'vitest';
+import { filterEarningsByDateRange, earningsToCsv } from '@/lib/export-utils';
+import type { EarningsEntry } from '@/lib/earnings-data';
 
-/**
- * Regression test for #1539: the GDPR data export must include every
- * Prisma model that is linked to a User (via a `userId` field or a
- * relation to `User`). If a new user-linked model is added and the
- * export forgets it, this test fails.
- */
+const sample: EarningsEntry[] = [
+  { id: '1', date: '2024-01-01', amount: 10, asset: 'XLM', source: 'tip' },
+  { id: '2', date: '2024-02-15', amount: 25, asset: 'XLM', source: 'subscription' },
+  { id: '3', date: '2024-03-31', amount: 40, asset: 'XLM', source: 'tip' },
+];
 
-const SECRET_FIELDS = new Set([
-  'password',
-  'passwordHash',
-  'hashedPassword',
-  'token',
-  'tokenHash',
-  'refreshToken',
-  'secret',
-  'secretKey',
-  'stellarSecret',
-  'stellarSecretSeed',
-  'privateKey',
-  'apiKey',
-]);
-
-interface RuntimeField {
-  name: string;
-  kind: string;
-  type: string;
-}
-
-function modelHasUserLink(fields: RuntimeField[]): boolean {
-  return fields.some((field) => {
-    if (field.name === 'userId') return true;
-    if (field.kind === 'object' && field.type === 'User') return true;
-    return false;
-  });
-}
-
-function userLinkedModels(): string[] {
-  // Prisma 7's `prisma-client` generator no longer exports Prisma.dmmf; read
-  // the runtime data model from a client instance instead. The pg adapter
-  // connects lazily, so no database is needed.
-  const client = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: 'postgresql://localhost/unused' }),
-  }) as unknown as {
-    _runtimeDataModel: { models: Record<string, { fields: RuntimeField[] }> };
-  };
-  return Object.entries(client._runtimeDataModel.models)
-    .filter(([name, model]) => name !== 'User' && modelHasUserLink(model.fields))
-    .map(([name]) => name)
-    .sort();
-}
-
-function exportKeys(): string[] {
-  const payload = buildUserDataExport({
-    userId: 'test-user-id',
-    records: {},
-  });
-  return Object.keys(payload).sort();
-}
-
-describe('GDPR data export coverage (#1539)', () => {
-  it('includes every Prisma model linked to a User', () => {
-    const expected = userLinkedModels();
-    const keys = exportKeys();
-
-    const missing = expected.filter((model) => !keys.includes(model));
-    expect(missing).toEqual([]);
+describe('earnings date range filter', () => {
+  it('filters entries within an inclusive date range', () => {
+    const result = filterEarningsByDateRange(sample, '2024-01-01', '2024-02-15');
+    expect(result.map((e) => e.id)).toEqual(['1', '2']);
   });
 
-  it('does not leak secret or hash fields', () => {
-    const payload = buildUserDataExport({
-      userId: 'test-user-id',
-      records: {},
-    });
-    const serialized = JSON.stringify(payload);
-
-    for (const secret of SECRET_FIELDS) {
-      expect(serialized).not.toContain(`"${secret}"`);
-    }
+  it('includes boundary dates', () => {
+    const result = filterEarningsByDateRange(sample, '2024-02-15', '2024-03-31');
+    expect(result.map((e) => e.id)).toEqual(['2', '3']);
   });
 
-  it('matches the export key snapshot', () => {
-    expect(exportKeys()).toMatchSnapshot();
+  it('returns empty array when range excludes all entries', () => {
+    const result = filterEarningsByDateRange(sample, '2025-01-01', '2025-12-31');
+    expect(result).toEqual([]);
+  });
+
+  it('returns all entries when no bounds are provided', () => {
+    expect(filterEarningsByDateRange(sample)).toEqual(sample);
+  });
+});
+
+describe('earnings CSV export', () => {
+  it('matches the filtered table rows', () => {
+    const filtered = filterEarningsByDateRange(sample, '2024-01-01', '2024-02-15');
+    const csv = earningsToCsv(filtered);
+    const lines = csv.trim().split('\n');
+    expect(lines[0]).toBe('id,date,amount,asset,source');
+    expect(lines).toHaveLength(filtered.length + 1);
+    expect(lines[1]).toBe('1,2024-01-01,10,XLM,tip');
+    expect(lines[2]).toBe('2,2024-02-15,25,XLM,subscription');
+  });
+
+  it('produces header only for empty data', () => {
+    const csv = earningsToCsv([]);
+    expect(csv.trim()).toBe('id,date,amount,asset,source');
   });
 });

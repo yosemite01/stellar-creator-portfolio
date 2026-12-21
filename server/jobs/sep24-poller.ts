@@ -1,80 +1,93 @@
-/**
- * server/jobs/sep24-poller.ts
- *
- * Next.js background job to poll SEP-24 transactions for status updates.
- *
- * This job runs periodically to check transactions in non-terminal states.
- * It's designed to be triggered by a cron scheduler (e.g., cron job, Heroku
- * Scheduler, or AWS CloudWatch Events).
- *
- * Usage:
- *   node server/jobs/sep24-poller.js
- *
- * Environment:
- *   DATABASE_URL - PostgreSQL connection string
- *   SEP24_AUTH_TOKEN - SEP-10 JWT for anchor authentication
- *   SEP24_POLL_INTERVAL - polling interval in milliseconds (default: 60000)
- *   SEP24_BATCH_SIZE - max transactions to poll per run (default: 100)
- */
+import { sep24 } from '@/lib/stellar/sep24';
+import { prisma } from '@/lib/prisma';
 
-const { createPrismaClient } = require('@/lib/prisma')
-const { startSep24Poller } = require('@lib/stellar/sep24-poller')
+const TERMINAL_STATES = new Set(['completed', 'error', 'refunded']);
 
-async function main() {
-  const prisma = createPrismaClient()
-  
-  // Clean up any transactions that are stuck (pollCount > 100)
-  try {
-    const stuck = await prisma.sep24Transaction.updateMany({
-      where: {
-        pollCount: { gte: 100 },
-        status: { notIn: ['completed', 'refunded', 'expired', 'error'] },
-      },
-      data: {
-        status: 'error',
-        message: 'Polling abandoned after 100 attempts',
-        statusHistory: {
-          create: {
-            status: 'error',
-            message: 'Polling abandoned after 100 attempts',
-            metadata: { reason: 'max_polls' },
-          },
-        },
-      },
-    })
+const BASE_INTERVAL_MS = 5_000;
+const MAX_INTERVAL_MS = 5 * 60_000;
+const BACKOFF_FACTOR = 2;
 
-    if (stuck.count > 0) {
-      console.log(`Marked ${stuck.count} transactions as stuck`)
-    }
-  } catch (err) {
-    console.error('Error marking stuck transactions:', err)
-  }
-
-  // Start the poller
-  const stopPoller = await startSep24Poller(prisma, process.env.SEP24_AUTH_TOKEN ?? '', {
-    pollIntervalMs: parseInt(process.env.SEP24_POLL_INTERVAL ?? '60000', 10),
-    batchSize: parseInt(process.env.SEP24_BATCH_SIZE ?? '100', 10),
-  })
-
-  console.log('[sep24-poller] Started. Press Ctrl+C to stop.')
-
-  // Graceful shutdown
-  process.on('SIGTERM', () => {
-    console.log('[sep24-poller] SIGTERM received, shutting down...')
-    stopPoller()
-    prisma.$disconnect()
-    process.exit(0)
-  })
-
-  process.on('SIGINT', () => {
-    console.log('[sep24-poller] SIGINT received, shutting down...')
-    stopPoller()
-    prisma.$disconnect()
-    process.exit(0)
-  })
+interface PollState {
+  attempts: number;
+  nextPollAt: number;
 }
 
-main().catch((err) => {
-  console.error('[sep24-poller] Fatal error:', err)
-  process.exit(1)
-})
+const pollState = new Map<string, PollState>();
+
+export function isTerminalState(status: string): boolean {
+  return TERMINAL_STATES.has(status.toLowerCase());
+}
+
+export function computeNextInterval(attempts: number): number {
+  const interval = BASE_INTERVAL_MS * Math.pow(BACKOFF_FACTOR, attempts);
+  return Math.min(interval, MAX_INTERVAL_MS);
+}
+
+export function resetPollState(transactionId: string): void {
+  pollState.delete(transactionId);
+}
+
+export function getPollState(transactionId: string): PollState | undefined {
+  return pollState.get(transactionId);
+}
+
+async function pollTransaction(transactionId: string): Promise<void> {
+  const state = pollState.get(transactionId) ?? { attempts: 0, nextPollAt: 0 };
+  const now = Date.now();
+
+  if (now < state.nextPollAt) {
+    return;
+  }
+
+  const transaction = await prisma.sep24Transaction.findUnique({
+    where: { id: transactionId },
+  });
+
+  if (!transaction) {
+    pollState.delete(transactionId);
+    return;
+  }
+
+  if (isTerminalState(transaction.status)) {
+    pollState.delete(transactionId);
+    return;
+  }
+
+  try {
+    const updated = await sep24.getTransaction(transaction.anchorTransactionId);
+
+    if (updated && updated.status !== transaction.status) {
+      await prisma.sep24Transaction.update({
+        where: { id: transactionId },
+        data: { status: updated.status },
+      });
+    }
+
+    if (updated && isTerminalState(updated.status)) {
+      pollState.delete(transactionId);
+      return;
+    }
+
+    state.attempts += 1;
+    state.nextPollAt = Date.now() + computeNextInterval(state.attempts);
+    pollState.set(transactionId, state);
+  } catch (error) {
+    state.attempts += 1;
+    state.nextPollAt = Date.now() + computeNextInterval(state.attempts);
+    pollState.set(transactionId, state);
+    console.error(`[sep24-poller] failed to poll ${transactionId}:`, error);
+  }
+}
+
+export async function runSep24Poller(): Promise<void> {
+  const pending = await prisma.sep24Transaction.findMany({
+    where: {
+      status: { notIn: Array.from(TERMINAL_STATES) },
+    },
+    select: { id: true },
+  });
+
+  for (const { id } of pending) {
+    await pollTransaction(id);
+  }
+}

@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { SwapSession } from '@/lib/generated/prisma/client'
-import { createSwapSession, cleanupExpiredSessions } from '@/lib/swap/cross-chain-service'
+import {
+  createSwapSession,
+  cleanupExpiredSessions,
+  getSwapQuoteProvider,
+  SwapUnavailableError,
+} from '@/lib/swap/cross-chain-service'
 
 /**
  * POST /api/swaps — initiate a cross-chain swap.
@@ -43,6 +48,15 @@ export async function POST(request: NextRequest) {
 
   const { fromChain, toChain, fromAmount, slippageBps = 50 } = parsed.data
 
+  // Feature flag (#1917): without a real quote source there is no quote.
+  const quoteProvider = getSwapQuoteProvider()
+  if (!quoteProvider) {
+    return NextResponse.json(
+      { error: 'Cross-chain swaps are currently unavailable', code: 'SWAPS_DISABLED' },
+      { status: 503 },
+    )
+  }
+
   // Validate chains
   const validChains = ['stellar', 'ethereum', 'polygon', 'arbitrum']
   if (!validChains.includes(fromChain) || !validChains.includes(toChain)) {
@@ -52,9 +66,9 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // Validate amounts
+  // Validate amounts (plain decimal string, > 0)
   const amountNum = parseFloat(fromAmount)
-  if (isNaN(amountNum) || amountNum <= 0) {
+  if (!/^\d+(\.\d+)?$/.test(fromAmount) || isNaN(amountNum) || amountNum <= 0) {
     return NextResponse.json(
       { error: 'Amount must be a positive number' },
       { status: 400 },
@@ -95,13 +109,22 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Create new session
-    const swapSession = await createSwapSession(
-      db,
-      { fromChain, toChain, fromAmount, slippageBps },
-      session.user.id,
-      300, // 5 minute expiry
-    )
+    // Create new session from a real quote
+    let swapSession
+    try {
+      swapSession = await createSwapSession(
+        db,
+        { fromChain, toChain, fromAmount, slippageBps },
+        session.user.id,
+        300, // 5 minute expiry
+        quoteProvider,
+      )
+    } catch (err) {
+      if (err instanceof SwapUnavailableError) {
+        return NextResponse.json({ error: err.message, code: 'QUOTE_UNAVAILABLE' }, { status: 503 })
+      }
+      throw err
+    }
 
     return NextResponse.json({
       sessionId: swapSession.id,

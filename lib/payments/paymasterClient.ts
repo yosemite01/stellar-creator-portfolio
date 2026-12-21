@@ -33,6 +33,27 @@ export interface SmartWalletInterface {
 }
 
 /**
+ * Thrown when the platform refuses to sponsor a transaction because the
+ * requesting user has exceeded their daily sponsorship cap.
+ */
+export class SponsorshipCapExceededError extends Error {
+  readonly code = 'SPONSORSHIP_CAP_EXCEEDED';
+  readonly userId: string;
+  readonly limit: number;
+  readonly used: number;
+
+  constructor(userId: string, limit: number, used: number) {
+    super(
+      `Daily sponsorship cap exceeded for user ${userId}: ${used}/${limit}`,
+    );
+    this.name = 'SponsorshipCapExceededError';
+    this.userId = userId;
+    this.limit = limit;
+    this.used = used;
+  }
+}
+
+/**
  * Submit a signed XDR transaction via the platform paymaster relay.
  * The relay adds a fee-bump so the user pays nothing.
  *
@@ -46,10 +67,16 @@ export async function sponsorTransaction(
   try {
     return await _submitToRelay(PRIMARY_RELAY_URL, signedXdr);
   } catch (primaryErr) {
+    if (primaryErr instanceof SponsorshipCapExceededError) {
+      throw primaryErr;
+    }
     console.warn('[Paymaster] Primary relay failed, trying fallback', primaryErr);
     try {
       return await _submitToRelay(FALLBACK_RELAY_URL, signedXdr);
     } catch (fallbackErr) {
+      if (fallbackErr instanceof SponsorshipCapExceededError) {
+        throw fallbackErr;
+      }
       throw new Error(
         `Transaction submission failed on both relays: ${(fallbackErr as Error).message}`,
       );
@@ -69,6 +96,19 @@ async function _submitToRelay(
 
   if (!res.ok) {
     const body = await res.text().catch(() => res.statusText);
+    if (res.status === 429) {
+      let parsed: { userId?: string; limit?: number; used?: number } = {};
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        // Non-JSON body; fall through with defaults.
+      }
+      throw new SponsorshipCapExceededError(
+        parsed.userId ?? 'unknown',
+        parsed.limit ?? 0,
+        parsed.used ?? 0,
+      );
+    }
     throw new Error(`Relay ${url} responded ${res.status}: ${body}`);
   }
 
@@ -86,6 +126,7 @@ export function friendlyTxStatus(status: string): string {
     success: 'Transaction confirmed!',
     failed: 'Something went wrong. Please try again.',
     timeout: 'This is taking longer than expected. Please check back shortly.',
+    'cap-exceeded': 'You have reached today\'s transaction limit. Please try again tomorrow.',
   };
   return map[status] ?? 'Transaction submitted.';
 }
