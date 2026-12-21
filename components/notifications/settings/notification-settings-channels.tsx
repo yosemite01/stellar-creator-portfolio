@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Smartphone, Chrome, Mail, ToggleLeft, ToggleRight } from 'lucide-react';
+import { Smartphone, Mail, ToggleLeft, ToggleRight } from 'lucide-react';
+import { Chrome } from '@/components/icons/brand-icons';
 
 export type NotificationChannel = 'firebase' | 'onesignal' | 'browser' | 'email';
 

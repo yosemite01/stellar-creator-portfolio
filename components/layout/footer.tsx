@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Linkedin, Twitter } from 'lucide-react';
+import { Linkedin, Twitter } from '@/components/icons/brand-icons';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();

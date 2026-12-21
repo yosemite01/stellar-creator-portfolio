@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { Creator } from '@/lib/services/creators-data';
-import { ArrowRight, Linkedin, Twitter } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { Linkedin, Twitter } from '@/components/icons/brand-icons';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import { buildOptimizationProps, buildSizes } from '@/lib/utils/image-utils';
