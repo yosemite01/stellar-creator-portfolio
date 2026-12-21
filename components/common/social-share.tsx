@@ -1,6 +1,7 @@
 'use client';
 
-import { Share2, Twitter, Linkedin, Link2, Check } from 'lucide-react';
+import { Share2, Link2, Check } from 'lucide-react';
+import { Twitter, Linkedin } from '@/components/icons/brand-icons';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,

@@ -1,6 +1,6 @@
 'use client';
 
-import { Linkedin, Twitter } from 'lucide-react';
+import { Linkedin, Twitter } from '@/components/icons/brand-icons';
 import { getAvatarInitials } from '@/lib/utils';
 
 interface TeamMember {

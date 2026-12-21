@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Check, Twitter, Linkedin, Share2 } from 'lucide-react';
+import { Copy, Check, Share2 } from 'lucide-react';
+import { Twitter, Linkedin } from '@/components/icons/brand-icons';
 import { Button } from '@/components/ui/button';
 
 interface ReferralWidgetProps {
