@@ -8,28 +8,28 @@ import { Buffer } from 'buffer';
  * existing variant, only append. See docs/contracts.md for the full table.
  */
 export const FreelancerError = {
-  1 : { message: "AlreadyInitialized" },
-  2 : { message: "NotInitialized" },
-  3 : { message: "NotRegistered" },
-  4 : { message: "InvalidRating" },
-  5 : { message: "IdentityNotFound" },
-  6 : { message: "Unauthorized" },
+  1 : { message: 'AlreadyInitialized' },
+  2 : { message: 'NotInitialized' },
+  3 : { message: 'NotRegistered' },
+  4 : { message: 'InvalidRating' },
+  5 : { message: 'IdentityNotFound' },
+  6 : { message: 'Unauthorized' },
   /**
    * Escrow / review source contract not configured (#1726).
    */
-  7 : { message: "SourceNotConfigured" },
+  7 : { message: 'SourceNotConfigured' },
   /**
    * The escrow was not released to this freelancer (#1726).
    */
-  8 : { message: "EscrowNotReleased" },
+  8 : { message: 'EscrowNotReleased' },
   /**
    * The escrow release has already been credited (#1726).
    */
-  9 : { message: "AlreadyCredited" },
+  9 : { message: 'AlreadyCredited' },
   /**
    * Stats for this profile were already migrated (#1726).
    */
-  10 : { message: "AlreadyMigrated" }
+  10 : { message: 'AlreadyMigrated' }
 }
 
 /**
@@ -67,27 +67,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: "Unauthorized" },
+  900 : { message: 'Unauthorized' },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: "NoPendingUpgrade" },
+  901 : { message: 'NoPendingUpgrade' },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: "TimelockNotElapsed" },
+  902 : { message: 'TimelockNotElapsed' },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: "NoPendingAdmin" },
+  903 : { message: 'NoPendingAdmin' },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: "NotPendingAdmin" },
+  904 : { message: 'NotPendingAdmin' },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: "SameAdmin" }
+  905 : { message: 'SameAdmin' }
 }
 
 /**

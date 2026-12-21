@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useEscrowEvents } from "@/lib/websocket/use-escrow-events";
-import { projectEscrowEvent, type EscrowRow } from "@/lib/escrow/event-projection";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEscrowEvents } from '@/lib/websocket/use-escrow-events';
+import { projectEscrowEvent, type EscrowRow } from '@/lib/escrow/event-projection';
 
 export default function EscrowsPage() {
   const [rows, setRows] = useState<EscrowRow[]>([]);
@@ -19,14 +19,14 @@ export default function EscrowsPage() {
 
   const connectionLabel = useMemo(() => {
     switch (status) {
-      case "open":
-        return "Live";
-      case "reconnecting":
-        return "Reconnecting…";
-      case "closed":
-        return "Disconnected";
+      case 'open':
+        return 'Live';
+      case 'reconnecting':
+        return 'Reconnecting…';
+      case 'closed':
+        return 'Disconnected';
       default:
-        return "Connecting…";
+        return 'Connecting…';
     }
   }, [status]);
 

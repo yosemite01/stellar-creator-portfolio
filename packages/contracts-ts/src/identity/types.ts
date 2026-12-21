@@ -6,12 +6,12 @@ import { Buffer } from 'buffer';
  * `Error(Contract, #n)`; never renumber, only append.
  */
 export const KycError = {
-  101 : { message: "NotInitialized" },
-  102 : { message: "Unauthorized" },
-  103 : { message: "IssuerNotFound" },
-  104 : { message: "IssuerRevoked" },
-  105 : { message: "InvalidTtl" },
-  106 : { message: "AttestationNotFound" }
+  101 : { message: 'NotInitialized' },
+  102 : { message: 'Unauthorized' },
+  103 : { message: 'IssuerNotFound' },
+  104 : { message: 'IssuerRevoked' },
+  105 : { message: 'InvalidTtl' },
+  106 : { message: 'AttestationNotFound' }
 }
 
 /**
@@ -93,10 +93,10 @@ export interface KycAttestation {
  * NONE=0  VERIFIED=1  TRUSTED=2  ELITE=3
  */
  export type VerificationTier =
-  { tag: "None"; values: void } |
-  { tag: "Verified"; values: void } |
-  { tag: "Trusted"; values: void } |
-  { tag: "Elite"; values: void };
+  { tag: 'None'; values: void } |
+  { tag: 'Verified'; values: void } |
+  { tag: 'Trusted'; values: void } |
+  { tag: 'Elite'; values: void };
 
 /**
  * Errors raised by the shared upgrade/admin helpers.
@@ -108,27 +108,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: "Unauthorized" },
+  900 : { message: 'Unauthorized' },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: "NoPendingUpgrade" },
+  901 : { message: 'NoPendingUpgrade' },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: "TimelockNotElapsed" },
+  902 : { message: 'TimelockNotElapsed' },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: "NoPendingAdmin" },
+  903 : { message: 'NoPendingAdmin' },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: "NotPendingAdmin" },
+  904 : { message: 'NotPendingAdmin' },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: "SameAdmin" }
+  905 : { message: 'SameAdmin' }
 }
 
 /**

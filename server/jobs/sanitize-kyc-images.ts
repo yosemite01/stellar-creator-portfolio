@@ -125,7 +125,7 @@ async function sanitizeBatch(batchSize: number, cursor?: string) {
     }
   }
 
-  console.log(`\nSanitization complete.`);
+  console.log('\nSanitization complete.');
   console.log(`  Processed: ${uploads.length} uploads`);
   console.log(`  Sanitized: ${sanitizedCount}`);
   console.log(`  Failed: ${failedCount}`);
@@ -163,7 +163,7 @@ async function main() {
     console.log(`\nSanitization job complete. Next cursor: ${nextCursor || 'done'}`);
     process.exit(0);
   } catch (error) {
-    console.error(`Sanitization job failed:`, (error instanceof Error ? error.message : String(error)));
+    console.error('Sanitization job failed:', (error instanceof Error ? error.message : String(error)));
     process.exit(1);
   }
 }

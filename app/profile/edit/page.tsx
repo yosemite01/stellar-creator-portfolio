@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { sanitizeRichText } from "@/lib/rich-text/sanitize";
+import { useState } from 'react';
+import { sanitizeRichText } from '@/lib/rich-text/sanitize';
 
 export default function ProfileEditPage() {
-  const [bio, setBio] = useState("");
+  const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -14,17 +14,17 @@ export default function ProfileEditPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
+      const response = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bio: sanitizeRichText(bio) }),
       });
 
       if (!response.ok) {
-        throw new Error("Failed to save profile");
+        throw new Error('Failed to save profile');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save profile");
+      setError(err instanceof Error ? err.message : 'Failed to save profile');
     } finally {
       setSaving(false);
     }
@@ -52,7 +52,7 @@ export default function ProfileEditPage() {
           disabled={saving}
           className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
         >
-          {saving ? "Saving..." : "Save"}
+          {saving ? 'Saving...' : 'Save'}
         </button>
       </form>
     </main>

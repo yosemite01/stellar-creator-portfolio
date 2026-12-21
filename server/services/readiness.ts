@@ -1,9 +1,9 @@
 import { prisma } from '@/lib/prisma';
 import { getRedisClient } from '@/lib/storage/redis';
 
-export type DependencyCriticality = "critical" | "optional";
+export type DependencyCriticality = 'critical' | 'optional';
 
-export type DependencyStatus = "up" | "down";
+export type DependencyStatus = 'up' | 'down';
 
 export interface DependencyCheck {
   name: string;
@@ -30,20 +30,20 @@ export interface ReadinessResult {
  * out of rotation; instead the service reports a degraded state.
  */
 export const DEPENDENCY_CRITICALITY: Record<string, DependencyCriticality> = {
-  database: "critical",
-  redis: "optional",
+  database: 'critical',
+  redis: 'optional',
 };
 
 export function classifyDependency(name: string): DependencyCriticality {
-  return DEPENDENCY_CRITICALITY[name] ?? "critical";
+  return DEPENDENCY_CRITICALITY[name] ?? 'critical';
 }
 
 async function runCheck(dep: DependencyCheck): Promise<DependencyResult> {
-  let status: DependencyStatus = "down";
+  let status: DependencyStatus = 'down';
   try {
-    status = (await dep.check()) ? "up" : "down";
+    status = (await dep.check()) ? 'up' : 'down';
   } catch {
-    status = "down";
+    status = 'down';
   }
   return {
     name: dep.name,
@@ -65,10 +65,10 @@ export async function checkReadiness(
   const results = await Promise.all(dependencies.map(runCheck));
 
   const criticalDown = results.some(
-    (r) => r.criticality === "critical" && r.status === "down",
+    (r) => r.criticality === 'critical' && r.status === 'down',
   );
   const optionalDown = results.some(
-    (r) => r.criticality === "optional" && r.status === "down",
+    (r) => r.criticality === 'optional' && r.status === 'down',
   );
 
   return {

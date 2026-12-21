@@ -1,11 +1,11 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 export const ONBOARDING_STEPS = [
-  "welcome",
-  "profile",
-  "portfolio",
-  "review",
-  "complete",
+  'welcome',
+  'profile',
+  'portfolio',
+  'review',
+  'complete',
 ] as const;
 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -31,7 +31,7 @@ export type UpdateOnboardingProgressInput = z.infer<
 >;
 
 export const DEFAULT_ONBOARDING_PROGRESS: OnboardingProgress = {
-  currentStep: "welcome",
+  currentStep: 'welcome',
   skippedSteps: [],
   completed: false,
 };
@@ -65,7 +65,7 @@ export function applyOnboardingProgressUpdate(
 
 export function getResumeStep(progress: OnboardingProgress): OnboardingStep {
   if (progress.completed) {
-    return "complete";
+    return 'complete';
   }
   return progress.currentStep;
 }

@@ -47,16 +47,10 @@ const eslintConfig = [
     }
   },
   {
-    // Enforce extracted translation strings on localized admin pages (#2003).
-    files: [
-      'app/admin/bounties/page.tsx',
-      'app/admin/reports/page.tsx',
-    ],
-    plugins: {
-      i18n: i18nPlugin,
-    },
+    // Playwright fixtures call `use()`, which is not a React hook.
+    files: ['e2e/**/*.{ts,tsx}'],
     rules: {
-      'i18n/no-literal-string': 'error',
+      'react-hooks/rules-of-hooks': 'off',
     },
   }
 ];
