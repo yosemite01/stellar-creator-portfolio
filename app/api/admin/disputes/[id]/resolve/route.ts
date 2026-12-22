@@ -9,6 +9,7 @@ import {
   type MilestoneResolution,
 } from '@/server/services/escrow-milestones';
 import { notifyMilestoneDisputeResolved } from '@/server/services/event-notifications';
+import { requestIdHeaders, withRequestId } from '@/lib/request-id-middleware';
 
 const RESOLUTIONS = ['release_to_freelancer', 'refund_to_creator', 'split_50_50'] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
@@ -37,7 +38,7 @@ const resolveSchema = z
  * 2. Updating the Dispute record in the DB
  * 3. Writing an AuditLog entry
  */
-export async function POST(
+async function handlePost(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -172,7 +173,7 @@ export async function POST(
   try {
     const resp = await fetch(`${apiBase}/api/escrow/${dispute.escrowId}/resolve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: requestIdHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ resolution, splitAmounts: splitAmounts ?? null }),
     });
     if (resp.ok) {
@@ -216,3 +217,5 @@ export async function POST(
 
   return NextResponse.json({ ok: true, resolution, onChainTxId });
 }
+
+export const POST = withRequestId(handlePost);

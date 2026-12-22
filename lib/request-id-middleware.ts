@@ -25,8 +25,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { runWithRequestId } from '@/lib/request-context';
+import { getRequestId, runWithRequestId } from '@/lib/request-context';
 import { configureSentryRequestId } from '@/lib/sentry-request-id';
+
+/** Header used to carry the request ID between Next.js and the Rust services. */
+export const REQUEST_ID_HEADER = 'x-request-id';
 
 /** Generate a UUID-v4-like ID without importing the `uuid` package. */
 function generateId(): string {
@@ -49,19 +52,33 @@ export function resolveRequestId(headerValue: string | null | undefined): string
   return generateId();
 }
 
-type RouteHandler = (
-  req: NextRequest,
-  ctx?: unknown,
-) => Promise<NextResponse> | NextResponse;
+/**
+ * Build outbound headers that carry the current request ID to a downstream
+ * service (e.g. the Rust API). Must be called inside a `withRequestId()`
+ * context; outside one, the headers are returned without an ID.
+ */
+export function requestIdHeaders(init?: HeadersInit): Headers {
+  const headers = new Headers(init);
+  const requestId = getRequestId();
+  if (requestId && !headers.has(REQUEST_ID_HEADER)) {
+    headers.set(REQUEST_ID_HEADER, requestId);
+  }
+  return headers;
+}
 
 /**
  * Higher-order function that wraps a Next.js Route Handler with request-ID
  * propagation. The handler receives the original request unmodified; the ID
  * is injected into the response header and async context automatically.
+ *
+ * Generic over the route context so typed handlers such as
+ * `(req, { params }: { params: Promise<{ id: string }> })` keep their types.
  */
-export function withRequestId(handler: RouteHandler): RouteHandler {
-  return async (req: NextRequest, ctx?: unknown): Promise<NextResponse> => {
-    const requestId = resolveRequestId(req.headers.get('x-request-id'));
+export function withRequestId<C = unknown>(
+  handler: (req: NextRequest, ctx: C) => Promise<NextResponse> | NextResponse,
+): (req: NextRequest, ctx: C) => Promise<NextResponse> {
+  return async (req: NextRequest, ctx: C): Promise<NextResponse> => {
+    const requestId = resolveRequestId(req.headers.get(REQUEST_ID_HEADER));
 
     return runWithRequestId(requestId, async () => {
       // Attach to Sentry scope for this request so every captured event
@@ -71,7 +88,7 @@ export function withRequestId(handler: RouteHandler): RouteHandler {
       const response = await handler(req, ctx);
 
       // Echo the ID back so clients can log it alongside any error UI.
-      response.headers.set('x-request-id', requestId);
+      response.headers.set(REQUEST_ID_HEADER, requestId);
 
       return response;
     });
