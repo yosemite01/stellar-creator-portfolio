@@ -31,8 +31,8 @@ export const PLATFORM_FEE_CAP = 500;
 export interface FeeConfig {
   /** Platform fee in basis points (0-1000). */
   feeBps: number;
-  /** Maximum platform fee in token units. */
-  feeCap: number;
+  /** Maximum platform fee in token units (stroops). */
+  feeCap: number | bigint;
 }
 
 /**
@@ -51,37 +51,43 @@ export function assertValidFeeBps(feeBps: number): void {
 }
 
 /**
+ * Convert an amount to integer stroops as a bigint. `bigint` input is used
+ * as-is so values above 2^53 stay exact; `number` input is truncated.
+ */
+function toStroops(amount: number | bigint): bigint {
+  return typeof amount === 'bigint' ? amount : BigInt(Math.trunc(amount));
+}
+
+/**
  * Compute platform fee in integer token units (stroops).
- * 
+ *
  * Mirrors `compute_fee(amount: i128, fee_bps: u32) -> i128` in
  * `backend/contracts/core/src/fee.rs`.
- * 
+ *
  * Uses **integer truncation** (floor division) which matches Rust's i128
- * division behavior: `(amount * fee_bps) / 10_000`.
+ * division behavior: `(amount * fee_bps) / 10_000`. Exact for any bigint
+ * amount; returns bigint so no precision is lost above 2^53.
  */
-export function computeFee(amount: number | bigint, feeBps: number = PLATFORM_FEE_BPS): number {
+export function computeFee(amount: number | bigint, feeBps: number = PLATFORM_FEE_BPS): bigint {
   assertValidFeeBps(feeBps);
-  const amtBig = BigInt(Math.trunc(Number(amount)));
-  const bpsBig = BigInt(feeBps);
   // Integer truncation matches Rust: (amount * fee_bps) / 10_000
-  const feeBig = (amtBig * bpsBig) / 10_000n;
-  return Number(feeBig);
+  return (toStroops(amount) * BigInt(feeBps)) / 10_000n;
 }
 
 /**
  * Compute net amount after platform fee in integer token units (stroops).
- * 
+ *
  * Mirrors `compute_net(amount: i128, fee_bps: u32) -> i128` in
  * `backend/contracts/core/src/fee.rs`.
  */
-export function computeNet(amount: number | bigint, feeBps: number = PLATFORM_FEE_BPS): number {
-  const fee = computeFee(amount, feeBps);
-  return Number(amount) - fee;
+export function computeNet(amount: number | bigint, feeBps: number = PLATFORM_FEE_BPS): bigint {
+  const amountBig = toStroops(amount);
+  return amountBig - computeFee(amountBig, feeBps);
 }
 
 /**
  * Compute platform fee with cap, matching escrow contract behavior.
- * 
+ *
  * Mirrors `platform_fee` in `backend/contracts/escrow/src/lib.rs`:
  *   let raw = amount * fee_bps / 10_000;
  *   if raw > fee_cap { fee_cap } else { raw }
@@ -89,11 +95,12 @@ export function computeNet(amount: number | bigint, feeBps: number = PLATFORM_FE
 export function computePlatformFeeWithCap(
   amount: number | bigint,
   feeBps: number,
-  feeCap: number,
-): number {
+  feeCap: number | bigint,
+): bigint {
   assertValidFeeBps(feeBps);
   const rawFee = computeFee(amount, feeBps);
-  return Math.min(rawFee, Math.trunc(Number(feeCap)));
+  const capBig = toStroops(feeCap);
+  return rawFee > capBig ? capBig : rawFee;
 }
 
 /** Stellar base network fee per operation in XLM. */
@@ -118,12 +125,15 @@ export interface FeeBreakdown {
  * Uses **integer truncation** to match the Rust contract exactly:
  *   fee = floor((grossAmount * feeBps) / 10_000)
  *
- * @param grossAmount - The total amount being deposited (in token units, e.g. USDC).
+ * Fee math runs on exact integer stroops (bigint); the result is converted to
+ * `number` only for display, so pass a bigint for amounts above 2^53.
+ *
+ * @param grossAmount - The total amount being deposited (in stroops).
  * @param feeConfig - Optional fee configuration (defaults to 2.5% with 500 cap).
  * @param operationCount - Number of Stellar operations in the transaction (default 1).
  */
 export function calculateFees(
-  grossAmount: number,
+  grossAmount: number | bigint,
   feeConfig: FeeConfig = { feeBps: PLATFORM_FEE_BPS, feeCap: PLATFORM_FEE_CAP },
   operationCount = 1,
 ): FeeBreakdown {
@@ -137,15 +147,21 @@ export function calculateFees(
     };
   }
 
-  // Integer truncation matches Rust contract:
-  // compute_fee(amount, fee_bps) -> (amount * fee_bps) / 10_000
-  const rawFee = computeFee(grossAmount, feeConfig.feeBps);
-  const platformFee = Math.min(rawFee, feeConfig.feeCap);
-  const netAmount = grossAmount - platformFee;
+  const grossBig = toStroops(grossAmount);
+  // Matches Rust contract: min(compute_fee(amount, fee_bps), fee_cap)
+  const platformFeeBig = computePlatformFeeWithCap(grossBig, feeConfig.feeBps, feeConfig.feeCap);
+  const netBig = grossBig - platformFeeBig;
   const networkFeeXlm = NETWORK_FEE_XLM * operationCount;
-  const effectiveRate = ((platformFee / grossAmount) * 100).toFixed(2) + '%';
+  const effectiveRate = ((Number(platformFeeBig) / Number(grossBig)) * 100).toFixed(2) + '%';
 
-  return { grossAmount, platformFee, netAmount, networkFeeXlm, effectiveRate };
+  // Display units only: convert from exact bigint stroops at the edge.
+  return {
+    grossAmount: Number(grossBig),
+    platformFee: Number(platformFeeBig),
+    netAmount: Number(netBig),
+    networkFeeXlm,
+    effectiveRate,
+  };
 }
 
 /**

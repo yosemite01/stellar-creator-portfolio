@@ -37,34 +37,39 @@ describe('Fee Calculator', () => {
       for (const v of feeVectors) {
         const fee = computeFee(v.amount, v.feeBps);
         expect(fee).toBe(
-          v.expectedFee,
+          BigInt(v.expectedFee),
           `Fee mismatch for amount ${v.amount} and bps ${v.feeBps}: got ${fee}, expected ${v.expectedFee}`,
         );
       }
     });
 
     it('computes zero fee for zero amount', () => {
-      expect(computeFee(0, 250)).toBe(0);
-      expect(computeFee(0n, 250)).toBe(0);
+      expect(computeFee(0, 250)).toBe(0n);
+      expect(computeFee(0n, 250)).toBe(0n);
     });
 
     it('computes fee at maximum rate (10%)', () => {
-      expect(computeFee(10000, 1000)).toBe(1000);
-      expect(computeFee(100000n, 1000)).toBe(10000);
+      expect(computeFee(10000, 1000)).toBe(1000n);
+      expect(computeFee(100000n, 1000)).toBe(10000n);
     });
 
     it('truncates fractional fees (floor division)', () => {
       // 39 * 250 / 10000 = 0.975 → floor = 0
-      expect(computeFee(39, 250)).toBe(0);
+      expect(computeFee(39, 250)).toBe(0n);
       // 40 * 250 / 10000 = 1.0 → floor = 1
-      expect(computeFee(40, 250)).toBe(1);
+      expect(computeFee(40, 250)).toBe(1n);
       // 79 * 250 / 10000 = 1.975 → floor = 1
-      expect(computeFee(79, 250)).toBe(1);
+      expect(computeFee(79, 250)).toBe(1n);
     });
 
     it('works with BigInt input', () => {
-      expect(computeFee(1000n, 250)).toBe(25);
-      expect(computeFee(20000n, 250)).toBe(500);
+      expect(computeFee(1000n, 250)).toBe(25n);
+      expect(computeFee(20000n, 250)).toBe(500n);
+    });
+
+    it('stays exact above 2^53 stroops', () => {
+      const amount = 2n ** 60n;
+      expect(computeFee(amount, 250)).toBe((amount * 250n) / 10_000n);
     });
 
     it('throws error for invalid fee rate (too high)', () => {
@@ -88,26 +93,26 @@ describe('Fee Calculator', () => {
 
   describe('computeNet', () => {
     it('computes net correctly', () => {
-      expect(computeNet(1000, 250)).toBe(975);
-      expect(computeNet(10000, 250)).toBe(9750);
+      expect(computeNet(1000, 250)).toBe(975n);
+      expect(computeNet(10000, 250)).toBe(9750n);
     });
 
     it('works with BigInt', () => {
-      expect(computeNet(1000n, 250)).toBe(975);
+      expect(computeNet(1000n, 250)).toBe(975n);
     });
   });
 
   describe('computePlatformFeeWithCap', () => {
     it('applies cap correctly', () => {
       // At 2.5%, cap of 500 kicks in at amount = 20000
-      expect(computePlatformFeeWithCap(19999, 250, 500)).toBe(499);
-      expect(computePlatformFeeWithCap(20000, 250, 500)).toBe(500);
-      expect(computePlatformFeeWithCap(30000, 250, 500)).toBe(500);
-      expect(computePlatformFeeWithCap(10000000, 250, 500)).toBe(500);
+      expect(computePlatformFeeWithCap(19999, 250, 500)).toBe(499n);
+      expect(computePlatformFeeWithCap(20000, 250, 500)).toBe(500n);
+      expect(computePlatformFeeWithCap(30000, 250, 500)).toBe(500n);
+      expect(computePlatformFeeWithCap(10000000, 250, 500)).toBe(500n);
     });
 
     it('does not apply cap when below threshold', () => {
-      expect(computePlatformFeeWithCap(1000, 250, 500)).toBe(25);
+      expect(computePlatformFeeWithCap(1000, 250, 500)).toBe(25n);
     });
   });
 
