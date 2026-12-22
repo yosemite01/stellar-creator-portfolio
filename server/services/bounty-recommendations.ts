@@ -13,12 +13,14 @@ import type { PrismaClient } from '@/lib/generated/prisma/client';
 import { z } from 'zod';
 import {
   assignStrategy,
+  buildCanonicalizer,
   rankBountiesForCreator,
   type BountyFeatures,
   type CreatorFeatures,
 } from '@/lib/matching-engine';
-import { SKILLS_TAXONOMY } from '@/lib/skills-taxonomy';
 import { HttpError } from '@/server/api/http';
+
+export { buildCanonicalizer };
 
 type Db = PrismaClient;
 
@@ -32,30 +34,6 @@ export const recommendationFeedbackSchema = z
     score: z.number().min(0).max(100).optional(),
   })
   .strict();
-
-/** lower-cased alias or name -> canonical display name */
-export type SkillCanonicalizer = (term: string) => string;
-
-export function buildCanonicalizer(
-  synonyms: Array<{ skillId: string; synonym: string }> = [],
-): SkillCanonicalizer {
-  const map = new Map<string, string>();
-  const byId = new Map<string, string>();
-  for (const s of SKILLS_TAXONOMY) {
-    byId.set(s.id, s.name);
-    map.set(s.id.toLowerCase(), s.name);
-    map.set(s.name.toLowerCase(), s.name);
-    for (const a of s.aliases) map.set(a.toLowerCase(), s.name);
-  }
-  for (const { skillId, synonym } of synonyms) {
-    const canonical = byId.get(skillId) ?? skillId;
-    map.set(synonym.toLowerCase().trim(), canonical);
-  }
-  return (term: string) => {
-    const t = term.trim();
-    return map.get(t.toLowerCase()) ?? t;
-  };
-}
 
 function uniq(values: string[]) {
   return Array.from(new Set(values.filter(Boolean)));

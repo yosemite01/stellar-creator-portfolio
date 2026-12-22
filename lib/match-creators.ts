@@ -12,8 +12,10 @@ import { prisma } from '@/lib/prisma';
 import {
   rankCreatorsForBounty,
   assignStrategy,
+  buildCanonicalizer,
   type BountyFeatures,
   type CreatorFeatures,
+  type SkillCanonicalizer,
 } from '@/lib/matching-engine';
 
 /** Default number of top creators to surface / notify per bounty. */
@@ -41,14 +43,14 @@ type BountyRow = {
   creatorId: string;
 };
 
-function toBountyFeatures(b: BountyRow): BountyFeatures {
+function toBountyFeatures(b: BountyRow, canon: SkillCanonicalizer): BountyFeatures {
   return {
     id: b.id,
     title: b.title,
     description: b.description,
     budget: b.budget,
     category: b.category,
-    tags: b.tags,
+    tags: Array.from(new Set(b.tags.map(canon).filter(Boolean))),
   };
 }
 
@@ -67,29 +69,35 @@ const CREATOR_SELECT = {
   projectRateMax: true,
 } as const;
 
-function toCreatorFeatures(p: {
-  id: string;
-  userId: string;
-  displayName: string;
-  bio: string | null;
-  discipline: string | null;
-  skills: string[];
-  rating: number;
-  completedProjects: number;
-  acceptingWork: boolean;
-  hourlyRate: number | null;
-  projectRateMin: number | null;
-  projectRateMax: number | null;
-}): CreatorFeatures {
+function toCreatorFeatures(
+  p: {
+    id: string;
+    userId: string;
+    displayName: string;
+    bio: string | null;
+    discipline: string | null;
+    skills: string[];
+    rating: number;
+    completedProjects: number;
+    acceptingWork: boolean;
+    hourlyRate: number | null;
+    projectRateMin: number | null;
+    projectRateMax: number | null;
+  },
+  canon: SkillCanonicalizer,
+  lastCompletedAt: Map<string, Date>,
+): CreatorFeatures {
+  const last = lastCompletedAt.get(p.userId);
   return {
     profileId: p.id,
     userId: p.userId,
     displayName: p.displayName,
     bio: p.bio,
     discipline: p.discipline,
-    skills: p.skills,
+    skills: Array.from(new Set(p.skills.map(canon))),
     rating: p.rating,
     completedProjects: p.completedProjects,
+    lastBountyCompletedAt: last ? last.toISOString() : null,
     acceptingWork: p.acceptingWork,
     hourlyRate: p.hourlyRate,
     projectRateMin: p.projectRateMin,
@@ -119,12 +127,27 @@ export async function getSuggestedCreators(
   })) as BountyRow | null;
   if (!bounty) return [];
 
-  const profiles = await prisma.creatorProfile.findMany({ select: CREATOR_SELECT });
+  const [profiles, synonyms, completed] = await Promise.all([
+    prisma.creatorProfile.findMany({ select: CREATOR_SELECT }),
+    prisma.skillSynonym.findMany({ select: { skillId: true, synonym: true } }),
+    // Same activity signal the recommendations engine uses: latest accepted
+    // application on a completed bounty, per applicant.
+    prisma.bountyApplication.groupBy({
+      by: ['applicantId'],
+      where: { status: 'ACCEPTED', bounty: { status: 'COMPLETED' } },
+      _max: { updatedAt: true },
+    }),
+  ]);
+  const canon = buildCanonicalizer(synonyms);
+  const lastCompletedAt = new Map<string, Date>();
+  for (const row of completed) {
+    if (row._max.updatedAt) lastCompletedAt.set(row.applicantId, row._max.updatedAt);
+  }
   const strategy = assignStrategy(bounty.creatorId);
 
   return rankCreatorsForBounty(
-    toBountyFeatures(bounty),
-    profiles.map(toCreatorFeatures),
+    toBountyFeatures(bounty, canon),
+    profiles.map((p) => toCreatorFeatures(p, canon, lastCompletedAt)),
     strategy,
     limit,
   ).map(({ creator, breakdown }) => ({

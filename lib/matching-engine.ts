@@ -2,7 +2,14 @@
  * Skill- and preference-based matching with deterministic A/B strategy weights.
  * Uses only public profile and bounty fields (no demographics) to reduce bias surface.
  * Replace inner scoring with an embedding model + vector search when you wire real ML.
+ *
+ * This is the single matching engine. Every caller (suggested creators for a
+ * bounty, bounty recommendations for a creator) must feed it skills and tags
+ * normalised through `buildCanonicalizer`, so the same pair scores the same
+ * regardless of which entry point is hit.
  */
+
+import { SKILLS_TAXONOMY } from '@/lib/skills-taxonomy'
 
 export const MATCHING_STRATEGIES = ['control', 'treatment_skill', 'treatment_budget'] as const
 export type MatchingStrategy = (typeof MATCHING_STRATEGIES)[number]
@@ -59,6 +66,34 @@ export interface MatchScoreBreakdown {
     reputation: number
     budgetFit: number
     activity: number
+  }
+}
+
+/** lower-cased alias or name -> canonical display name */
+export type SkillCanonicalizer = (term: string) => string
+
+/**
+ * Maps skill terms onto canonical taxonomy names (built-in aliases plus
+ * admin-managed synonyms), so "ts" on a bounty matches "TypeScript" on a profile.
+ */
+export function buildCanonicalizer(
+  synonyms: Array<{ skillId: string; synonym: string }> = [],
+): SkillCanonicalizer {
+  const map = new Map<string, string>()
+  const byId = new Map<string, string>()
+  for (const s of SKILLS_TAXONOMY) {
+    byId.set(s.id, s.name)
+    map.set(s.id.toLowerCase(), s.name)
+    map.set(s.name.toLowerCase(), s.name)
+    for (const a of s.aliases) map.set(a.toLowerCase(), s.name)
+  }
+  for (const { skillId, synonym } of synonyms) {
+    const canonical = byId.get(skillId) ?? skillId
+    map.set(synonym.toLowerCase().trim(), canonical)
+  }
+  return (term: string) => {
+    const t = term.trim()
+    return map.get(t.toLowerCase()) ?? t
   }
 }
 
