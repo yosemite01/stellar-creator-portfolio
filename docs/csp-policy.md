@@ -2,23 +2,27 @@
 
 ## Overview
 
-Our CSP is configured in `proxy.ts` and enforces a strict security model using nonces, trusted types, and reporting.
+Our CSP is built by `buildCsp()` in `proxy.ts` and uses nonces, trusted types, and reporting. `next.config.mjs` does not set a CSP; it only sets the static security headers (`X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`).
+
+The CSP is applied to every page route matched by the proxy matcher. It is not applied to `/api/*` responses, and it is skipped for Next.js prefetch requests.
 
 ## Policy Structure
 
+The policy is generated per request. `{nonce}` is a fresh base64-encoded UUID. `frame-src` origins come from `EMBED_FRAME_ORIGINS` in `lib/portfolio/embeds.ts`.
+
 ```typescript
 default-src 'self';
-script-src 'self' 'nonce-{random}' 'strict-dynamic' 'trusted-types';
+script-src 'self' 'nonce-{nonce}' 'strict-dynamic' 'trusted-types';
 style-src 'self' 'unsafe-inline';  // Required for SSR hydration
 img-src 'self' data: blob: https:;
 font-src 'self' data:;
-connect-src 'self' https: wss: https://*.google-analytics.com;
-frame-src 'self';
+connect-src 'self' https: wss: https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com;
+frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://www.figma.com https://codepen.io;
 object-src 'none';
 base-uri 'self';
 form-action 'self';
 frame-ancestors 'none';
-report-uri /api/csp-report;
+report-uri /api/csp-report;  // Only when CSP_ENFORCE is not 'true'
 ```
 
 ## Security Features
@@ -43,8 +47,8 @@ report-uri /api/csp-report;
 
 ### Report-Only Mode
 
-- Default: `Content-Security-Policy-Report-Only` header (reports only)
-- Enable enforcement: `CSP_ENFORCE=true` environment variable
+- Default: `Content-Security-Policy-Report-Only` header (reports only), with `report-uri /api/csp-report`
+- Enable enforcement: `CSP_ENFORCE=true` environment variable. This sends the `Content-Security-Policy` header instead and omits `report-uri`, so browsers stop sending violation reports to `/api/csp-report` in this mode.
 
 ## Report Aggregation
 
@@ -52,8 +56,8 @@ The `/api/csp-report` endpoint:
 
 1. **Rate Limits**: 30 reports per minute per IP
 2. **Aggregates**: Groups violations by directive + blocked URI
-3. **Logs**: Outputs to console without PII
-4. **Stores**: Persists to DB when `CSP_ENFORCE=true`
+3. **Logs**: Writes a `[csp-report]` console warning with directive, sanitized blocked and document URIs (query strings and fragments stripped), and the user ID if the reporter has a session. No query strings or fragments are logged.
+4. **Stores**: Writes a `CSPViolation` row per report only when `CSP_ENFORCE=true`. Note that enforcement mode omits `report-uri` (see above), so no reports reach this path today.
 
 ### Statistics Endpoint
 
@@ -61,16 +65,17 @@ The `/api/csp-report` endpoint:
 GET /api/csp-report?action=stats
 ```
 
-Returns aggregated statistics:
-- Total violations
-- Unique violation patterns
-- Time series data
-- Sample violations
+Admin only (401 without a session, 403 for non-admins). Returns:
+- `totalViolations` - sum of counts across aggregates
+- `uniquePatterns` - number of directive + blocked-URI aggregates
+- `reports` - aggregates sorted by count, each with first/last seen times and up to 5 samples
+
+The aggregates are in-memory and per server instance.
 
 ### Admin Management
 
-- `GET /api/csp-report` - View current aggregations
-- `DELETE /api/csp-report` - Clear aggregations (admin only)
+- `GET /api/csp-report` (no `action`) - Returns `{ status, reportsInMemory, timestamp }` only; no aggregate data
+- `DELETE /api/csp-report` - Clears in-memory aggregations (admin only)
 
 ## Migration Plan
 
@@ -96,7 +101,9 @@ Returns aggregated statistics:
 
 ## Testing
 
-### Playwright Test
+No automated test currently asserts the CSP header on responses; the snippet below is a sketch of a crawl-based check, not a repo test.
+
+### Playwright Test (sketch)
 
 ```typescript
 import { test, expect } from '@playwright/test';
@@ -132,24 +139,21 @@ test('CSP violations should be zero on page crawl', async ({ page }) => {
 2. Go to any page
 3. Check Console for CSP errors
 4. Check Network tab for `/api/csp-report` calls
-5. Run `GET /api/csp-report?action=stats` to see violations
+5. As an admin, run `GET /api/csp-report?action=stats` to see violations
 
 ## Environment Variables
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CSP_ENFORCE` | Enable full CSP enforcement | `false` |
-| `NEXTAUTH_SECRET` | Used for nonce generation | Required |
+| `CSP_ENFORCE` | Send an enforcing `Content-Security-Policy` header instead of report-only (and omit `report-uri`) | `false` |
+| `NEXTAUTH_SECRET` | Used by `proxy.ts` to read the auth token (`getToken`), not for the CSP nonce | Required |
 
-## Compliance
+## Features
 
-- ✅ OWASP CSP Cheat Sheet
-- ✅ Google CSP Best Practices
-- ✅ RFC 23 Policy
-- ✅ Trusted Types integration
-- ✅ Nonce-based script execution
-- ✅ Report-only monitoring
-- ✅ Violation aggregation
+- Nonce-based script execution (nonce from `crypto.randomUUID()`, new per request)
+- Trusted Types directive (`'trusted-types'`; no `require-trusted-types-for` yet)
+- Report-only monitoring by default
+- In-memory violation aggregation at `/api/csp-report`
 
 ## References
 
