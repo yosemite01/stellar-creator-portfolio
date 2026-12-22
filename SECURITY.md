@@ -19,7 +19,7 @@ give us at least **90 days** before public disclosure.
 
 ---
 
-## Dependency Vulnerability Triage (Snyk & Dependabot)
+## Dependency Vulnerability Triage (Snyk & Renovate)
 
 ### Ownership
 
@@ -33,7 +33,7 @@ give us at least **90 days** before public disclosure.
 | Trigger                         | Action                                                                     |
 |---------------------------------|----------------------------------------------------------------------------|
 | New Snyk alert on `main`        | On-call reviews within **1 business day**                                  |
-| New Dependabot PR               | On-call reviews/merges within **3 business days**                          |
+| New Renovate PR                 | On-call reviews/merges within **3 business days**                          |
 | Weekly Snyk schedule (Mon 08:30)| On-call reviews summary, files issues for unresolved findings              |
 
 ### SLA by Severity
@@ -61,17 +61,20 @@ every PR targeting `main`, and on a weekly schedule. It scans:
 Results are uploaded to the **GitHub Security tab** as SARIF. Findings at
 `high` or `critical` severity **fail the workflow step**, blocking the merge.
 
-### Dependabot Grouping
+### Renovate Grouping
 
-Dependabot is configured in `.github/dependabot.yml` to open grouped PRs
-once per week so the PR queue stays manageable. Groups:
+Renovate is the only dependency bot (configured in `renovate.json`). It opens
+grouped PRs on Monday before 06:00 (Africa/Lagos) so the PR queue stays
+manageable. Groups:
 
-| Group          | Ecosystems           | Schedule  |
-|----------------|----------------------|-----------|
-| `npm-patch`    | npm (patch only)     | weekly    |
-| `npm-minor`    | npm (minor + patch)  | weekly    |
-| `cargo`        | cargo                | weekly    |
-| `github-actions`| github-actions      | weekly    |
+| Group                  | Ecosystems              | Automerge                    |
+|------------------------|-------------------------|------------------------------|
+| `npm dependencies`     | npm / pnpm              | patch, once CI is green      |
+| `Cargo dependencies`   | cargo (`/backend`)      | patch, once CI is green      |
+| `GitHub Actions`       | github-actions          | patch, once CI is green      |
+| Stellar, Radix, Expo, OpenTelemetry, TypeScript ESLint, Testing | per-package-family | patch, once CI is green |
+
+Minor and major updates are not automerged. Major updates require manual review.
 
 ### Runbook
 
@@ -83,7 +86,7 @@ once per week so the PR queue stays manageable. Groups:
    GitHub milestone.
 4. If not reachable: dismiss the alert with reason "Vulnerable code is not
    reachable" and add a comment explaining the reasoning.
-5. Dependabot PRs: check CI, review the changelog, merge if green. If a major
+5. Renovate PRs: check CI, review the changelog, merge if green. If a major
    version bump is required, open a tracking issue.
 6. Update this document if the process changes.
 
@@ -101,7 +104,7 @@ The primary assets are user funds (Stellar XLM/USDC held in escrow contracts)
 and creator PII. The most likely attackers are:
 
 - **Supply-chain attacker** injecting malicious code via a compromised npm or
-  Cargo dependency → mitigated by Snyk + Dependabot with the SLAs above.
+  Cargo dependency → mitigated by Snyk + Renovate with the SLAs above.
 - **Authenticated insider** abusing tRPC procedures → mitigated by Zod input
   validation and row-level Prisma policies.
 - **Unauthenticated web attacker** exploiting a public API endpoint → mitigated

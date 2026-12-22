@@ -21,17 +21,23 @@
   },
   "packageRules": [
     {
-      "description": "Auto-merge patch and minor dev dependency updates",
-      "matchDepTypes": ["devDependencies"],
-      "matchUpdateTypes": ["patch", "minor"],
-      "automerge": true,
-      "automergeType": "pr",
-      "platformAutomerge": true
+      "description": "Group updates by ecosystem (npm/pnpm, Cargo, GitHub Actions)",
+      "matchManagers": ["npm"],
+      "groupName": "npm dependencies"
     },
     {
-      "description": "Auto-merge patch and minor updates for production deps if CI passes",
-      "matchDepTypes": ["dependencies"],
-      "matchUpdateTypes": ["patch", "minor"],
+      "description": "Group Cargo (Rust backend) updates",
+      "matchManagers": ["cargo"],
+      "groupName": "Cargo dependencies"
+    },
+    {
+      "description": "Group GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Auto-merge patch updates (dev and prod) once CI passes",
+      "matchUpdateTypes": ["patch"],
       "automerge": true,
       "automergeType": "pr",
       "platformAutomerge": true
