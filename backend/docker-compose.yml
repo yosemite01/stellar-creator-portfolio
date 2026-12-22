@@ -24,6 +24,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.api
+      target: dev
     container_name: stellar-api
     ports:
       - "3001:3001"

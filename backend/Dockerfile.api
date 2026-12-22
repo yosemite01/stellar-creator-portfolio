@@ -1,5 +1,17 @@
-# Development Dockerfile for Rust API (stellar-api)
-FROM rust:1.74-bookworm
+# Multi-stage Dockerfile for the Rust API (stellar-api).
+#
+# Targets:
+#   dev      - full Rust toolchain + sources; `cargo run` for local development
+#              (backend/docker-compose.yml builds this target).
+#   runtime  - default target: minimal Debian image with only the release binary,
+#              running as a non-root user.
+#
+# Build (build context must be backend/):
+#   docker build -f Dockerfile.api --target runtime -t stellar-api .
+#   docker build -f Dockerfile.api --target dev -t stellar-api:dev .
+
+# — Dev stage ————————————————————————————————————————————————————————————
+FROM rust:1.91-bookworm AS dev
 
 WORKDIR /app
 
@@ -16,7 +28,49 @@ COPY Cargo.toml Cargo.lock ./
 COPY contracts ./contracts
 COPY services ./services
 COPY tests ./tests
+COPY migrations ./migrations
 
 EXPOSE 3001
 
 CMD ["cargo", "run", "--bin", "stellar-api"]
+
+# — Build stage ——————————————————————————————————————————————————————————
+FROM rust:1.91-bookworm AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+COPY contracts ./contracts
+COPY services ./services
+COPY tests ./tests
+# sqlx::migrate! embeds these at compile time.
+COPY migrations ./migrations
+
+RUN cargo build --release --locked --bin stellar-api
+
+# — Runtime stage ————————————————————————————————————————————————————————
+FROM debian:bookworm-slim AS runtime
+
+# libssl3 is required by native-tls (sqlx/postgres); ca-certificates for outbound TLS.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libssl3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+
+COPY --from=builder --chown=10001:10001 /app/target/release/stellar-api /usr/local/bin/stellar-api
+
+ENV API_HOST=0.0.0.0
+ENV API_PORT=3001
+
+USER 10001:10001
+
+EXPOSE 3001
+
+ENTRYPOINT ["/usr/local/bin/stellar-api"]
