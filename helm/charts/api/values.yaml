@@ -27,6 +27,10 @@ autoscaling:
 config:
   RUST_LOG: "info"
   API_PORT: "3001"
+  # WebSocket keepalive/idle timeouts read by backend/services/api/src/websocket.rs
+  WS_HEARTBEAT_SECS: "30"
+  WS_PONG_DEADLINE_SECS: "10"
+  WS_IDLE_TIMEOUT_SECS: "300"
 
 secrets:
   awsSecretName: stellar/api
