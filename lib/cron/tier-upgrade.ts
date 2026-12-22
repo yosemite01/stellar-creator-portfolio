@@ -6,8 +6,17 @@
  *  - TRUSTED   → 10+ completed bounties, avg rating ≥ 4.0 ⭐ Gold star
  *  - ELITE     → 50+ bounties, avg rating ≥ 4.5, > 1 year active 💎 Diamond
  *
- * Run via:  node -e "require('./lib/cron/tier-upgrade').runTierUpgrade()"
- * Or schedule in your cron runner (e.g. pg_cron, Inngest, GitHub Actions nightly)
+ * Run via:  pnpm dlx tsx lib/cron/tier-upgrade.ts
+ *           (scheduled by .github/workflows/nightly-tier-upgrade.yml)
+ *
+ * Environment:
+ *  - DRY_RUN=true  → compute the report without writing profiles or history
+ *
+ * Idempotency: each upgrade is a compare-and-set on the previous tier, so a
+ * concurrent or repeated run that finds the tier already changed is a no-op.
+ *
+ * Exit code: non-zero when any creator failed to process, so the workflow's
+ * failure notification (Slack) fires on partial failures too.
  */
 
 import { prisma } from '@/lib/prisma';
@@ -56,14 +65,17 @@ function computeEligibleTier(profile: {
 /**
  * Process a single creator: upgrade tier if needed, record history.
  */
-async function processCreator(profile: {
-  id: string;
-  verified: boolean;
-  completedProjects: number;
-  rating: number;
-  verificationTier: VerificationTier;
-  firstActiveAt: Date | null;
-}): Promise<{ changed: boolean; previousTier: VerificationTier; newTier: VerificationTier }> {
+async function processCreator(
+  profile: {
+    id: string;
+    verified: boolean;
+    completedProjects: number;
+    rating: number;
+    verificationTier: VerificationTier;
+    firstActiveAt: Date | null;
+  },
+  dryRun: boolean,
+): Promise<{ changed: boolean; previousTier: VerificationTier; newTier: VerificationTier }> {
   const eligibleTier = computeEligibleTier(profile);
   const previousTier = profile.verificationTier;
 
@@ -71,20 +83,30 @@ async function processCreator(profile: {
     return { changed: false, previousTier, newTier: eligibleTier };
   }
 
+  if (dryRun) {
+    return { changed: true, previousTier, newTier: eligibleTier };
+  }
+
   const reason = buildReason(profile, eligibleTier);
 
-  // Update profile and write audit history atomically
-  await prisma.$transaction([
-    prisma.creatorProfile.update({
-      where: { id: profile.id },
+  // Compare-and-set: only write if the tier is still what we read. If another
+  // run already moved this creator, count === 0 and nothing is written.
+  const applied = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.creatorProfile.updateMany({
+      where: { id: profile.id, verificationTier: previousTier },
       data: {
         verificationTier: eligibleTier,
         // Stamp firstActiveAt on first time they become VERIFIED+
         ...(profile.firstActiveAt == null &&
           eligibleTier !== 'NONE' && { firstActiveAt: new Date() }),
       },
-    }),
-    prisma.tierHistory.create({
+    });
+
+    if (count === 0) {
+      return false;
+    }
+
+    await tx.tierHistory.create({
       data: {
         creatorProfileId: profile.id,
         previousTier,
@@ -92,10 +114,11 @@ async function processCreator(profile: {
         reason,
         triggeredBy: 'system',
       },
-    }),
-  ]);
+    });
+    return true;
+  });
 
-  return { changed: true, previousTier, newTier: eligibleTier };
+  return { changed: applied, previousTier, newTier: eligibleTier };
 }
 
 function buildReason(
@@ -122,6 +145,7 @@ export interface TierUpgradeReport {
  */
 export async function runTierUpgrade(
   batchSize = 200,
+  dryRun = process.env.DRY_RUN === 'true',
 ): Promise<TierUpgradeReport> {
   const startMs = Date.now();
   const report: TierUpgradeReport = {
@@ -155,7 +179,7 @@ export async function runTierUpgrade(
 
     for (const profile of profiles) {
       try {
-        const result = await processCreator(profile);
+        const result = await processCreator(profile, dryRun);
         report.total++;
         if (result.changed) {
           report.changed++;
@@ -177,7 +201,7 @@ export async function runTierUpgrade(
   report.durationMs = Date.now() - startMs;
 
   console.info(
-    `[tier-upgrade] Done: total=${report.total}, changed=${report.changed}, errors=${report.errors}, duration=${report.durationMs}ms`,
+    `[tier-upgrade] Done: dryRun=${dryRun}, total=${report.total}, changed=${report.changed}, errors=${report.errors}, duration=${report.durationMs}ms`,
   );
   console.info('[tier-upgrade] Breakdown:', report.byNewTier);
 
@@ -189,7 +213,7 @@ if (require.main === module) {
   runTierUpgrade()
     .then((r) => {
       console.log(r);
-      process.exit(0);
+      process.exit(r.errors > 0 ? 1 : 0);
     })
     .catch((e) => {
       console.error(e);
