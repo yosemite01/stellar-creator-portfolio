@@ -54,6 +54,22 @@ with the two-step `propose_admin` / `accept_admin` flow (see
   only if an attestation exists, it has not expired (`now <= expires_at`),
   and its level is at least `required_level`.
 
+### KYC commitment privacy (#2026)
+
+- On-chain, the KYC level is stored only as `commitment = sha256(level_byte || salt)`.
+  Implementations: [`lib/kyc-commitment.ts`](../lib/kyc-commitment.ts) and `kyc_commitment` in the identity contract.
+- The salt is 32 bytes, derived per submission as
+  `HMAC-SHA256(ENCRYPTION_KEY, "stellar-identity/kyc-commitment-salt/v1" || submissionIdHash)`.
+  It is never stored. Without `ENCRYPTION_KEY` an observer cannot recompute the salt, so the
+  three-value level space cannot be brute-forced from the public commitment.
+- The same submission always yields the same commitment (the derivation is deterministic). Different
+  submissions yield different commitments because their salts differ.
+- **Failure mode:** rotating `ENCRYPTION_KEY` makes every existing salt, and therefore every existing
+  opening, unrecoverable. Re-key only with a plan to re-issue commitments.
+- **Deferred:** a random per-record salt stored encrypted, and a domain tag on the commitment hash
+  itself. Both change on-chain commitment values, so they need a contract change and a migration of
+  existing attestations.
+
 ### Verification tiers
 
 - `set_tier(attester, owner, tier)`: the attester **must be the platform
