@@ -1,58 +1,11 @@
 /**
- * Unified Notification Dispatcher (#1758)
+ * Web Push hygiene (#1820), shared by the unified dispatcher.
  *
- * Exposes notification persistence and multi-channel dispatch honoring
- * preferences (email, push, SMS, and in-app).
- *
- * Web Push hygiene (#1820):
  * - Subscriptions that the push service reports as gone (404/410) are pruned.
  * - VAPID keys can be rotated; clients re-subscribe via the current public key.
- * - Delivery outcomes and key rotations emit metrics.
+ * - Delivery outcomes and key rotations are counted in-process.
  */
 import { prisma } from '@/lib/prisma';
-export {
-  dispatchNotification,
-  notificationDispatcher,
-  type DispatchNotificationRequest,
-  type DispatchNotificationResult,
-  type DispatchChannel,
-} from '@/server/services/notifications/dispatcher';
-
-export interface InAppNotificationInput {
-  id: string;
-  userId: string;
-  title: string;
-  body: string;
-  read: boolean;
-  applicationId?: string;
-  bountyId?: string;
-  createdAt: string;
-}
-
-/**
- * Persist a fire-and-forget copy of an in-app notification to the
- * InAppNotification table. Never throws.
- */
-export async function persistInAppNotification(
-  record: InAppNotificationInput,
-): Promise<void> {
-  try {
-    await prisma.inAppNotification.create({
-      data: {
-        id: record.id,
-        userId: record.userId,
-        title: record.title,
-        body: record.body,
-        read: record.read,
-        applicationId: record.applicationId ?? null,
-        bountyId: record.bountyId ?? null,
-        createdAt: new Date(record.createdAt),
-      },
-    });
-  } catch (error) {
-    console.error('[persistInAppNotification] failed to persist notification:', error);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Web Push: VAPID key rotation + subscription hygiene (#1820)
