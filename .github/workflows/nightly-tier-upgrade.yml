@@ -15,6 +15,12 @@ on:
         required: false
         default: 'false'
 
+# Never run two tier upgrades at once (nightly overlapping a manual dispatch).
+# Queue the second run rather than cancelling the one in flight.
+concurrency:
+  group: nightly-tier-upgrade
+  cancel-in-progress: false
+
 jobs:
   tier-upgrade:
     name: Upgrade creator verification tiers

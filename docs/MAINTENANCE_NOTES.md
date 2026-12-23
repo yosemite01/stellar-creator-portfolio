@@ -26,6 +26,20 @@ items below have been implemented here.
   "Node.js 18+ or 20+" — once an `.nvmrc` pins a single version, that line should be
   tightened to match rather than left as a range.
 
+## Nightly tier upgrade: idempotency and alerting (issue #2014)
+
+- [.github/workflows/nightly-tier-upgrade.yml](../.github/workflows/nightly-tier-upgrade.yml)
+  runs at `0 2 * * *` or on `workflow_dispatch`. Runs are queued through a
+  `concurrency` group, so they never overlap.
+- Each tier change is a compare-and-set on the previous tier. A run that finds a creator
+  already moved writes nothing, so re-running the job makes no changes.
+- `dry_run` (or `DRY_RUN=true`) computes the same report and writes nothing.
+- The job exits non-zero when any creator fails. The workflow then posts to
+  `SLACK_WEBHOOK_URL` through its `Notify on failure` step. A run that exits 0 posts
+  nothing.
+- Known gap: a job that never starts (for example, a disabled schedule) is not detected.
+  See the staleness check in [docs/issues/1785-cron-locks-and-run-history.md](issues/1785-cron-locks-and-run-history.md).
+
 ## Pin Node in the deploy script (issue #1195)
 
 - The actual gap is in
