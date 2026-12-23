@@ -1,7 +1,9 @@
 # CI workflow: snyk
-# Purpose: Snyk SCA (Software Composition Analysis) scan. Checks npm and
-# Cargo dependencies for known CVEs on push to main and on a daily schedule.
-# Findings are uploaded to the Snyk dashboard and reported in the Security tab.
+# Purpose: Snyk SCA (Software Composition Analysis) scan. Checks npm, Cargo
+# and static code (SAST) for high/critical findings on push to main, PRs and
+# a daily schedule. High/critical findings fail the job so they block merges
+# when the check is required in branch protection. Results are uploaded to the
+# Snyk dashboard and reported in the Security tab.
 name: Snyk Security Scan
 
 on:
@@ -39,11 +41,15 @@ jobs:
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Warn when Snyk is skipped
+        if: env.SNYK_TOKEN == ''
+        run: echo "::warning::SNYK_TOKEN is not configured (expected on fork PRs) — Snyk dependency and SAST scans were skipped. CodeQL still runs."
+
       # ── npm scan ────────────────────────────────────────────────────────────
       - name: Snyk — npm dependencies
         if: env.SNYK_TOKEN != ''
         uses: snyk/actions/node@v1
-        # continue-on-error removed: high findings will now fail the step
+        # No continue-on-error: high/critical findings must fail the job.
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
@@ -69,8 +75,7 @@ jobs:
 
       - name: Snyk — Cargo dependencies
         if: env.SNYK_TOKEN != ''
-        # Snyk's Cargo support is still limited; report findings without failing the build.
-        continue-on-error: true
+        # No continue-on-error: high/critical findings must fail the job.
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: snyk test --file=backend/Cargo.lock --severity-threshold=high --sarif-file-output=snyk-cargo.sarif
@@ -83,14 +88,12 @@ jobs:
           category: snyk-cargo
 
       # ── SAST ────────────────────────────────────────────────────────────────
+      # Run the Snyk CLI directly: snyk/actions/node only wraps `snyk test`.
       - name: Snyk — static code analysis (SAST)
         if: env.SNYK_TOKEN != ''
-        uses: snyk/actions/node@v1
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        with:
-          command: code test
-          args: --severity-threshold=high --sarif-file-output=snyk-code.sarif
+        run: snyk code test --severity-threshold=high --sarif-file-output=snyk-code.sarif
 
       - name: Upload SAST SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4

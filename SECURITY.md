@@ -56,10 +56,25 @@ every PR targeting `main`, and on a weekly schedule. It scans:
 
 - npm/pnpm dependencies (`--severity-threshold=high`)
 - Cargo (Rust) dependencies (`--severity-threshold=high`)
-- Static code (SAST) with `snyk code test`
+- Static code (SAST) with `snyk code test --severity-threshold=high`
 
 Results are uploaded to the **GitHub Security tab** as SARIF. Findings at
-`high` or `critical` severity **fail the workflow step**, blocking the merge.
+`high` or `critical` severity **fail the workflow step**, blocking the merge
+when `Snyk — npm + Cargo` is configured as a required status check. Fork PRs
+do not receive `SNYK_TOKEN`; Snyk steps are skipped with a warning and CodeQL
+still runs — maintainers re-run Snyk after merge to `main`.
+
+### CodeQL Gate
+
+The `.github/workflows/codeql.yml` workflow analyses TypeScript/JavaScript and
+Rust on PRs. Its `CodeQL Results Check` job queries open alerts on the PR merge
+ref (`refs/pull/<n>/merge`) and fails if any alert is `high` or `critical`
+severity (read from `rule.security_severity_level`). Register
+`CodeQL Results Check` as a required status check so high/critical findings
+block merges.
+
+Existing alerts in the Security tab are triaged by the on-call engineer under
+the SLA above; new high/critical findings are blocked by CI before merge.
 
 ### Dependabot Grouping
 

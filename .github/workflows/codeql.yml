@@ -43,9 +43,8 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
-          # Upload results to the Security tab; high-severity findings
-          # will be reported and can be enforced via branch protection rules
-          # (Settings → Branches → Require status checks → CodeQL).
+          # Upload results to the Security tab. The `check-results` job below
+          # fails the PR when a high/critical alert exists on the merge ref.
           upload: always
 
   # ── Block PR merge on high CodeQL findings ──────────────────────────────────
@@ -61,21 +60,14 @@ jobs:
       contents: read
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Queries open alerts on refs/pull/<n>/merge (where PR analysis uploads
+      # results) and fails on high or critical severity, including via
+      # rule.security_severity_level so critical alerts are not missed.
       - name: Check for high-severity CodeQL alerts
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const alerts = await github.rest.codeScanning.listAlertsForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              severity: 'high',
-              ref: context.payload.pull_request.head.sha,
-            });
-            const highAlerts = alerts.data.filter(a => a.rule.severity === 'high' || a.rule.severity === 'critical');
-            if (highAlerts.length > 0) {
-              const summary = highAlerts.map(a => `- ${a.rule.id}: ${a.rule.description} (${a.most_recent_instance.location.path})`).join('\n');
-              core.setFailed(`❌ ${highAlerts.length} high/critical CodeQL finding(s) block this PR:\n${summary}`);
-            } else {
-              core.info('✅ No high-severity CodeQL findings.');
-            }
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/codeql-gate.mjs

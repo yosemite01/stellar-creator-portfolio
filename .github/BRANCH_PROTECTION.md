@@ -37,15 +37,28 @@ GitHub only blocks merges on checks that are explicitly listed here.
 
 | Status check name | Source workflow | What it enforces |
 |---|---|---|
-| `CodeQL Results Check` | `.github/workflows/codeql.yml` (`check-results` job) | No high/critical CodeQL alerts in the PR diff |
+| `CodeQL Results Check` | `.github/workflows/codeql.yml` (`check-results` job) | No open high/critical CodeQL alerts on the PR merge ref |
+| `Snyk — npm + Cargo` | `.github/workflows/snyk.yml` (`snyk` job) | No high/critical Snyk findings in npm, Cargo, or SAST |
 
 ### Enabling "CodeQL Results Check"
 
-The `check-results` job in `.github/workflows/codeql.yml` queries the Code
-Scanning API and fails if any **high** or **critical** severity CodeQL alert is
-open against the PR's head SHA. Without registering it as a required status
-check, the job can fail red on every PR indefinitely without ever blocking a
-merge, giving a false impression that high-severity findings are gated.
+The `check-results` job in `.github/workflows/codeql.yml` runs
+`scripts/codeql-gate.mjs`, which queries the Code Scanning API for open alerts
+on the PR merge ref (`refs/pull/<n>/merge`) and fails if any **high** or
+**critical** severity alert is present (`rule.security_severity_level`). It
+scopes the check to the PR ref so pre-existing alerts on `main` do not fail
+every PR. Without registering it as a required status check, the job can fail
+red on every PR indefinitely without ever blocking a merge, giving a false
+impression that high-severity findings are gated.
+
+### Enabling "Snyk — npm + Cargo"
+
+The `snyk` job in `.github/workflows/snyk.yml` scans npm, Cargo (Rust), and
+static code with `--severity-threshold=high`; any high/critical finding fails
+the job. Fork PRs cannot read `SNYK_TOKEN`, so those scans are skipped with a
+warning on fork PRs (CodeQL still runs); maintainers re-run Snyk on `main`
+after merge. Add `Snyk — npm + Cargo` to the required status checks so a red
+Snyk run blocks merge.
 
 Steps to wire it in:
 
