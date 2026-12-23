@@ -1,7 +1,9 @@
 # CI workflow: load-tests
 # Purpose: Runs k6 load tests against a staging environment to catch
 # performance regressions before they reach production. Triggered manually
-# or on a schedule; results are uploaded as GitHub Actions artifacts.
+# or nightly; nightly runs the smoke suite plus the SLO-gated bounty-search
+# and escrow scenarios (#2012). Results and a threshold report are uploaded as
+# GitHub Actions artifacts and a breached threshold fails the job.
 name: Load Tests
 
 on:
@@ -16,22 +18,67 @@ on:
         required: false
         default: 'http://localhost:3001'
       test:
-        description: 'Test to run (smoke|stress|soak|spike|sequence-collision)'
+        description: 'Test to run (smoke|stress|soak|spike|sequence-collision|scenarios/bounty-search|scenarios/escrow)'
         required: false
         default: 'smoke'
-  # Nightly run at 02:00 UTC against staging — closes #1590
+  # Nightly run at 02:00 UTC against staging — closes #1590, adds SLO suites (#2012)
   schedule:
     - cron: '0 2 * * *'
 
 permissions:
   contents: read
   issues: write   # the failure step opens an issue
+  actions: read   # the failure step lists which matrix jobs failed
 
 jobs:
-  load-test:
-    runs-on: ubuntu-24.04  # Pinned to ensure reproducible builds (see #1270)
+  plan:
+    name: Plan load tests
+    runs-on: ubuntu-24.04
     # Nothing starts the app on the runner, so only run against a real target.
     if: github.event.inputs.base_url != '' || vars.STAGING_URL != ''
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+      base_url: ${{ steps.plan.outputs.base_url }}
+      rust_api_url: ${{ steps.plan.outputs.rust_api_url }}
+    env:
+      INPUT_TEST: ${{ github.event.inputs.test }}
+      INPUT_BASE_URL: ${{ github.event.inputs.base_url }}
+      INPUT_RUST_API_URL: ${{ github.event.inputs.rust_api_url }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      STAGING_RUST_URL: ${{ vars.STAGING_RUST_URL }}
+    steps:
+      - name: Resolve test matrix and target URLs
+        id: plan
+        shell: bash
+        run: |
+          BASE_URL="${INPUT_BASE_URL:-$STAGING_URL}"
+          RUST_API_URL="${INPUT_RUST_API_URL:-${STAGING_RUST_URL:-http://localhost:3001}}"
+          TESTS=$(node <<'NODE'
+          const eventName = process.env.GITHUB_EVENT_NAME;
+          const input = (process.env.INPUT_TEST || 'smoke').replace(/\.test\.js$/, '');
+          const tests =
+            eventName === 'schedule'
+              ? ['smoke', 'scenarios/bounty-search', 'scenarios/escrow']
+              : [input];
+          const entries = tests.map((test) => {
+            const name = test.split('/').pop();
+            return { name, script: `load-tests/${test}.test.js`, slug: name };
+          });
+          process.stdout.write(JSON.stringify(entries));
+          NODE
+          )
+          echo "tests=$TESTS" >> "$GITHUB_OUTPUT"
+          echo "base_url=$BASE_URL" >> "$GITHUB_OUTPUT"
+          echo "rust_api_url=$RUST_API_URL" >> "$GITHUB_OUTPUT"
+
+  load-test:
+    name: Load test (${{ matrix.name }})
+    needs: plan
+    runs-on: ubuntu-24.04  # Pinned to ensure reproducible builds (see #1270)
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,52 +86,71 @@ jobs:
       - name: Install k6
         uses: grafana/setup-k6-action@v1
 
-      - name: Resolve test name
-        id: resolve
-        run: |
-          # Scheduled runs default to the smoke suite against staging
-          TEST="${{ github.event.inputs.test || 'smoke' }}"
-          BASE_URL="${{ github.event.inputs.base_url || vars.STAGING_URL }}"
-          RUST_API_URL="${{ github.event.inputs.rust_api_url || vars.STAGING_RUST_URL || 'http://localhost:3001' }}"
-          echo "test=$TEST" >> "$GITHUB_OUTPUT"
-          echo "base_url=$BASE_URL" >> "$GITHUB_OUTPUT"
-          echo "rust_api_url=$RUST_API_URL" >> "$GITHUB_OUTPUT"
-
       - name: Run load test
         id: k6
         env:
-          BASE_URL: ${{ steps.resolve.outputs.base_url }}
-          RUST_API_URL: ${{ steps.resolve.outputs.rust_api_url }}
-        # Capture the k6 exit code so the summary is always uploaded, then
-        # re-raise the failure so the job (and nightly issue) still triggers.
+          BASE_URL: ${{ needs.plan.outputs.base_url }}
+          RUST_API_URL: ${{ needs.plan.outputs.rust_api_url }}
+          TEST_SCRIPT: ${{ matrix.script }}
+        # Capture the k6 exit code so the report is always generated/uploaded,
+        # then re-raise the failure so a breached SLO still fails the job.
         run: |
           set +e
           k6 run \
-            -e BASE_URL=$BASE_URL \
-            -e RUST_API_URL=$RUST_API_URL \
+            -e BASE_URL="$BASE_URL" \
+            -e RUST_API_URL="$RUST_API_URL" \
             --summary-export=load-test-summary.json \
             --out json=load-test-results.json \
-            load-tests/${{ steps.resolve.outputs.test }}.test.js
+            "$TEST_SCRIPT"
           K6_EXIT=$?
           echo "exit_code=$K6_EXIT" >> "$GITHUB_OUTPUT"
-          exit $K6_EXIT
+          exit "$K6_EXIT"
+
+      - name: Generate SLO report
+        if: always() && hashFiles('load-test-summary.json') != ''
+        env:
+          TEST_NAME: ${{ matrix.name }}
+        run: |
+          node scripts/render-load-test-report.mjs \
+            --summary load-test-summary.json \
+            --out "load-test-report-${TEST_NAME}.md" \
+            --title "Load test SLO report — ${TEST_NAME}" \
+            --fail-on-breach
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: load-test-results-${{ steps.resolve.outputs.test }}-${{ github.run_id }}
+          name: load-test-results-${{ matrix.slug }}-${{ github.run_id }}
           path: |
             load-test-results.json
             load-test-summary.json
+            load-test-report-*.md
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Notify on failure
-        if: failure() && github.event_name == 'schedule'
+  notify-failure:
+    name: Notify load test failure
+    runs-on: ubuntu-24.04
+    needs: load-test
+    if: failure() && github.event_name == 'schedule'
+    steps:
+      - name: Open failure issue
         uses: actions/github-script@v9
         with:
           script: |
+            const { data } = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.runId,
+              per_page: 100,
+            });
+            const failed = data.jobs
+              .filter((job) => job.conclusion === 'failure' && job.name.startsWith('Load test ('))
+              .map((job) => job.name.replace(/^Load test \(/, '').replace(/\)$/, ''));
+            const failedList = failed.length > 0
+              ? failed.map((name) => `- \`${name}\``).join('\n')
+              : '- See the failing job(s) in the run below.';
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -93,15 +159,16 @@ jobs:
                 '## Nightly Load Test Failure',
                 '',
                 `- **Run**: [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
-                `- **Test**: smoke`,
+                '- **Failed tests**:',
+                failedList,
                 `- **Time**: ${new Date().toISOString()}`,
                 '',
-                'The p95 latency or error-rate threshold was breached. Check the uploaded results artifact and the k6 summary above.',
+                'A k6 SLO threshold was breached (latency, error rate, or checks). Each job uploads `load-test-summary.json`, `load-test-report-*.md`, and raw results as artifacts.',
                 '',
-                'Thresholds (from `load-tests/config/options.js`):',
-                '- `http_req_duration p(95) < 500ms`',
-                '- `http_req_failed rate < 1%`',
-                '- `checks rate > 95%`',
+                'Thresholds are defined in `load-tests/config/options.js` and `load-tests/config/slo.js`:',
+                '- bounty search (`endpoint:bounty-search`): p95 < 400ms, p99 < 1000ms, error rate < 1%',
+                '- escrow (`endpoint:escrow`): p95 < 400ms, p99 < 1000ms, error rate < 1%',
+                '- smoke/default: p95 < 500ms, p99 < 1500ms, error rate < 1%, checks > 95%',
               ].join('\n'),
               labels: ['performance', 'load-test', 'automated'],
             });

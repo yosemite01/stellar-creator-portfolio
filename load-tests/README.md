@@ -24,12 +24,15 @@ docker pull grafana/k6
 ```
 load-tests/
 ├── config/
-│   └── options.js          # Shared k6 options/thresholds
+│   ├── options.js          # Shared k6 options/thresholds
+│   └── slo.js              # Per-endpoint SLO budgets (#2012)
 ├── helpers/
 │   └── auth.js             # Auth token helpers
 ├── scenarios/
 │   ├── auth.test.js        # Auth endpoints
 │   ├── bounties.test.js    # Bounties API
+│   ├── bounty-search.test.js # Bounty search API (SLO-gated)
+│   ├── escrow.test.js      # Escrow list + milestones APIs (SLO-gated)
 │   ├── creators.test.js    # Creators API
 │   ├── users.test.js       # Users API
 │   ├── reviews.test.js     # Reviews API
@@ -107,6 +110,10 @@ k6 run load-tests/scenarios/bounties.test.js
 k6 run load-tests/scenarios/creators.test.js
 k6 run load-tests/scenarios/auth.test.js
 
+# SLO-gated suites (nightly with smoke: bounty search + escrow)
+k6 run load-tests/scenarios/bounty-search.test.js
+k6 run load-tests/scenarios/escrow.test.js
+
 # Stress test
 k6 run load-tests/stress.test.js
 
@@ -138,3 +145,28 @@ as above.
 - p99 response time < 1000ms
 - Error rate < 1%
 - All checks pass > 95%
+
+## SLO Thresholds & Reporting (#2012)
+
+Bounty search and escrow have separate SLO budgets in
+[`config/slo.js`](config/slo.js). Requests are tagged with `endpoint:<name>`
+so each endpoint's threshold is evaluated on its own samples rather than the
+aggregate average:
+
+| Endpoint tag | p95 | p99 | Error rate |
+|---|---|---|---|
+| `endpoint:bounty-search` | 400ms | 1000ms | < 1% |
+| `endpoint:escrow` | 400ms | 1000ms | < 1% |
+
+Override the budgets at run time via k6 env vars, e.g.
+`k6 run -e SLO_BOUNTY_SEARCH_P95_MS=1 load-tests/scenarios/bounty-search.test.js`
+to verify that a breach fails the run.
+
+`.github/workflows/load-tests.yml` runs the smoke suite plus both SLO
+scenarios nightly at 02:00 UTC (and can be dispatched manually). Each matrix
+job exports `load-test-summary.json`, writes a Markdown threshold report with
+`scripts/render-load-test-report.mjs`, uploads the report/raw results as
+artifacts, and publishes the report to the workflow job summary. A breached
+threshold fails the job (k6 exits non-zero and the report step runs with
+`--fail-on-breach`); nightly failures open a single issue listing the failed
+scenarios.
