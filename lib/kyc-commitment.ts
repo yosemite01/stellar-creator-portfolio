@@ -11,6 +11,12 @@
  * so the platform can hand the opening `(level, salt)` to `check_kyc` at use
  * time without a new database column. Must match `kyc_commitment` in
  * backend/contracts/identity/src/lib.rs.
+ *
+ * Domain separation applies to the salt derivation (SALT_DOMAIN). The
+ * commitment hash has no domain tag: its input is fixed-length (1 + 32 bytes),
+ * so it is unambiguous. Adding a tag, or switching to a stored random salt,
+ * changes on-chain values and needs a contract change plus migration. See
+ * docs/identity-verification.md (KYC commitment privacy).
  */
 
 import { createHash, createHmac } from 'crypto';
