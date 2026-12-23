@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 import { resolveMilestoneDispute } from '@/server/services/escrow-milestones';
+import { requestIdHeaders, withRequestId } from '@/lib/request-id-middleware';
 
 /**
  * POST /api/admin/cron/dispute-deadlines
@@ -14,7 +15,7 @@ import { resolveMilestoneDispute } from '@/server/services/escrow-milestones';
  *
  * Authorization: Requires valid cron secret in X-Cron-Secret header or ADMIN session.
  */
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const cronSecret = req.headers.get('x-cron-secret');
   const validSecret = process.env.CRON_SECRET;
 
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
       try {
         const resp = await fetch(`${apiBase}/api/escrow/${dispute.escrowId}/resolve`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: requestIdHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ resolution: 'split_50_50' }),
         });
         if (resp.ok) {
@@ -179,3 +180,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRequestId(handlePost);

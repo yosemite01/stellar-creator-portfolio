@@ -4,8 +4,7 @@ use actix_web::{
 };
 use futures::future::LocalBoxFuture;
 use std::future::{ready, Ready};
-use std::task::{Context, Poll};
-use tracing::Span;
+use tracing::Instrument;
 use uuid::Uuid;
 
 pub const REQUEST_ID_HEADER: &str = "X-Request-ID";
@@ -105,32 +104,35 @@ where
 
         let fut = self.service.call(req);
 
-        Box::pin(async move {
-            let _enter = span.enter();
+        // `.instrument(span)` rather than `span.enter()`: an entered guard must not
+        // be held across `.await` (it leaks the span onto other tasks on the thread).
+        Box::pin(
+            async move {
+                tracing::info!(
+                    trace_id = %request_id,
+                    service_name = %service_name,
+                    "Processing request"
+                );
 
-            tracing::info!(
-                trace_id = %request_id,
-                service_name = %service_name,
-                "Processing request"
-            );
+                let mut res = fut.await?;
 
-            let mut res = fut.await?;
+                res.headers_mut().insert(
+                    actix_web::http::header::HeaderName::from_static("x-request-id"),
+                    actix_web::http::header::HeaderValue::from_str(&request_id)
+                        .unwrap_or_else(|_| actix_web::http::header::HeaderValue::from_static("invalid")),
+                );
 
-            res.headers_mut().insert(
-                actix_web::http::header::HeaderName::from_static("x-request-id"),
-                actix_web::http::header::HeaderValue::from_str(&request_id)
-                    .unwrap_or_else(|_| actix_web::http::header::HeaderValue::from_static("invalid")),
-            );
+                tracing::info!(
+                    trace_id = %request_id,
+                    service_name = %service_name,
+                    status = %res.status().as_u16(),
+                    "Request completed"
+                );
 
-            tracing::info!(
-                trace_id = %request_id,
-                service_name = %service_name,
-                status = %res.status().as_u16(),
-                "Request completed"
-            );
-
-            Ok(res)
-        })
+                Ok(res)
+            }
+            .instrument(span),
+        )
     }
 }
 

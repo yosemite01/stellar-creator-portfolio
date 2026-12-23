@@ -14,6 +14,9 @@ mod analytics;
 mod auth;
 mod cqrs_read;
 mod cqrs_write;
+// Helpers such as `get_request_id` are picked up by handlers as they adopt the ID.
+#[allow(dead_code)]
+mod custom_middleware;
 mod database;
 mod event_indexer;
 mod metrics;
@@ -1504,6 +1507,9 @@ async fn main() -> std::io::Result<()> {
             .wrap(middleware::Logger::default())
             .wrap(middleware::NormalizePath::trim())
             .wrap(ApiVersionHeader)
+            // Outermost layer: reuses an incoming X-Request-ID (or mints one) before
+            // any other middleware or handler runs, so every log line shares the ID.
+            .wrap(custom_middleware::RequestId::default())
             .route("/health", web::get().to(health))
             .route("/ready", web::get().to(ready))
             .route("/api/versions", web::get().to(api_versions))

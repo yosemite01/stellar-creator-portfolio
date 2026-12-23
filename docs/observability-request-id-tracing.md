@@ -49,6 +49,14 @@ Next.js server
 - `prismaTracingExtension`: Prisma `$extends` query extension (built on `createPrismaTracingMiddleware()`) that wraps every DB query in a child span.
 - `getTraceparent()`: serialises the current span context to `00-traceId-spanId-flags` for outbound propagation.
 
+### Cross-service propagation (Next.js → Rust)
+
+The `x-request-id` header is the shared contract between the Next.js server and the Rust API (`backend/services/api`):
+
+- **Next.js outbound calls.** Server-side `fetch` calls to the Rust API must build their headers with `requestIdHeaders()` from `lib/request-id-middleware.ts`. It copies the current request ID from async context into `x-request-id`. The calling route must be wrapped with `withRequestId()`, otherwise there is no ID to forward. Current call sites: `app/api/admin/disputes/[id]/resolve` and `app/api/admin/cron/dispute-deadlines`.
+- **Rust inbound.** `custom_middleware::RequestId` (`backend/services/api/src/custom_middleware/request_id.rs`) is the outermost middleware. It reuses a non-empty incoming `X-Request-ID` and mints a UUID v4 only when the header is absent. It opens a `request` tracing span carrying `trace_id` and echoes the ID on the response.
+- **Trust boundary.** The header is accepted as-is from any caller. Treat it as a correlation key, not an auth or idempotency value. Next.js caps it at 128 characters; the Rust side does not cap it yet.
+
 ### What is missing
 
 | Gap | Location | Impact |
