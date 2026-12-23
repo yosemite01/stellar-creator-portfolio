@@ -2,6 +2,7 @@ import nextConfig from 'eslint-config-next';
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import i18nPlugin from './eslint-plugin-i18n.js';
+import kmsPlugin from './eslint-plugin-kms.js';
 
 /** @type {import('eslint').Linter.Config[]} */
 const eslintConfig = [
@@ -31,8 +32,12 @@ const eslintConfig = [
     },
     plugins: {
       '@typescript-eslint': tsPlugin,
+      kms: kmsPlugin,
     },
     rules: {
+      // Warn until existing direct process.env secret reads are migrated to
+      // getSecretValue(); promote to 'error' once the count reaches zero.
+      'kms/no-direct-env-read': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/ban-ts-comment': 'warn',
