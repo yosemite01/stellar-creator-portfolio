@@ -107,18 +107,18 @@ describe('aligned contract fee calculation (core/src/fee.rs)', () => {
   });
 
   it('computes fee and net correctly for standard amounts', () => {
-    expect(computeFee(1000, 250)).toBe(25);
-    expect(computeNet(1000, 250)).toBe(975);
-    expect(computeFee(10_000, 1000)).toBe(1000);
-    expect(computeNet(10_000, 1000)).toBe(9000);
+    expect(computeFee(1000, 250)).toBe(25n);
+    expect(computeNet(1000, 250)).toBe(975n);
+    expect(computeFee(10_000, 1000)).toBe(1000n);
+    expect(computeNet(10_000, 1000)).toBe(9000n);
   });
 
   it('passes all shared test vectors identically to Rust contract', () => {
     for (const vector of sharedFeeVectors) {
       const fee = computeFee(vector.amount, vector.feeBps);
       const net = computeNet(vector.amount, vector.feeBps);
-      expect(fee).toBe(vector.expectedFee);
-      expect(net).toBe(vector.amount - vector.expectedFee);
+      expect(fee).toBe(BigInt(vector.expectedFee));
+      expect(net).toBe(BigInt(vector.amount - vector.expectedFee));
     }
   });
 });
