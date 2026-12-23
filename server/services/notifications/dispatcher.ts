@@ -3,13 +3,17 @@
  *
  * Single dispatcher for email, push, SMS, and in-app notifications.
  * Enforces user preferences, quiet hours/DND, and outbox delivery tracking.
+ *
+ * This is the only write path for notifications. Do not create
+ * InAppNotification rows or send push/email directly; call `dispatchNotification`
+ * so preferences apply to every channel.
  */
 
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/lib/generated/prisma/client';
 import { PushNotificationService } from './push-service';
 import { getVapidConfig, sendWebPush } from './web-push';
-import { handlePushDeliveryResult } from '@/lib/notifications';
+import { handlePushDeliveryResult } from './push-hygiene';
 import type {
   NotificationChannel,
   NotificationType,

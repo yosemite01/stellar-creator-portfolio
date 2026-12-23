@@ -1,5 +1,5 @@
 import { getBountyById, type Bounty } from '@/lib/services/creators-data'
-import { persistInAppNotification } from '@/lib/notifications'
+import { dispatchNotification } from '@/server/services/notifications/dispatcher'
 
 export type ApplicationStatus = 'pending' | 'accepted' | 'rejected'
 
@@ -291,7 +291,17 @@ export function pushNotification(n: Omit<BountyNotificationRecord, 'id' | 'creat
     createdAt: nowIso(),
   }
   getGlobalStore().notifications.push(record)
-  void persistInAppNotification(record)
+  void dispatchNotification({
+    id: record.id,
+    userId: record.userId,
+    title: record.title,
+    body: record.body,
+    channels: ['in_app'],
+    bountyId: record.bountyId,
+    applicationId: record.applicationId,
+  }).catch((error) => {
+    console.error('[pushNotification] failed to dispatch notification:', error)
+  })
   return record
 }
 
