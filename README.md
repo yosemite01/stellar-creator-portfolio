@@ -35,7 +35,7 @@ tRPC is the default API style for new endpoints; REST routes under `app/api/**/r
 ## Documentation
 
 - [Documentation index](docs/README.md)
-- [Architecture overview](docs/architecture/overview.md) and [feature notes](docs/architecture/FEATURE_NOTES.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md) (components, data flow, deploy topology), [detailed overview](docs/architecture/overview.md) and [feature notes](docs/architecture/FEATURE_NOTES.md)
 - [Backend guide](backend/docs/GUIDE.md) and [contract deploy & upgrade process](backend/docs/contracts/deploy-and-upgrade.md)
 - [Completed issue write-ups](docs/issues/README.md)
 - [Change log](CHANGES.md)

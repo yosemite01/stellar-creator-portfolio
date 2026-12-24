@@ -58,7 +58,7 @@ Dedupe by ID alone does not fix out-of-order events. The state-machine guards in
 handle that, and the two changes should land together or in that order.
 
 ### Same pattern elsewhere
-- **Rust API**, [backend/services/api/src/webhooks/stripe.rs:166-185](../../backend/services/api/src/webhooks/stripe.rs#L166-L185),
+- **Rust API**, `backend/services/api/src/webhooks/stripe.rs:166-185`,
   already dedupes in Redis, but has two flaws:
   1. `EXISTS` followed by `SET` is not atomic, so concurrent deliveries can both pass.
      Use `SET NX`.

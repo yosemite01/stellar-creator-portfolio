@@ -14,8 +14,7 @@ workflow, code style, testing, and the PR/merge process for this repo.
 
 ### Prerequisites
 
-- Node.js 20 (matches `.github/workflows/cli-checks.yml`'s pinned `node-version: 20` — there's
-  no `.nvmrc` yet, see `docs/operations/MAINTENANCE_NOTES.md`)
+- Node.js 22.19+ (pinned in `.nvmrc`; `engines` in `package.json`)
 - pnpm 10+ (pinned via `packageManager` in `package.json`)
 - Rust 1.91+ with the `wasm32v1-none` target (for backend/contract work — matches `backend/Cargo.toml`'s `rust-version`; CI and Dockerfile.contracts pin 1.94.1)
 - Git
@@ -30,7 +29,8 @@ workflow, code style, testing, and the PR/merge process for this repo.
 
 2. **Install Frontend Dependencies**
    ```bash
-   pnpm install
+   pnpm install                  # also runs prisma generate
+   cp .env.example .env.local    # fill DATABASE_URL etc.
    ```
 
 3. **Start Development Server**
@@ -42,7 +42,7 @@ workflow, code style, testing, and the PR/merge process for this repo.
 4. **Backend Setup (Optional)**
    ```bash
    cd backend
-   cargo build --release
+   cargo test --workspace
    ```
 
 ## Project Structure

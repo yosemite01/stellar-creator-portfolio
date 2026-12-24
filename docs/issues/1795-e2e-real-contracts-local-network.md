@@ -23,7 +23,7 @@ surface on testnet or in production.
   Stellar node, Soroban RPC, or contract deployment.
 - [playwright.config.ts](../../playwright.config.ts) has no global setup that provisions
   accounts or contracts.
-- Contracts live in [contracts/](../../contracts) (`escrow`, `vault`, `core`, …) and are deployed
+- Contracts live in [contracts/](../../backend/contracts) (`escrow`, `vault`, `core`, …) and are deployed
   to testnet only by [deploy-contracts.yml](../../.github/workflows/deploy-contracts.yml).
 
 ### Proposed Implementation

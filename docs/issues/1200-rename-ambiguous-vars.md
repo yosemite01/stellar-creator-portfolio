@@ -9,8 +9,8 @@ Some variables in `components/common` may use single-letter or overly generic na
 
 ### Files Involved
 - [components/common/empty-state.tsx](../../components/common/empty-state.tsx)
-- [components/common/file-upload.tsx](../../components/common/file-upload.tsx)
-- [components/common/search-input.tsx](../../components/common/search-input.tsx)
+- `components/common/file-upload.tsx`
+- `components/common/search-input.tsx`
 - [components/common/social-share.tsx](../../components/common/social-share.tsx)
 
 ### Action Items

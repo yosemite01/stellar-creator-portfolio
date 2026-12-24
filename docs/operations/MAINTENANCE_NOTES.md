@@ -18,13 +18,8 @@ items below have been implemented here.
 
 ## .nvmrc (issue #1196)
 
-- No `.nvmrc` exists at the repo root today.
-- [.github/workflows/cli-checks.yml](../../.github/workflows/cli-checks.yml) pins CI to
-  `node-version: 20` via `actions/setup-node`. That's the version an `.nvmrc` should
-  match, so `nvm use` locally lines up with what CI actually runs.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md) currently documents the prerequisite loosely as
-  "Node.js 18+ or 20+" — once an `.nvmrc` pins a single version, that line should be
-  tightened to match rather than left as a range.
+- Done: `.nvmrc` pins Node 22, CI reads it via `node-version-file: .nvmrc`, and
+  CONTRIBUTING.md matches.
 
 ## Nightly tier upgrade: idempotency and alerting (issue #2014)
 

@@ -40,7 +40,7 @@ if (typeof window !== 'undefined') {
 ```
 
 Applied in
-[`components/providers/analytics-client.tsx`](../../components/providers/analytics-client.tsx)
+`components/providers/analytics-client.tsx`
 for its click, scroll, and form-change listeners.
 
 ### 3. Recharts `ResponsiveContainer` measuring DOM on mount
@@ -48,7 +48,7 @@ for its click, scroll, and form-change listeners.
 `ResponsiveContainer` measures its container after mount, which shifts
 layout on first paint. Fixed by deferring the chart's render until after
 mount, via a new wrapper:
-[`components/ui/chart-wrapper.tsx`](../../components/ui/chart-wrapper.tsx)
+`components/ui/chart-wrapper.tsx`
 (`ChartWrapper`) — renders a fixed-aspect-ratio placeholder until
 `mounted`, then the real `ChartContainer`.
 
