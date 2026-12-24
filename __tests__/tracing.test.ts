@@ -115,6 +115,7 @@ vi.mock('@opentelemetry/sdk-trace-node', () => ({
 
 import {
   initializeTracing,
+  buildSampler,
   tracingMiddleware,
   createPrismaTracingMiddleware,
   withSpan,
@@ -297,7 +298,7 @@ describe('configurable sampling', () => {
     process.env.TRACING_SAMPLE_RATIO = '0.25';
     try {
       mocks.samplerCalls.length = 0;
-      initializeTracing();
+      buildSampler();
       const ratioCall = mocks.samplerCalls.find((c) => c.kind === 'ratio');
       expect(ratioCall).toBeDefined();
       expect(ratioCall?.ratio).toBeCloseTo(0.25);
@@ -312,7 +313,7 @@ describe('configurable sampling', () => {
     delete process.env.TRACING_SAMPLE_RATIO;
     try {
       mocks.samplerCalls.length = 0;
-      initializeTracing();
+      buildSampler();
       expect(mocks.samplerCalls.some((c) => c.kind === 'always_on')).toBe(true);
     } finally {
       if (prev !== undefined) process.env.TRACING_SAMPLE_RATIO = prev;
@@ -327,6 +328,9 @@ describe('trace context propagation', () => {
     const traceId = 'abc123'.padEnd(32, '0');
     const spanId = 'def456'.padEnd(16, '0');
     const traceparent = `00-${traceId}-${spanId}-01`;
+
+    const api = await import('@opentelemetry/api');
+    vi.mocked(api.trace.getSpan).mockReturnValue(mocks.mockSpan as never);
 
     const fetchSpy = vi.fn().mockResolvedValue(new Response('ok'));
     const originalFetch = globalThis.fetch;
@@ -350,6 +354,7 @@ describe('trace context propagation', () => {
       expect(sent).toBe(traceparent);
     } finally {
       globalThis.fetch = originalFetch;
+      vi.mocked(api.trace.getSpan).mockReturnValue(null as never);
     }
   });
 });
