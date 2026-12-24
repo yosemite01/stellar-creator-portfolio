@@ -11,7 +11,7 @@
 #   docker build -f Dockerfile.api --target dev -t stellar-api:dev .
 
 # — Dev stage ————————————————————————————————————————————————————————————
-FROM rust:1.91-bookworm AS dev
+FROM rust:1.91-bookworm@sha256:c1e5f19e773b7878c3f7a805dd00a495e747acbdc76fb2337a4ebf0418896b33 AS dev
 
 WORKDIR /app
 
@@ -35,7 +35,7 @@ EXPOSE 3001
 CMD ["cargo", "run", "--bin", "stellar-api"]
 
 # — Build stage ——————————————————————————————————————————————————————————
-FROM rust:1.91-bookworm AS builder
+FROM rust:1.91-bookworm@sha256:c1e5f19e773b7878c3f7a805dd00a495e747acbdc76fb2337a4ebf0418896b33 AS builder
 
 WORKDIR /app
 
@@ -54,7 +54,7 @@ COPY migrations ./migrations
 RUN cargo build --release --locked --bin stellar-api
 
 # — Runtime stage ————————————————————————————————————————————————————————
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 
 # libssl3 is required by native-tls (sqlx/postgres); ca-certificates for outbound TLS.
 RUN apt-get update && apt-get install -y --no-install-recommends \
