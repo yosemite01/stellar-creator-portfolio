@@ -6,7 +6,7 @@
  * Flags any direct access to process.env for known secret names.
  */
 
-module.exports = {
+const kmsPlugin = {
   rules: {
     'no-direct-env-read': {
       meta: {
@@ -127,3 +127,4 @@ function isSecretName(name) {
   
   return secretNames.includes(name);
 }
+export default kmsPlugin;
