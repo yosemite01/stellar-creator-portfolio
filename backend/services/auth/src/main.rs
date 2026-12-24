@@ -390,6 +390,9 @@ async fn logout(
         .json(ApiResponse::<()>::err("refresh_token or revoke_all with subject is required".to_string()))
 }
 
+#[cfg(test)]
+const TEST_JWT_SECRET: &str = "01234567890123456789012345678901";
+
 /// Create a JWT for a given public key.
 pub fn create_jwt(public_key: &str) -> Result<String, jsonwebtoken::errors::Error> {
     let expiration = SystemTime::now()
@@ -403,13 +406,17 @@ pub fn create_jwt(public_key: &str) -> Result<String, jsonwebtoken::errors::Erro
         exp: expiration,
     };
 
-    let jwt_secret = std::env::var("JWT_SECRET")
-        .unwrap_or_else(|_| "default_secret_for_development_only".to_string());
+    // No fallback secret: a well-known default would let anyone mint tokens.
+    let jwt_secret = std::env::var("JWT_SECRET").ok().filter(|s| !s.is_empty());
+    #[cfg(test)]
+    let jwt_secret = jwt_secret.or_else(|| Some(TEST_JWT_SECRET.to_string()));
+    let jwt_secret = jwt_secret
+        .ok_or_else(|| jsonwebtoken::errors::Error::from(jsonwebtoken::errors::ErrorKind::InvalidKeyFormat))?;
 
     jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(jwt_secret.as_ref()),
+        &jsonwebtoken::EncodingKey::from_secret(jwt_secret.as_ref())?,
     )
 }
 
@@ -836,10 +843,10 @@ mod tests {
 
         // Verify the token claims
         let jwt_secret = std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "default_secret_for_development_only".to_string());
+            .unwrap_or_else(|_| TEST_JWT_SECRET.to_string());
         let token_data = jsonwebtoken::decode::<Claims>(
             token,
-            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()),
+            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()).unwrap(),
             &jsonwebtoken::Validation::default(),
         )
         .expect("Token should be decodable");
@@ -853,10 +860,10 @@ mod tests {
         let token = create_jwt(pub_key).expect("Should create token");
         
         let jwt_secret = std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "default_secret_for_development_only".to_string());
+            .unwrap_or_else(|_| TEST_JWT_SECRET.to_string());
         let token_data = jsonwebtoken::decode::<Claims>(
             &token,
-            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()),
+            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()).unwrap(),
             &jsonwebtoken::Validation::default(),
         )
         .expect("Token should be decodable");
@@ -1056,10 +1063,10 @@ mod tests {
 
         let access = body["data"]["access_token"].as_str().unwrap();
         let jwt_secret = std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "default_secret_for_development_only".to_string());
+            .unwrap_or_else(|_| TEST_JWT_SECRET.to_string());
         let data = jsonwebtoken::decode::<Claims>(
             access,
-            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()),
+            &jsonwebtoken::DecodingKey::from_secret(jwt_secret.as_ref()).unwrap(),
             &jsonwebtoken::Validation::default(),
         )
         .unwrap();
