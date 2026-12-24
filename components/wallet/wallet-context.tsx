@@ -39,8 +39,8 @@ interface WalletContextValue extends WalletState {
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
-// Single source of truth for the persisted wallet session. `useStellarWallet`
-// and `useStellarAuth` both read from this key via the wallet context, so the
+// Single source of truth for the persisted wallet session. `useStellarAuth`
+// reads from this key via the wallet context, so the
 // session can never diverge between hooks.
 export const WALLET_STORAGE_KEY = 'stellar_wallet';
 
