@@ -33,10 +33,6 @@ vi.mock('@/lib/auth/revocation', () => ({
   isSessionRevoked: (...args: unknown[]) => isSessionRevokedMock(...args),
 }));
 
-vi.mock('@/lib/auth/require-actor', () => ({
-  requireActor: (...args: unknown[]) => requireActorMock(...args),
-}));
-
 import { POST as register } from '@/app/api/auth/register/route';
 import { GET as verify } from '@/app/api/auth/verify/route';
 
