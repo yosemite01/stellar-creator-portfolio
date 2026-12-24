@@ -27,13 +27,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -48,7 +48,7 @@ jobs:
       # ── npm scan ────────────────────────────────────────────────────────────
       - name: Snyk — npm dependencies
         if: env.SNYK_TOKEN != ''
-        uses: snyk/actions/node@v1
+        uses: snyk/actions/node@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
         # No continue-on-error: high/critical findings must fail the job.
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -56,7 +56,7 @@ jobs:
           args: --all-projects --severity-threshold=high --sarif-file-output=snyk-npm.sarif
 
       - name: Upload npm SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('snyk-npm.sarif') != ''
         with:
           sarif_file: snyk-npm.sarif
@@ -64,14 +64,14 @@ jobs:
 
       # ── Cargo (Rust) scan ───────────────────────────────────────────────────
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: "1.94.1"
 
       # There is no snyk/actions/rust action; install the Snyk CLI and run it directly.
       - name: Set up Snyk CLI
         if: env.SNYK_TOKEN != ''
-        uses: snyk/actions/setup@master
+        uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
 
       - name: Snyk — Cargo dependencies
         if: env.SNYK_TOKEN != ''
@@ -81,7 +81,7 @@ jobs:
         run: snyk test --file=backend/Cargo.lock --severity-threshold=high --sarif-file-output=snyk-cargo.sarif
 
       - name: Upload Cargo SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('snyk-cargo.sarif') != ''
         with:
           sarif_file: snyk-cargo.sarif
@@ -96,14 +96,14 @@ jobs:
         run: snyk code test --severity-threshold=high --sarif-file-output=snyk-code.sarif
 
       - name: Upload SAST SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('snyk-code.sarif') != ''
         with:
           sarif_file: snyk-code.sarif
           category: snyk-code
 
       - name: Snyk — monitor (track on snyk.io)
-        uses: snyk/actions/node@v1
+        uses: snyk/actions/node@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
         if: github.ref == 'refs/heads/main' && env.SNYK_TOKEN != ''
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}

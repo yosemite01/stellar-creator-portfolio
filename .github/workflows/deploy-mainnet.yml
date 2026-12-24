@@ -28,7 +28,7 @@ jobs:
     name: Validate Release Tag
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build reproducible contracts & verify hashes
         run: ./scripts/verify.sh
@@ -158,7 +158,7 @@ jobs:
       oracle_contract_id: ${{ steps.deploy.outputs.oracle_contract_id }}
       identity_contract_id: ${{ steps.deploy.outputs.identity_contract_id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build reproducible contracts & verify hashes
         run: ./scripts/verify.sh
@@ -193,11 +193,11 @@ jobs:
       name: mainnet
       url: https://stellar-creator-portfolio.vercel.app
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: 'pnpm'
