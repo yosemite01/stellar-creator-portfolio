@@ -72,10 +72,10 @@ trusted, and both parties are exposed to leaks.
 7. **Audit.** Write an `AuditLog` row (`resource: 'dispute_evidence'`) for upload, view
    (list), download-URL issue, verify, and anchor result. Store IDs and hashes only, no
    file contents. The audit table is already hash-chained
-   ([docs/audit-hash-chain.md](../audit-hash-chain.md)).
+   ([docs/security/audit-hash-chain.md](../security/audit-hash-chain.md)).
 
 ## Docs to update
-- `docs/PAYMENTS.md` or a new `docs/disputes-evidence.md`: the upload flow, retention
+- `docs/architecture/PAYMENTS.md` or a new `docs/disputes-evidence.md`: the upload flow, retention
   policy, who can access evidence, and how to verify it.
 - `infrastructure/` README: the evidence bucket and its Object Lock settings.
 

@@ -12,10 +12,10 @@ Backups sit in a single region, and the automated restore drill is a placeholder
 outage or a bad migration could cause data loss we can't recover from within any known window.
 
 ### Current Behavior (as found in code)
-- [docs/DATABASE_BACKUP_STRATEGY.md](../DATABASE_BACKUP_STRATEGY.md) describes WAL-G continuous
+- [docs/operations/DATABASE_BACKUP_STRATEGY.md](../operations/DATABASE_BACKUP_STRATEGY.md) describes WAL-G continuous
   archiving to S3 with 30-day retention and states RPO < 1h / RTO < 4h. The backup bucket is
   single-region (`AWS_REGION=us-east-1`), and the targets have not been measured.
-- [docs/POSTGRES_RESTORE_RUNBOOK.md](../POSTGRES_RESTORE_RUNBOOK.md) has manual restore steps and
+- [docs/operations/POSTGRES_RESTORE_RUNBOOK.md](../operations/POSTGRES_RESTORE_RUNBOOK.md) has manual restore steps and
   a quarterly drill checklist. It notes that *"the automated monthly drill CronJob is still a
   placeholder"*.
 - [infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml](../../infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml):
@@ -86,8 +86,8 @@ failover, app cutover).
 - `infrastructure/aws/backups.yaml` (new): buckets, CRR, KMS replica, IAM
 - [infrastructure/aws/kms.yaml](../../infrastructure/aws/kms.yaml): multi-region / replica key
 - [helm/values.yaml](../../helm/values.yaml) and postgres chart values: DR settings
-- [docs/DATABASE_BACKUP_STRATEGY.md](../DATABASE_BACKUP_STRATEGY.md): updated targets and architecture
-- [docs/POSTGRES_RESTORE_RUNBOOK.md](../POSTGRES_RESTORE_RUNBOOK.md): cross-region restore steps
+- [docs/operations/DATABASE_BACKUP_STRATEGY.md](../operations/DATABASE_BACKUP_STRATEGY.md): updated targets and architecture
+- [docs/operations/POSTGRES_RESTORE_RUNBOOK.md](../operations/POSTGRES_RESTORE_RUNBOOK.md): cross-region restore steps
 - `docs/DISASTER_RECOVERY.md` (new)
 
 ### Action Items

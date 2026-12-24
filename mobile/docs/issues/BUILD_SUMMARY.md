@@ -32,7 +32,7 @@ A full native preference management system for the Tamgora mobile app with:
 - `mobile/src/context/index.ts`
 - `mobile/src/screens/PreferencesScreen.tsx`
 - `mobile/app/(app)/preferences.tsx`
-- `mobile/docs/PREFERENCES_SYSTEM.md`
+- `mobile/docs/features/PREFERENCES_SYSTEM.md`
 
 ---
 
@@ -72,7 +72,7 @@ Secure, comprehensive push notification workflows with:
 - `mobile/src/components/PushNotification/NotificationCard.tsx`
 - `mobile/src/components/PushNotification/AggregatedNotificationGroup.tsx`
 - `mobile/src/components/PushNotification/NotificationSettingsToggle.tsx`
-- `mobile/docs/PUSH_NOTIFICATION_GUIDE.md`
+- `mobile/docs/guides/PUSH_NOTIFICATION_GUIDE.md`
 
 ---
 

@@ -34,9 +34,9 @@ the same Soroban sequence number, so every submission but one fails with
   retry (default 3 attempts, backoff 100ms/500ms/2000ms/5000ms).
 - Backing tables: `SequenceLock`, `TransactionQueue`, `SorobanTransaction`
   (audit trail) — added in
-  [`prisma/migrations/20260530_add_soroban_sequence_management/`](../prisma/migrations/20260530_add_soroban_sequence_management/).
+  [`prisma/migrations/20260530_add_soroban_sequence_management/`](../../../prisma/migrations/20260530_add_soroban_sequence_management/).
 - The only real caller today is
-  [`hooks/useRpcHealth.ts`](../hooks/useRpcHealth.ts), and only for
+  [`hooks/useRpcHealth.ts`](../../../hooks/useRpcHealth.ts), and only for
   `getRpcAttemptLog` (a logging/health-display helper) — not for actually
   submitting a transaction through the queue.
 
@@ -133,7 +133,7 @@ CREATE TABLE "SorobanTransaction" (
    coordination.
 3. If using v2, start the drainer somewhere on server boot (there's
    currently no `instrumentation.ts` or equivalent bootstrap in this repo).
-4. [`load-tests/sequence-collision.test.js`](../load-tests/sequence-collision.test.js)
+4. [`load-tests/sequence-collision.test.js`](../../../load-tests/sequence-collision.test.js)
    already exists for this (Issue #838: 50 concurrent submissions, target
    >20 tx/s, no collisions) — but it POSTs to `/api/soroban/enqueue`, which
    doesn't exist in `app/` yet. It will fail until step 2 above lands

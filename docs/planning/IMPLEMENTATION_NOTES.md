@@ -7,7 +7,7 @@ companion, cross-linked so the two don't drift apart.
 
 ## Yield deposit slippage tolerance
 
-**Status:** frontend implemented, contract-side blocked (see `docs/BACKLOG.md`).
+**Status:** frontend implemented, contract-side blocked (see `docs/planning/BACKLOG.md`).
 
 Users depositing into a yield vault need to see expected vs. actual shares
 before confirming, and a slippage tolerance expressed in basis points

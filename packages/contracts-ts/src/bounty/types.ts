@@ -23,7 +23,7 @@ export interface Bounty {
  *
  * Codes are part of the contract's public interface: clients and the
  * indexer map them to messages, so never renumber an existing variant —
- * only append new ones. See docs/contracts.md for the full table.
+ * only append new ones. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
  */
 export const BountyError = {
   1 : { message: 'DeadlineNotPassed' },

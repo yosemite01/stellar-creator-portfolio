@@ -70,7 +70,7 @@ safety net.
 
 **Contract side:** no new entrypoints are required, since `get_escrow` already exists. If
 the indexer fix changes how events are decoded, document the event topics and payloads in
-`docs/contracts.md`.
+`backend/docs/contracts/deploy-and-upgrade.md`.
 
 ## Test plan
 - **Unit (mocked reader):**

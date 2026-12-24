@@ -4,8 +4,8 @@ This is a map of the whole platform for someone new to the repo: the
 Next.js app, its API surfaces (tRPC/GraphQL/REST), the Rust backend
 services, the Soroban contracts, the mobile app, and where each piece's
 data lives. It intentionally stays one level deep — see
-[`README.md#project-structure`](../README.md#project-structure) and
-[`backend/README.md`](../backend/README.md#architecture) for the
+[`README.md#project-structure`](../../README.md#project-structure) and
+[`backend/docs/GUIDE.md`](../../backend/docs/GUIDE.md#architecture) for the
 file-level breakdown of each box below.
 
 ## Whole-platform diagram
@@ -136,7 +136,7 @@ flowchart TB
   actually reads from — they are not interchangeable today.
 - **Soroban contracts** (`backend/contracts/`) — canonical on-chain logic.
   The legacy top-level `contracts/` tree was archived (removed); see the
-  note in the root [README's Project Structure section](../README.md#project-structure).
+  note in the root [README's Project Structure section](../../README.md#project-structure).
 - **Data stores** — Postgres (Prisma) is the system of record; Redis and
   S3 are used from `lib/storage/` for caching/rate-limiting and object
   storage respectively. Both the TS and Rust indexers write Soroban
@@ -147,4 +147,4 @@ flowchart TB
 This stays one level deep by design — a diagram with every file would
 defeat the purpose of shortening onboarding. For the next level down in
 any box, follow the path mentioned in that box out to the file-level
-breakdown in `README.md` or `backend/README.md`.
+breakdown in `README.md` or `backend/docs/GUIDE.md`.

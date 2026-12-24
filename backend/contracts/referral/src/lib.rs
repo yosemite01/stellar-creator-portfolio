@@ -52,7 +52,7 @@ pub enum DataKey {
 /// Typed errors returned by referral entrypoints (#1562).
 ///
 /// Codes are part of the contract's public interface: never renumber an
-/// existing variant, only append. See docs/contracts.md for the full table.
+/// existing variant, only append. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -399,7 +399,7 @@ impl ReferralContract {
     // ── Issue #1564: Timelocked upgrade + two-step admin transfer ─────────────
     //
     // Replaces the old instant `upgrade` entrypoint. Shared logic lives in
-    // `stellar-upgradeable`; see docs/contracts.md (Upgrading a live contract).
+    // `stellar-upgradeable`; see backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract).
 
     /// Propose a WASM upgrade. Admin-only. Returns the ledger timestamp after
     /// which `execute_upgrade` may be called (now + 48h). Emits

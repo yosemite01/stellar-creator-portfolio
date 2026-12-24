@@ -23,7 +23,7 @@ many escrow/payout transactions go out at once, and today nothing measures that 
 - [.github/workflows/load-tests.yml](../../.github/workflows/load-tests.yml) runs nightly
   (`smoke` by default) and on manual dispatch, uploading results as artifacts.
 - Sequence handling is documented in
-  [docs/SOROBAN_SEQUENCE_MANAGEMENT.md](../SOROBAN_SEQUENCE_MANAGEMENT.md).
+  [backend/docs/contracts/SOROBAN_SEQUENCE_MANAGEMENT.md](../../backend/docs/contracts/SOROBAN_SEQUENCE_MANAGEMENT.md).
 
 ### Proposed Implementation
 

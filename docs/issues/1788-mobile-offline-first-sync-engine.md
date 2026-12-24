@@ -127,7 +127,7 @@ pull. They never compare client `updated_at`. This fixes the clock-skew problem.
 - [app/api/sync/pull/route.ts](../../app/api/sync/pull/route.ts), [app/api/sync/push/route.ts](../../app/api/sync/push/route.ts)
 - `server/services/sync/` (new), `lib/sync/` (new, shared)
 - [prisma/schema.prisma](../../prisma/schema.prisma) (`SyncTombstone`)
-- [docs/adr/0001-offline-conflict-resolution.md](../adr/0001-offline-conflict-resolution.md) (amend: sync path vs queue path), [mobile/README.md](../../mobile/README.md)
+- [docs/adr/0001-offline-conflict-resolution.md](../adr/0001-offline-conflict-resolution.md) (amend: sync path vs queue path), [mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md)
 
 ### Test plan
 - **Main path (acceptance):** edit a bounty offline, reconnect, sync, and the server row is
@@ -162,7 +162,7 @@ pull. They never compare client `updated_at`. This fixes the clock-skew problem.
 - [ ] zod-validated, transactional, idempotent push with a field allowlist
 - [ ] Register WatermelonDB models; fix table-name mismatch
 - [ ] `SyncEngine` with foreground and background triggers
-- [ ] Amend ADR 0001 + `mobile/README.md`
+- [ ] Amend ADR 0001 + `mobile/docs/GUIDE.md`
 - [ ] Tests above. CI green.
 
 ### Deferred / out of scope

@@ -90,14 +90,14 @@ whether last night's job ran at all.
 7. **Retention:** delete `JobRun` rows older than 90 days, using its own job.
 
 ## Docs to update
-- `docs/MAINTENANCE_NOTES.md`: how jobs are scheduled, locked and retried, how to run
+- `docs/operations/MAINTENANCE_NOTES.md`: how jobs are scheduled, locked and retried, how to run
   one manually, and where to see history.
 - The header comment in `lib/cron/tier-upgrade.ts`: replace the "run via node -e"
   instructions.
 
 ## Test plan
 - **Two instances run the job once:** start `runJob('tier-upgrade', …)` twice
-  concurrently against the test DB ([docs/TEST_DATABASE.md](../TEST_DATABASE.md)). One
+  concurrently against the test DB ([docs/guides/TEST_DATABASE.md](../guides/TEST_DATABASE.md)). One
   run is `SUCCESS` and the other is `SKIPPED_LOCKED`. Exactly one `TierHistory` row per
   promoted creator.
 - **Lock bypass is still safe:** call `processCreator` concurrently for the same

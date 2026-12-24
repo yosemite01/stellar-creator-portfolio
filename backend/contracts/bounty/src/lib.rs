@@ -40,7 +40,7 @@ pub enum ReleaseCondition {
 ///
 /// Codes are part of the contract's public interface: clients and the
 /// indexer map them to messages, so never renumber an existing variant —
-/// only append new ones. See docs/contracts.md for the full table.
+/// only append new ones. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -512,7 +512,7 @@ impl BountyContract {
     }
 
     /// Assign the bounty to an applicant. Emits `("bounty", "selected")` —
-    /// this is the "assigned" transition in docs/contracts.md.
+    /// this is the "assigned" transition in backend/docs/contracts/deploy-and-upgrade.md.
     pub fn select_freelancer(
         env: Env,
         bounty_id: u64,
@@ -568,7 +568,7 @@ impl BountyContract {
     }
 
     /// Approve completion and release payment. Emits `("bounty", "completed")` —
-    /// this is the "approved" transition in docs/contracts.md.
+    /// this is the "approved" transition in backend/docs/contracts/deploy-and-upgrade.md.
     ///
     /// `approvers` names the multi-sig signers authorising this call. It is
     /// ignored for bounties below the multi-sig threshold — pass an empty
@@ -844,7 +844,7 @@ impl BountyContract {
     // ── Issue #1564: Timelocked upgrade + two-step admin transfer ─────────────
     //
     // Replaces the old instant `upgrade` entrypoint. Shared logic lives in
-    // `stellar-upgradeable`; see docs/contracts.md (Upgrading a live contract).
+    // `stellar-upgradeable`; see backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract).
 
     /// Propose a WASM upgrade. Admin-only. Returns the ledger timestamp after
     /// which `execute_upgrade` may be called (now + 48h). Emits

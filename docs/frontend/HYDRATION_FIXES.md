@@ -23,7 +23,7 @@ const [isMobile, setIsMobile] = useState<boolean | undefined>(undefined);
 const [isMobile, setIsMobile] = useState<boolean>(false);
 ```
 
-Applied in [`components/ui/use-mobile.tsx`](../components/ui/use-mobile.tsx):
+Applied in [`components/ui/use-mobile.tsx`](../../components/ui/use-mobile.tsx):
 state now initializes to `false`, with a `mounted` flag gating the real
 value until after the first client render.
 
@@ -40,7 +40,7 @@ if (typeof window !== 'undefined') {
 ```
 
 Applied in
-[`app/providers/AnalyticsClient.tsx`](../app/providers/AnalyticsClient.tsx)
+[`app/providers/AnalyticsClient.tsx`](../../app/providers/AnalyticsClient.tsx)
 for its click, scroll, and form-change listeners.
 
 ### 3. Recharts `ResponsiveContainer` measuring DOM on mount
@@ -48,7 +48,7 @@ for its click, scroll, and form-change listeners.
 `ResponsiveContainer` measures its container after mount, which shifts
 layout on first paint. Fixed by deferring the chart's render until after
 mount, via a new wrapper:
-[`components/ui/chart-wrapper.tsx`](../components/ui/chart-wrapper.tsx)
+[`components/ui/chart-wrapper.tsx`](../../components/ui/chart-wrapper.tsx)
 (`ChartWrapper`) — renders a fixed-aspect-ratio placeholder until
 `mounted`, then the real `ChartContainer`.
 
@@ -67,7 +67,7 @@ useEffect(() => {
 
 ## Reusable utilities
 
-[`lib/hydration/hydration-safe.tsx`](../lib/hydration/hydration-safe.tsx)
+[`lib/hydration/hydration-safe.tsx`](../../lib/hydration/hydration-safe.tsx)
 provides:
 
 - `HydrationSafe` — wrapper component: renders `fallback` until mounted, the

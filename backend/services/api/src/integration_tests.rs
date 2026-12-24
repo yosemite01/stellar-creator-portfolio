@@ -47,7 +47,7 @@ async fn test_pool() -> sqlx::PgPool {
              ║                                                              ║\n\
              ║  Integration tests require a running PostgreSQL instance.   ║\n\
              ║  Set TEST_DATABASE_URL and apply migrations first.          ║\n\
-             ║  See backend/README.md § 'Running integration tests'        ║\n\
+             ║  See backend/docs/GUIDE.md § 'Running integration tests'    ║\n\
              ╚══════════════════════════════════════════════════════════════╝\n"
         )
     });

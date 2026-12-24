@@ -1,7 +1,7 @@
 # Identity contract: what "verified" means
 
 This page defines the attestations stored by the Soroban identity contract
-([`backend/contracts/identity/src/lib.rs`](../backend/contracts/identity/src/lib.rs)).
+([`backend/contracts/identity/src/lib.rs`](../../contracts/identity/src/lib.rs)).
 It covers who can issue each one, when they expire, how they are revoked, and
 how the app should read them. Read it before you derive a trust badge from
 on-chain data (Issue #1567).
@@ -25,7 +25,7 @@ others.
 
 "Platform admin" is the address stored by `initialize`. It can be rotated
 with the two-step `propose_admin` / `accept_admin` flow (see
-[contracts.md](./contracts.md#upgrading-a-contract-that-is-already-live)).
+[contracts.md](./deploy-and-upgrade.md#upgrading-a-contract-that-is-already-live)).
 
 ### Social proofs
 
@@ -43,7 +43,7 @@ with the two-step `propose_admin` / `accept_admin` flow (see
 ### KYC attestations
 
 - `verify_kyc(admin, user, kyc_submission_id)` is what the app calls today
-  (through [`server/services/identity-contract.ts`](../server/services/identity-contract.ts))
+  (through [`server/services/identity-contract.ts`](../../../server/services/identity-contract.ts))
   after an admin approves a `KYCSubmission`. It always writes level `Basic`.
   The event carries the hashed submission ID so the on-chain record can be
   traced back to the off-chain review.
@@ -57,7 +57,7 @@ with the two-step `propose_admin` / `accept_admin` flow (see
 ### KYC commitment privacy (#2026)
 
 - On-chain, the KYC level is stored only as `commitment = sha256(level_byte || salt)`.
-  Implementations: [`lib/kyc-commitment.ts`](../lib/kyc-commitment.ts) and `kyc_commitment` in the identity contract.
+  Implementations: [`lib/kyc-commitment.ts`](../../../lib/kyc-commitment.ts) and `kyc_commitment` in the identity contract.
 - The salt is 32 bytes, derived per submission as
   `HMAC-SHA256(ENCRYPTION_KEY, "stellar-identity/kyc-commitment-salt/v1" || submissionIdHash)`.
   It is never stored. Without `ENCRYPTION_KEY` an observer cannot recompute the salt, so the
@@ -137,7 +137,7 @@ New errors (`KycError`, codes start at 101 so they never collide with
 
 `POST /api/admin/cron/kyc-reattest` (cron secret in `X-Cron-Secret`) calls
 `reattestExpiringKyc` in
-[`server/services/kyc-reattest.ts`](../server/services/kyc-reattest.ts).
+[`server/services/kyc-reattest.ts`](../../../server/services/kyc-reattest.ts).
 For every approved, on-chain-verified `KYCSubmission` whose user has a
 wallet, it reads `get_kyc_attestation` and calls `verify_kyc` again when the
 attestation is missing, expires within `KYC_REATTEST_WINDOW_DAYS` (default

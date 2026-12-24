@@ -9,10 +9,10 @@ Related issues: [#1585](https://github.com/yosemite01/stellar-creator-portfolio/
 ([`backend/Cargo.toml`](../../backend/Cargo.toml) lists
 `contracts/insurance`) but is **not** in the clippy script and **not** in
 the `deploy-contracts.yml` build/deploy pipeline. It is mentioned in
-[`backend/README.md`](../../backend/README.md)'s tree listing as
+[`backend/docs/GUIDE.md`](../../backend/docs/GUIDE.md)'s tree listing as
 `# Insurance contract`, but with no purpose documentation. It is not in
 the top-level README's canonical contracts list and not in
-[`docs/contracts.md`](../contracts.md) — neither its error codes nor its
+[`backend/docs/contracts/deploy-and-upgrade.md`](../../backend/docs/contracts/deploy-and-upgrade.md) — neither its error codes nor its
 events are recorded there.
 
 The contract itself, though, is well-documented in its own rustdoc —
@@ -60,7 +60,7 @@ Constants:
 | `INSURANCE_BPS` | 10 | 0.1 % levy (10 basis points) on platform fees |
 | `CLAIM_VOTING_PERIOD_SECS` | 3 × 24 × 60 × 60 | 3-day governance voting window |
 
-Error codes (`InsuranceError`, currently **not** in `docs/contracts.md`):
+Error codes (`InsuranceError`, currently **not** in `backend/docs/contracts/deploy-and-upgrade.md`):
 
 | Code | Variant | Meaning |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Error codes (`InsuranceError`, currently **not** in `docs/contracts.md`):
 | 9 | `VotingPeriodNotEnded` | `approve_claim` before `voting_deadline` |
 | 10 | `ClaimAlreadyApproved` | Claim is not in `Pending` status |
 
-Events (currently **not** in `docs/contracts.md`):
+Events (currently **not** in `backend/docs/contracts/deploy-and-upgrade.md`):
 
 | Transition | Topics | Data |
 | --- | --- | --- |
@@ -96,10 +96,10 @@ rejection, and the `INSURANCE_BPS` constant arithmetic).
 An undocumented contract that may hold funds is exactly the kind of thing
 that should either be reviewed into the light or removed. Right now
 `insurance` is in the worst middle state: it's in the workspace (so
-`cargo build --workspace` compiles it) and in `backend/README.md`'s tree
+`cargo build --workspace` compiles it) and in `backend/docs/GUIDE.md`'s tree
 (so a contributor sees it), but it's not in the clippy script (so
 `smart-contract:clippy` silently skips it), not in the deploy pipeline (so
-it has never been deployed), and not in `docs/contracts.md` (so the
+it has never been deployed), and not in `backend/docs/contracts/deploy-and-upgrade.md` (so the
 error/event catalogue the indexer would map against is missing it). That's
 the "unreviewed contract that may hold funds" failure mode #1554 names.
 
@@ -136,9 +136,9 @@ script.
 - Add `insurance` to the README's canonical contracts list with a
   one-line purpose: "0.1 % levy on platform fees into a governance-gated
   pool that pays verified claims".
-- Add an `InsuranceError` table to `docs/contracts.md` under "Error codes"
+- Add an `InsuranceError` table to `backend/docs/contracts/deploy-and-upgrade.md` under "Error codes"
   (the table above), so the backend/indexer can map failure codes.
-- Add an insurance events table to `docs/contracts.md` under "Events"
+- Add an insurance events table to `backend/docs/contracts/deploy-and-upgrade.md` under "Events"
   (the table above), so the indexer's topic matching covers `("ins", *)`
   topics.
 
@@ -151,7 +151,7 @@ actually makes that cross-contract call; if it doesn't, the insurance
 pool will always read zero. If the escrow side isn't wired, file a
 follow-up issue (the insurance contract is correct in isolation; the
 missing piece is the escrow-side contribution call) and document the
-dependency in `docs/contracts.md`.
+dependency in `backend/docs/contracts/deploy-and-upgrade.md`.
 
 ### Step 4 — Decide on deploy pipeline inclusion (out of scope here)
 
@@ -166,7 +166,7 @@ not deploying it.
       `-p stellar-insurance-contract`
 - [ ] README's canonical contracts list includes `insurance` with a
       one-line purpose
-- [ ] `docs/contracts.md` has an `InsuranceError` error-codes table and an
+- [ ] `backend/docs/contracts/deploy-and-upgrade.md` has an `InsuranceError` error-codes table and an
       insurance events table
 - [ ] Escrow-side `contribute_to_pool` call is either confirmed present or
       filed as a follow-up issue (linked here)
@@ -179,4 +179,4 @@ not deploying it.
 - Wiring the escrow-side contribution call if it's missing. That's a
   follow-up issue; this issue only surfaces the dependency.
 - Changing the contract's storage layout or error codes. The codes are
-  append-only (see `docs/contracts.md` "Error codes" note).
+  append-only (see `backend/docs/contracts/deploy-and-upgrade.md` "Error codes" note).

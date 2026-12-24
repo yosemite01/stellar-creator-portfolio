@@ -78,7 +78,7 @@ operator needs to be able to turn a feature off quickly.
    changes, evaluation logs are for analytics, and they should stay separate.
 
 ## Docs to update
-- `docs/FEATURES.md`: how to add a flag, use `getServerFlags` and `useFlag`, and use
+- `docs/issues/FEATURES_SHIPPED.md`: how to add a flag, use `getServerFlags` and `useFlag`, and use
   the kill switch and the env override.
 - Header comment in `lib/feature-flags/service.ts`: evaluation order (env override →
   kill switch → enabled → segment → rollout).

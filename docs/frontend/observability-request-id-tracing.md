@@ -196,7 +196,7 @@ export const POST = withRequestId(async (req: NextRequest) => {
 
   const { data } = parsed;
   logger[data.level === 'error' ? 'error' : data.level === 'warning' ? 'warn' : 'info'](
-    `[client-error] ${data.message}`,
+    ../`[client-error] ${data.message}`,
     { errorId: data.id, component: data.context.component, url: data.url },
   );
   return NextResponse.json({ ok: true });

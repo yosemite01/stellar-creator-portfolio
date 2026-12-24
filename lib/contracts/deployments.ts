@@ -2,7 +2,7 @@
  * Contract addresses per network.
  *
  * Source of truth is the committed manifest in `deployments/<network>.json`,
- * written by `.github/workflows/deploy-contracts.yml` (see docs/deployments.md).
+ * written by `.github/workflows/deploy-contracts.yml` (see backend/docs/contracts/deployments.md).
  * A `NEXT_PUBLIC_<NAME>_CONTRACT_ID` env var overrides the manifest, which is
  * how the mainnet release workflow injects addresses at build time.
  */

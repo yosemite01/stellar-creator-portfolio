@@ -208,8 +208,8 @@ pnpm auth:generate-keys
 
 ## Related Documentation
 
-- [Authentication Architecture](ARCHITECTURE.md)
-- [API Reference](API.md)
+- [Authentication Architecture](../ARCHITECTURE.md)
+- [API Reference](../API.md)
 - [JWT Standards](https://datatracker.ietf.org/doc/html/rfc7519)
 
 ## Related Issues

@@ -22,8 +22,8 @@ Tracing every reference to `backend/limit` outside its own directory:
 | Root `tsconfig.json` | **Excludes** `backend/limit/**` from the root TS project |
 | `vitest.config.ts` | **Excludes** `backend/limit`'s ts-node tests from vitest |
 | `.gitignore` | Ignores `backend/limit/.env` and `.env.*` |
-| `backend/README.md` | Tree listing only (`# API rate-limiting middleware`) |
-| `docs/MAINTENANCE_NOTES.md` | Historical note (Oct 2026 test-script fix) |
+| `backend/docs/GUIDE.md` | Tree listing only (`# API rate-limiting middleware`) |
+| `docs/operations/MAINTENANCE_NOTES.md` | Historical note (Oct 2026 test-script fix) |
 | `docs/issues/1556-unify-rate-limiting.md` | Calls it out as a separate impl |
 
 It is **not** referenced by: the root `package.json` pnpm workspace, any
@@ -53,11 +53,11 @@ Concretely:
 2. Remove the `backend/limit/**` exclusion from root `tsconfig.json` and
    the `backend/limit/.env*` entries from `.gitignore` (or leave them as
    defensive guards against accidental re-addition — removing is cleaner).
-3. Remove `backend/README.md`'s tree-listing entry for `limit/`.
+3. Remove `backend/docs/GUIDE.md`'s tree-listing entry for `limit/`.
 4. Remove the `backend/limit` reference sentence in
    `docs/issues/1556-unify-rate-limiting.md`. #1556's scope (unify the two
    app-side limiters) is unaffected.
-5. Leave `docs/MAINTENANCE_NOTES.md`'s historical note as-is, or prefix
+5. Leave `docs/operations/MAINTENANCE_NOTES.md`'s historical note as-is, or prefix
    it with "Removed — see ADR 0006". Either is fine; it's a maintenance
    log, not a live reference.
 

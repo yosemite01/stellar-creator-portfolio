@@ -15,10 +15,10 @@ but sits in a half-wired state:
   contract-specific clippy gate run by `cli-checks.yml` silently skips it).
 - **Out** of `deploy-contracts.yml`'s build/deploy step (never deployed
   by CI).
-- **In** `backend/README.md`'s tree listing (as `# Insurance contract`),
+- **In** `backend/docs/GUIDE.md`'s tree listing (as `# Insurance contract`),
   but with no purpose.
 - **Out** of the top-level README's canonical contracts list and
-  **out** of `docs/contracts.md` (no error-code or event table).
+  **out** of `backend/docs/contracts/deploy-and-upgrade.md` (no error-code or event table).
 
 [#1554](../issues/1554-insurance-contract.md) calls this out as the
 "undocumented contract that may hold funds" failure mode: a contract
@@ -37,7 +37,7 @@ diagram, storage layout, and invariants; it has a working test suite.
 ## Decision
 
 **Keep the contract, wire it into the contract-specific clippy gate, and
-document it in the README and `docs/contracts.md`.**
+document it in the README and `backend/docs/contracts/deploy-and-upgrade.md`.**
 
 Concretely:
 
@@ -48,9 +48,9 @@ Concretely:
    one-line purpose: "0.1 % levy on platform fees into a governance-gated
    pool that pays verified claims".
 3. Add an `InsuranceError` error-codes table and an insurance events table
-   to `docs/contracts.md`, so the indexer can map `("ins", *)` event
+   to `backend/docs/contracts/deploy-and-upgrade.md`, so the indexer can map `("ins", *)` event
    topics and the backend can map failure codes. The codes are
-   append-only (per the `docs/contracts.md` "Error codes" note: never
+   append-only (per the `backend/docs/contracts/deploy-and-upgrade.md` "Error codes" note: never
    renumber an existing variant, only append).
 4. Surface the escrow-side dependency: the rustdoc's design diagram has
    `escrow::release_funds()` calling `insurance::contribute_to_pool()`.
@@ -62,7 +62,7 @@ Concretely:
 
 - `pnpm run smart-contract:clippy` (and the `cli-checks.yml` job that calls
   it) covers every workspace contract crate, closing the gap #1554 names.
-- `docs/contracts.md` becomes a complete catalogue of canonical contract
+- `backend/docs/contracts/deploy-and-upgrade.md` becomes a complete catalogue of canonical contract
   errors and events; the indexer and backend can map against one file.
 - The contract is still not deployed. Deploy inclusion is a separate
   decision (#1585) and is not implied by this ADR — wiring into clippy is

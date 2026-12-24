@@ -6,7 +6,7 @@ items below have been implemented here.
 
 ## zod minor bump (issue #1194)
 
-- Currently pinned in [package.json](../package.json) at `"zod": "^3.24.1"`.
+- Currently pinned in [package.json](../../package.json) at `"zod": "^3.24.1"`.
 - The caret range already allows minor/patch updates on `pnpm install` — the
   `package-lock.json` / `pnpm-lock.yaml` entry is what's actually behind, not the
   `package.json` range itself. Bumping means running the install and committing the
@@ -19,16 +19,16 @@ items below have been implemented here.
 ## .nvmrc (issue #1196)
 
 - No `.nvmrc` exists at the repo root today.
-- [.github/workflows/cli-checks.yml](../.github/workflows/cli-checks.yml) pins CI to
+- [.github/workflows/cli-checks.yml](../../.github/workflows/cli-checks.yml) pins CI to
   `node-version: 20` via `actions/setup-node`. That's the version an `.nvmrc` should
   match, so `nvm use` locally lines up with what CI actually runs.
-- [CONTRIBUTING.md](../CONTRIBUTING.md) currently documents the prerequisite loosely as
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) currently documents the prerequisite loosely as
   "Node.js 18+ or 20+" — once an `.nvmrc` pins a single version, that line should be
   tightened to match rather than left as a range.
 
 ## Nightly tier upgrade: idempotency and alerting (issue #2014)
 
-- [.github/workflows/nightly-tier-upgrade.yml](../.github/workflows/nightly-tier-upgrade.yml)
+- [.github/workflows/nightly-tier-upgrade.yml](../../.github/workflows/nightly-tier-upgrade.yml)
   runs at `0 2 * * *` or on `workflow_dispatch`. Runs are queued through a
   `concurrency` group, so they never overlap.
 - Each tier change is a compare-and-set on the previous tier. A run that finds a creator
@@ -38,12 +38,12 @@ items below have been implemented here.
   `SLACK_WEBHOOK_URL` through its `Notify on failure` step. A run that exits 0 posts
   nothing.
 - Known gap: a job that never starts (for example, a disabled schedule) is not detected.
-  See the staleness check in [docs/issues/1785-cron-locks-and-run-history.md](issues/1785-cron-locks-and-run-history.md).
+  See the staleness check in [docs/issues/1785-cron-locks-and-run-history.md](../issues/1785-cron-locks-and-run-history.md).
 
 ## Pin Node in the deploy script (issue #1195)
 
 - The actual gap is in
-  [.github/workflows/deploy-mainnet.yml](../.github/workflows/deploy-mainnet.yml): the
+  [.github/workflows/deploy-mainnet.yml](../../.github/workflows/deploy-mainnet.yml): the
   `simulate-contracts` and `deploy-contracts` jobs both invoke `node scripts/deploy.cjs`
   directly (`--simulate-only` and full run, respectively) with **no `actions/setup-node`
   step at all** — Node comes from whatever `ubuntu-latest` ships with that day. The

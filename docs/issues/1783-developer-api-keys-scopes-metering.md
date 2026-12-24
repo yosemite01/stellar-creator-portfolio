@@ -55,7 +55,7 @@ limitable per key, and should receive events without polling.
    - Deny by default: a GraphQL field or route with no declared scope is not reachable
      with an API key at all.
    - A key can never exceed its owner's role permissions
-     ([docs/admin-role-permissions.md](../admin-role-permissions.md)).
+     ([docs/security/admin-role-permissions.md](../security/admin-role-permissions.md)).
 3. **Usage metering and quotas.**
    - Count requests per key and minute in Redis (`redisIncr`), and flush them into an
      `ApiKeyUsage { keyId, windowStart, requests, errors }` table each hour for the

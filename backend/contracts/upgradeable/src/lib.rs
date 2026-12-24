@@ -28,7 +28,7 @@
 //! delegate here. It lives in its own crate rather than in `core` because
 //! linking one contract crate into another collides on exported entrypoints.
 //!
-//! See `docs/contracts.md (Upgrading a live contract)` for the integrator-facing spec.
+//! See `backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract)` for the integrator-facing spec.
 
 use soroban_sdk::{
     contracterror, contracttype, panic_with_error, symbol_short, Address, BytesN, Env,

@@ -162,5 +162,5 @@ If issues are discovered, the old authorization code in individual routes can be
 
 For questions about authorization, see:
 - `server/services/authorization.ts` - Implementation
-- `docs/architecture.md` - System architecture
+- `docs/architecture/overview.md` - System architecture
 - `README.md` - Project overview

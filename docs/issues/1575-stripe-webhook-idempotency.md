@@ -84,5 +84,5 @@ Write the failing test first.
 - [ ] A duplicate event is a no-op in tests
 - [ ] A handler failure does not mark the event processed
 - [ ] The Rust webhook dedupe issues are noted in the PR (or fixed)
-- [ ] `docs/PAYMENTS.md` describes webhook dedupe and retention
+- [ ] `docs/architecture/PAYMENTS.md` describes webhook dedupe and retention
 - [ ] CI is green (lint, type-check, tests)

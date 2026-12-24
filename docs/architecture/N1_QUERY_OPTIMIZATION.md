@@ -13,7 +13,7 @@ users.
 
 ## Solution
 
-### DataLoader pattern — [`lib/dataloader.ts`](../lib/dataloader.ts)
+### DataLoader pattern — [`lib/dataloader.ts`](../../lib/dataloader.ts)
 
 Collects `.load(id)` calls made within a batching window (10ms default)
 and issues one batched request instead of one per call, with in-memory
@@ -31,24 +31,24 @@ const reviews = await Promise.all(creators.map((c) => loader.load(c.id)));
 
 ### Batch endpoints
 
-- `POST /api/creators/reviews/batch` — [`app/api/creators/reviews/batch/route.ts`](../app/api/creators/reviews/batch/route.ts)
-- `POST /api/creators/reputation/batch` — [`app/api/creators/reputation/batch/route.ts`](../app/api/creators/reputation/batch/route.ts)
+- `POST /api/creators/reviews/batch` — [`app/api/creators/reviews/batch/route.ts`](../../app/api/creators/reviews/batch/route.ts)
+- `POST /api/creators/reputation/batch` — [`app/api/creators/reputation/batch/route.ts`](../../app/api/creators/reputation/batch/route.ts)
 
 Both accept `{ "creatorIds": [...] }` (1–50 cuid values per request; `ids`
 is accepted as the same list) and return an object keyed by creator id.
 Results are cached per creator for 60 seconds and invalidated when a review
 is created, voted on, or moderated.
 
-### Request deduplication — [`lib/api-client.ts`](../lib/api-client.ts)
+### Request deduplication — [`lib/api-client.ts`](../../lib/api-client.ts)
 
 Concurrent calls for the same resource share one in-flight HTTP request
 rather than each firing independently.
 
 ### React integration
 
-- [`app/providers/DataLoaderProvider.tsx`](../app/providers/DataLoaderProvider.tsx)
-  — already wraps the app in [`app/layout.tsx`](../app/layout.tsx).
-- [`lib/hooks/useCreatorReviews.ts`](../lib/hooks/useCreatorReviews.ts) —
+- [`app/providers/DataLoaderProvider.tsx`](../../app/providers/DataLoaderProvider.tsx)
+  — already wraps the app in [`app/layout.tsx`](../../app/layout.tsx).
+- [`lib/hooks/useCreatorReviews.ts`](../../lib/hooks/useCreatorReviews.ts) —
   `useCreatorReviews(creatorId)` and `useCreatorReputation(creatorId)`,
   both automatically batched through the provider.
 
@@ -69,9 +69,9 @@ export function CreatorCard({ creator }) {
 
 ### Performance tooling
 
-- [`lib/performance/query-monitor.ts`](../lib/performance/query-monitor.ts)
+- [`lib/performance/query-monitor.ts`](../../lib/performance/query-monitor.ts)
   — `queryMonitor.logReport()` / `queryMonitor.detectN1Patterns()`, dev-only.
-- [`lib/performance/benchmark.ts`](../lib/performance/benchmark.ts) —
+- [`lib/performance/benchmark.ts`](../../lib/performance/benchmark.ts) —
   `benchmarkN1Queries()`, runnable from the browser console.
 
 ## Migrating a component

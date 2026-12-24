@@ -34,12 +34,12 @@ to it directly instead of duplicating the details here.
    load test for it (`load-tests/sequence-collision.test.js`, targeting
    `/api/soroban/enqueue`), but nothing calls either generation from the
    app's real transaction-submission path, and `/api/soroban/enqueue`
-   doesn't exist yet. See `docs/SOROBAN_SEQUENCE_MANAGEMENT.md` for the
+   doesn't exist yet. See `backend/docs/contracts/SOROBAN_SEQUENCE_MANAGEMENT.md` for the
    full picture and what specifically is left to wire up.
 
 ## Process notes
 
 - Contribution workflow, code style, and the CI-bypass merge policy live in
-  [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+  [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 - Documentation changes should land in the same PR as the code change they
   describe, not as standalone doc-only commits to `main`.

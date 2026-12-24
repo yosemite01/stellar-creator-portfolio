@@ -3,7 +3,7 @@
 # push to main. Runs contract unit tests before deploying, then commits the
 # resulting contract IDs / WASM hashes to deployments/testnet.json so the app,
 # docs and mobile client have one stable place to read them
-# (see docs/deployments.md).
+# (see backend/docs/contracts/deployments.md).
 # Mainnet deployments are handled separately by deploy-mainnet.yml and
 # require a published GitHub release + manual environment approval.
 # Caching: Cargo registry + target directory (Swatinem/rust-cache).
@@ -77,7 +77,7 @@ jobs:
 
       - name: Verify WASM hashes
         # Fails the job if any built WASM differs from the expected baseline
-        # recorded in deployments/wasm-hashes.json (see docs/deployments.md).
+        # recorded in deployments/wasm-hashes.json (see backend/docs/contracts/deployments.md).
         run: node scripts/verify-wasm-hashes.cjs --dir backend/target/wasm32v1-none/release --expected deployments/wasm-hashes.json
 
       - name: Upload WASM artifacts

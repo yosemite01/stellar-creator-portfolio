@@ -56,8 +56,8 @@ Tracing every reference to `backend/limit` outside its own directory:
 | `tsconfig.json` (root) line 41 | **Excludes** `backend/limit/**` from the root TS project |
 | `vitest.config.ts` line 16 | **Excludes** `backend/limit`'s ts-node tests from vitest |
 | `.gitignore` lines 19–20 | Ignores `backend/limit/.env` and `.env.*` |
-| `backend/README.md` line 28 | Tree listing: `# API rate-limiting middleware (see backend/limit/README.md)` |
-| `docs/MAINTENANCE_NOTES.md` | Notes that `backend/limit` test scripts were fixed (Oct 2026) |
+| `backend/docs/GUIDE.md` line 28 | Tree listing: `# API rate-limiting middleware (see backend/limit/README.md)` |
+| `docs/operations/MAINTENANCE_NOTES.md` | Notes that `backend/limit` test scripts were fixed (Oct 2026) |
 | `docs/issues/1556-unify-rate-limiting.md` | Calls it out as a separate rate-limiter impl |
 
 There is **no** reference to `backend/limit` from:
@@ -145,9 +145,9 @@ it for cleanliness.
 
 ### Step 3 — Update references
 
-- `backend/README.md` line 28: remove the `limit/` tree entry and its
+- `backend/docs/GUIDE.md` line 28: remove the `limit/` tree entry and its
   "API rate-limiting middleware" caption.
-- `docs/MAINTENANCE_NOTES.md`: leave the existing "backend/limit: test
+- `docs/operations/MAINTENANCE_NOTES.md`: leave the existing "backend/limit: test
   scripts fixed" note as a historical record (it accurately describes
   work done in October 2026), or prefix it with "Removed — see ADR 0006"
   for clarity. Either is fine; the note is a maintenance log, not a
@@ -161,14 +161,14 @@ it for cleanliness.
 
 Grep for `backend/limit` after removal. Known intentional references to
 keep: this issue doc, ADR 0006, and the historical
-`docs/MAINTENANCE_NOTES.md` note (if kept). Any other reference is a stale
+`docs/operations/MAINTENANCE_NOTES.md` note (if kept). Any other reference is a stale
 leftover.
 
 ## Acceptance criteria
 
 - [ ] ADR 0006 merged in `docs/adr/`
 - [ ] `backend/limit/` directory removed from `main`
-- [ ] `backend/README.md` tree listing no longer mentions `limit/`
+- [ ] `backend/docs/GUIDE.md` tree listing no longer mentions `limit/`
 - [ ] `docs/issues/1556-unify-rate-limiting.md` no longer references
       `backend/limit`
 - [ ] `.gitignore` and root `tsconfig.json` no longer carry

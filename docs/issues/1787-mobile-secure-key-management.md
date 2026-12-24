@@ -119,7 +119,7 @@ there. The README must say this honestly.
 - [mobile/src/store/authStore.ts](../../mobile/src/store/authStore.ts), [mobile/src/services/WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts) (explicit accessibility class)
 - [mobile/src/messaging/key-store.ts](../../mobile/src/messaging/key-store.ts) (fix the misleading comment)
 - [mobile/package.json](../../mobile/package.json) (`expo-local-authentication`, `@stellar/stellar-sdk`)
-- [mobile/README.md](../../mobile/README.md) (security section and threat model link)
+- [mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md) (security section and threat model link)
 
 ### Test plan (Jest, `jest-expo`, mocked `expo-secure-store` and `expo-local-authentication`)
 - **Main path:** `putSigningKey` passes `requireAuthentication: true` and
@@ -149,7 +149,7 @@ there. The README must say this honestly.
 - [ ] Migration from unprotected `keystore_*` entries
 - [ ] Add `expo-local-authentication` dependency
 - [ ] Explicit accessibility classes for S2 and S3
-- [ ] Update `mobile/README.md`
+- [ ] Update `mobile/docs/GUIDE.md`
 - [ ] Tests above. `pnpm typecheck && pnpm lint && pnpm test` green.
 
 ### Deferred / out of scope

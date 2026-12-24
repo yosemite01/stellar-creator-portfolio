@@ -7,7 +7,7 @@
  * create). What exists instead is app/api/user/* (singular, per-field
  * sub-resources like account, wallet-address, data-export) and the
  * unrelated, admin-scoped app/api/admin/reports/users. Every request
- * below will 404 against a real deployment. See docs/MAINTENANCE_NOTES.md
+ * below will 404 against a real deployment. See docs/operations/MAINTENANCE_NOTES.md
  * ("load-tests targeting nonexistent API routes") before including this
  * scenario in a real load-test run.
  */

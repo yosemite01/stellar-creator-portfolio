@@ -50,7 +50,7 @@ subtle = "2"
 
 # The `integration` feature gates tests that require a real PostgreSQL instance.
 # In CI, `cargo test -p stellar-api --features integration` runs these tests.
-# Locally: see backend/README.md § "Running integration tests locally".
+# Locally: see backend/docs/GUIDE.md § "Running integration tests locally".
 [features]
 integration = []
 

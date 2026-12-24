@@ -121,7 +121,7 @@ pub enum DataKey {
 /// Typed errors returned by insights entrypoints (#1562).
 ///
 /// Codes are part of the contract's public interface: never renumber an
-/// existing variant, only append. See docs/contracts.md for the full table.
+/// existing variant, only append. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -549,7 +549,7 @@ impl StellarInsights {
     // ── Issue #1564: Timelocked upgrade + two-step admin transfer ─────────────
     //
     // Replaces the old instant `upgrade` entrypoint. Shared logic lives in
-    // `stellar-upgradeable`; see docs/contracts.md (Upgrading a live contract).
+    // `stellar-upgradeable`; see backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract).
 
     fn stored_admin(env: &Env) -> Address {
         Self::get_admin(env).unwrap_or_else(|e| soroban_sdk::panic_with_error!(env, e))

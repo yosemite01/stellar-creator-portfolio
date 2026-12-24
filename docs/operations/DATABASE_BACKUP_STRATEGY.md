@@ -47,7 +47,7 @@ PGPASSWORD=<redacted — provided via the Kubernetes secret named in Values.secr
 PGDATABASE=<database name>
 ```
 
-See [`infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml`](../infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml)
+See [`infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml`](../../infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml)
 for how these are actually wired in — via `envFrom.secretRef`, not committed
 literals.
 
@@ -66,7 +66,7 @@ archive_timeout = 3600 # Force a WAL segment switch every hour
 ## Automation & Scheduling
 
 Implemented as two Kubernetes CronJobs in
-[`infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml`](../infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml):
+[`infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml`](../../infrastructure/k8s/helm/postgres/templates/backup-cronjob.yaml):
 
 1.  **Daily Full Backup (Basebackup):** `0 2 * * *` (02:00 UTC daily) — `wal-g backup-push`, then `wal-g delete before FIND_FULL <30 days ago> --confirm` to prune.
 2.  **Monthly Restore Drill:** `0 4 1 * *` (04:00 UTC on the 1st) — posts a result to the `AuditLog` API.

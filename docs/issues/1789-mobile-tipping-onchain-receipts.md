@@ -113,7 +113,7 @@ addresses truncated.
 - [mobile/src/services/MultiAccountService.ts](../../mobile/src/services/MultiAccountService.ts) / [WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts) (`WalletSigner` implementations; real signing depends on #1787)
 - [mobile/src/database/schema.ts](../../mobile/src/database/schema.ts) (`tip_intents` table + migration)
 - [mobile/package.json](../../mobile/package.json) (`@stellar/stellar-sdk`)
-- [docs/PAYMENTS.md](../PAYMENTS.md), [mobile/README.md](../../mobile/README.md) (tipping section, env vars)
+- [docs/architecture/PAYMENTS.md](../architecture/PAYMENTS.md), [mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md) (tipping section, env vars)
 
 ### Test plan (Jest; mocked RPC and signer)
 - **Main path:** build, sign, `PENDING`, then `getTransaction` `SUCCESS`. The tip is
@@ -147,7 +147,7 @@ addresses truncated.
 - [ ] Persisted `TipIntent` + confirmer + reconciler
 - [ ] Decimal-safe amount parsing
 - [ ] Receipts + on-chain verification
-- [ ] Update `docs/PAYMENTS.md` and `mobile/README.md`
+- [ ] Update `docs/architecture/PAYMENTS.md` and `mobile/docs/GUIDE.md`
 - [ ] Tests above. `pnpm typecheck && pnpm lint && pnpm test` green.
 
 ### Dependencies / deferred

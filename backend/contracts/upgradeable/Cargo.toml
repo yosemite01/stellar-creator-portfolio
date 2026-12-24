@@ -8,7 +8,7 @@ license.workspace = true
 
 # Plain library (no `#[contract]`): linked into every canonical contract to
 # provide the shared timelocked-upgrade + two-step admin-transfer pattern
-# (Issue #1564). See docs/contracts.md (Upgrading a live contract).
+# (Issue #1564). See backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract).
 [lib]
 crate-type = ["rlib"]
 

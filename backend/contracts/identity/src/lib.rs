@@ -7,7 +7,7 @@
 //! On-chain identity attestations: social-domain proofs, KYC levels and
 //! verification tiers. Semantics of "verified", who may issue each
 //! attestation, expiry and revocation are specified in
-//! `docs/identity-verification.md` (Issue #1567).
+//! `backend/docs/contracts/identity-verification.md` (Issue #1567).
 
 use soroban_sdk::{
     contract, contractimpl, contracttype, contracterror, symbol_short, Address, Bytes, BytesN, Env,
@@ -375,7 +375,7 @@ impl IdentityContract {
     // kept off-chain. At use time the user (or the platform on their behalf)
     // presents the opening `(level, salt)` to `check_kyc`, which recomputes the
     // hash and also checks the issuer and key version are still trusted.
-    // See docs/identity-verification.md (Privacy).
+    // See backend/docs/contracts/identity-verification.md (Privacy).
 
     /// Admin-issued KYC commitment (issuer `ADMIN_ISSUER_ID`, one-year
     /// validity). Overwrites any existing attestation.
@@ -703,7 +703,7 @@ impl IdentityContract {
     // ── Issue #1564: Timelocked upgrade + two-step admin transfer ─────────────
     //
     // Replaces the old instant `upgrade` entrypoint. Shared logic lives in
-    // `stellar-upgradeable`; see docs/contracts.md (Upgrading a live contract).
+    // `stellar-upgradeable`; see backend/docs/contracts/deploy-and-upgrade.md (Upgrading a live contract).
 
     /// Propose a WASM upgrade. Admin-only. Returns the ledger timestamp after
     /// which `execute_upgrade` may be called (now + 48h). Emits

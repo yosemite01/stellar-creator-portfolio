@@ -1,7 +1,7 @@
 # Governance voting power and snapshots
 
 How the governance contract
-([`backend/contracts/governance/src/lib.rs`](../backend/contracts/governance/src/lib.rs))
+([`backend/contracts/governance/src/lib.rs`](../../contracts/governance/src/lib.rs))
 weighs token votes (Issue #1565).
 
 ## Threat

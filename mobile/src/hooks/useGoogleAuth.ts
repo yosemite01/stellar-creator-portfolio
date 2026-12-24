@@ -22,7 +22,7 @@
  * nothing in src/screens/ or app/ calls useGoogleAuth().signIn(). #1623
  * added real Maestro E2E coverage for this app's actual sign-in path
  * (wallet-signature auth via useWalletAuth.ts — see
- * .maestro/sign-in-flow.yaml and mobile/docs/E2E_TESTING.md) but
+ * .maestro/sign-in-flow.yaml and mobile/docs/guides/E2E_TESTING.md) but
  * deliberately left this one alone: driving a real Google account-consent
  * screen from a CI emulator needs a test Google account and consent-screen
  * automation, neither of which exist here, plus real per-platform

@@ -47,7 +47,7 @@ load-tests/
 ├── spike.test.js               # Sudden burst of traffic (flash-crowd simulation)
 ├── sequence-collision.test.js  # Issue #838: 50 concurrent Soroban tx submissions,
 │                                # no sequence collisions — POSTs to /api/soroban/enqueue,
-│                                # which does not exist yet (see docs/SOROBAN_SEQUENCE_MANAGEMENT.md)
+│                                # which does not exist yet (see backend/docs/contracts/SOROBAN_SEQUENCE_MANAGEMENT.md)
 └── README.md
 ```
 

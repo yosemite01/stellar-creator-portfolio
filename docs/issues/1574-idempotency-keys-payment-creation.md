@@ -72,7 +72,7 @@ fine.
 
 ### Migration for existing clients
 The header is already required, so no new client work is needed for the happy path. Two
-behaviour changes need noting in `docs/PAYMENTS.md`:
+behaviour changes need noting in `docs/architecture/PAYMENTS.md`:
 - Reusing a key with a different body now returns `422` instead of the old response.
 - A concurrent duplicate now returns `409` instead of creating a second payment.
 
@@ -100,5 +100,5 @@ Clients should generate one UUID per checkout attempt and reuse it on retries.
 - [ ] Concurrent duplicates create one PaymentIntent
 - [ ] Keys are scoped per user, and key reuse with a different body returns 422
 - [ ] Stripe receives an idempotency key
-- [ ] `docs/PAYMENTS.md` documents the header, 409/422 and `Idempotent-Replayed`
+- [ ] `docs/architecture/PAYMENTS.md` documents the header, 409/422 and `Idempotent-Replayed`
 - [ ] CI is green (lint, type-check, tests)

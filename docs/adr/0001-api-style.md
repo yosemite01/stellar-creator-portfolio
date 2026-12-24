@@ -76,4 +76,4 @@ Choose **one primary style per consumer**:
 2. Inventory GraphQL consumers; if none, remove `server/graphql/`.
 3. Migrate web-only REST routes to tRPC, one route per PR.
 4. Add `Sunset`/`Deprecation` headers to any endpoint being retired.
-5. Update `README.md` and `docs/architecture.md` as each step lands.
+5. Update `README.md` and `docs/architecture/overview.md` as each step lands.

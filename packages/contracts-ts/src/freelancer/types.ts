@@ -5,7 +5,7 @@ import { Buffer } from 'buffer';
  * Typed errors returned by freelancer entrypoints (#1562).
  *
  * Codes are part of the contract's public interface: never renumber an
- * existing variant, only append. See docs/contracts.md for the full table.
+ * existing variant, only append. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
  */
 export const FreelancerError = {
   1 : { message: 'AlreadyInitialized' },

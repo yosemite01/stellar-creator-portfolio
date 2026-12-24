@@ -7,7 +7,7 @@
  *
  * What "verified" means on-chain — KYC levels vs. verification tiers vs.
  * social proofs, who may issue each, the one-year KYC expiry, and how
- * revocation reads back — is specified in docs/identity-verification.md.
+ * revocation reads back — is specified in backend/docs/contracts/identity-verification.md.
  * Read that before deriving any trust badge from these attestations.
  *
  * #1811: writes are retried with idempotency — before every retry (and

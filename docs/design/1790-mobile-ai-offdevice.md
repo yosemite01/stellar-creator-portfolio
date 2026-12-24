@@ -141,7 +141,7 @@ Feature flags `ai.upscale.enabled` and `ai.subtitle.enabled` allow a remote kill
 
 ## Docs to update
 
-- `backend/README.md`: AI worker setup, env vars (`AI_PROVIDER_*`, `AI_DAILY_CEILING_USD`) and running workers locally.
+- `backend/docs/GUIDE.md`: AI worker setup, env vars (`AI_PROVIDER_*`, `AI_DAILY_CEILING_USD`) and running workers locally.
 - API reference: the endpoints and SSE event schema above.
 - Pricing/plan page: quota numbers.
 

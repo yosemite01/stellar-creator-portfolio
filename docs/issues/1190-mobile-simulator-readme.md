@@ -16,14 +16,14 @@ outsized cost: it turns a 2-minute setup step into a back-and-forth in chat, or 
 assumption undocumented that someone has to rediscover the hard way.
 
 ### Current Behavior (as found in docs)
-[mobile/README.md](../../mobile/README.md#L258-L274), "Running the App" → "Development", lists the
+[mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md#L258-L274), "Running the App" → "Development", lists the
 raw commands (`npm start`, `npm run ios`, `npm run android`, `npm run web`) with no mention of
 prerequisites (Xcode/Android Studio installed, a simulator already booted, `expo-cli`/Expo Go),
 no expected output (e.g. the QR code / Metro bundler screen), and no note on what happens if no
 simulator is running. That's the ambiguity contributors are hitting.
 
 ### Files Involved
-- [mobile/README.md](../../mobile/README.md) — lines 258–274 is the section to expand
+- [mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md) — lines 258–274 is the section to expand
 - [README.md](../../README.md) — root README; check for any duplicate/summarized version of these
   steps that would need to stay in sync
 

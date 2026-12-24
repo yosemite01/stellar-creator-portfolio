@@ -21,7 +21,7 @@ The complaint in #1553 is twofold:
    tell from the name whether it belongs here.
 2. The contract's purpose is not documented in the README's canonical
    contracts list, even though it **is** already documented in
-   [`docs/contracts.md`](../contracts.md) (the `InsightsError` table under
+   [`backend/docs/contracts/deploy-and-upgrade.md`](../../backend/docs/contracts/deploy-and-upgrade.md) (the `InsightsError` table under
    "Error codes").
 
 ## What the contract actually does
@@ -49,7 +49,7 @@ reputation surfaces the app exposes. Its surface area:
 Storage uses `DataKey::{Epoch, Review, ReviewCounter, Challenge,
 ChallengeCounter, Admin, PlatformToken, Reputation, DecayRate}`, all
 `env.storage().persistent()`. Error codes are the `InsightsError` enum
-already documented in `docs/contracts.md`. Events use the deprecated
+already documented in `backend/docs/contracts/deploy-and-upgrade.md`. Events use the deprecated
 `Events::publish` (kept as-is for SDK 23; migration to
 `#[contractevent]` is a separate change because it shifts on-chain event
 layout the indexer decodes).
@@ -93,7 +93,7 @@ derivation. Only the crate/package name needs to move.
 - Add `reputation` (née `stellar_insights`) to the README's canonical
   contracts list with a one-line purpose: "creator reviews, review
   challenges with staked deposits, and time-decaying reputation scores".
-- `docs/contracts.md` already has the `InsightsError` table; add a short
+- `backend/docs/contracts/deploy-and-upgrade.md` already has the `InsightsError` table; add a short
   "Reputation contract" section describing the flow (record → challenge →
   uphold/reject → reputation decay), linking to the entrypoint table
   above. Add the events table (`review/recorded`, `review/challeng`,
@@ -125,7 +125,7 @@ crate's presence, not deploying it.
       crate `Cargo.toml`, and `package.json`'s `smart-contract:clippy`
 - [ ] README's canonical contracts list includes the contract with a
       one-line purpose
-- [ ] `docs/contracts.md` has a "Reputation contract" section with the
+- [ ] `backend/docs/contracts/deploy-and-upgrade.md` has a "Reputation contract" section with the
       entrypoint summary and an events table
 - [ ] No reference to `stellar_insights` as a current crate name remains
       outside this issue doc and ADR 0004 (which record the rename)

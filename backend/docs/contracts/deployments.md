@@ -1,12 +1,12 @@
 # Contract deployments
 
 Deployed contract addresses live in committed manifests under
-[`deployments/`](../deployments). Read them from there. Don't dig through CI
+[`deployments/`](../../../deployments). Read them from there. Don't dig through CI
 artifacts.
 
 | Network | Manifest | Written by |
 |---|---|---|
-| testnet | [`deployments/testnet.json`](../deployments/testnet.json) | `.github/workflows/deploy-contracts.yml` (opens a PR that updates the file) |
+| testnet | [`deployments/testnet.json`](../../../deployments/testnet.json) | `.github/workflows/deploy-contracts.yml` (opens a PR that updates the file) |
 | mainnet | `deployments/mainnet.json` attached to each GitHub release | `.github/workflows/deploy-mainnet.yml` (release asset) |
 
 ## Schema
@@ -40,7 +40,7 @@ manifest has `"contracts": {}` and null `gitSha`/`deployedAt`.
    unavailable. There is no placeholder address.
 
 `lib/soroban/contract-clients.ts` builds typed clients from these IDs (see
-[`packages/contracts-ts`](../packages/contracts-ts/README.md)).
+[`packages/contracts-ts`](../../../packages/contracts-ts/README.md)).
 
 ## Runbook
 

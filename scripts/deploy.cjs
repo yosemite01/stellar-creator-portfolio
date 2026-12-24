@@ -13,7 +13,7 @@
  * Flags:
  *   --simulate-only    Run preflight simulations only; do not submit transactions.
  *   --manifest <path>  After deploying, write the contract IDs and WASM hashes to
- *                      <path> (e.g. deployments/testnet.json). See docs/deployments.md.
+ *                      <path> (e.g. deployments/testnet.json). See backend/docs/contracts/deployments.md.
  *
  * Mainnet guard:  refuses to deploy unless STELLAR_NETWORK=mainnet is explicit.
  * Pre-release guard: refuses to deploy if GITHUB_REF_NAME contains a hyphen

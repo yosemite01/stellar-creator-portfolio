@@ -14,7 +14,7 @@ describe('Issue #1754: Schema Ownership & Single Migration Authority', () => {
   });
 
   it('has documented system of record architecture and migration policy', () => {
-    const docPath = path.resolve(__dirname, '../docs/SYSTEM_OF_RECORD.md');
+    const docPath = path.resolve(__dirname, '../docs/architecture/SYSTEM_OF_RECORD.md');
     expect(fs.existsSync(docPath)).toBe(true);
     const docContent = fs.readFileSync(docPath, 'utf-8');
     expect(docContent).toContain('Prisma ORM is designated as the sole, authoritative System of Record');

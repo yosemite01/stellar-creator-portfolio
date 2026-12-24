@@ -11,7 +11,7 @@ name: Mobile E2E (Maestro)
 # without a real wallet app installed on the emulator — see the comment on
 # useWalletAuth.ts's fallbackToWallet() for why that's safe.
 #
-# See mobile/docs/E2E_TESTING.md to run these flows locally.
+# See mobile/docs/guides/E2E_TESTING.md to run these flows locally.
 
 on:
   push:

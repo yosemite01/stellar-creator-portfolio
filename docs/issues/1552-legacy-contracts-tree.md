@@ -70,12 +70,12 @@ The cleanup is ~95% done. The remaining work is documentation hygiene:
    against them." A reader scanning the README sees four testnet addresses
    before they see the canonical contracts table. Move the legacy table into
    a clearly labelled "Historical: legacy testnet addresses" subsection (or
-   into `docs/contracts.md`), so the canonical contracts surface first.
+   into `backend/docs/contracts/deploy-and-upgrade.md`), so the canonical contracts surface first.
 
 2. **README "Smart Contracts" section still shows `cd contracts/escrow`** in
    its build/deploy snippet. That path no longer exists in `main`; the snippet
    should point at `backend/contracts/escrow` or, better, defer to
-   `docs/contracts.md`'s CI-driven deploy story (manual deploys are the
+   `backend/docs/contracts/deploy-and-upgrade.md`'s CI-driven deploy story (manual deploys are the
    exception, not the workflow).
 
 3. **ADR.** The decision to archive rather than upgrade was made and executed
@@ -97,10 +97,10 @@ ADR documents what happened rather than proposing new work).
 
 - Move the legacy testnet addresses table into a "Historical — legacy
   testnet addresses" subsection below the canonical contracts description, or
-  relocate it to `docs/contracts.md` under a "Legacy" heading.
+  relocate it to `backend/docs/contracts/deploy-and-upgrade.md` under a "Legacy" heading.
 - Fix the "Smart Contracts" section's `cd contracts/escrow` snippet to point
   at the canonical path, or replace it with a pointer to
-  `docs/contracts.md` (CI deploys; manual deploys are the exception).
+  `backend/docs/contracts/deploy-and-upgrade.md` (CI deploys; manual deploys are the exception).
 - The existing "Legacy `contracts/` tree (archived)" note in "Project
   Structure" is already accurate and can stay.
 

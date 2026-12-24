@@ -34,7 +34,7 @@ export interface Client {
   cancel_upgrade({ admin }: { admin: string | Address }, options?: MethodOptions): Promise<AssembledTransaction<void>>;
   /**
    * Approve completion and release payment. Emits `("bounty", "completed")` —
-   * this is the "approved" transition in docs/contracts.md.
+   * this is the "approved" transition in backend/docs/contracts/deploy-and-upgrade.md.
    *
    * `approvers` names the multi-sig signers authorising this call. It is
    * ignored for bounties below the multi-sig threshold — pass an empty
@@ -79,7 +79,7 @@ export interface Client {
   migrate_admin_key(options?: MethodOptions): Promise<AssembledTransaction<Result<boolean, BountyError>>>;
   /**
    * Assign the bounty to an applicant. Emits `("bounty", "selected")` —
-   * this is the "assigned" transition in docs/contracts.md.
+   * this is the "assigned" transition in backend/docs/contracts/deploy-and-upgrade.md.
    */
   select_freelancer({ bounty_id, application_id }: { bounty_id: bigint; application_id: bigint }, options?: MethodOptions): Promise<AssembledTransaction<Result<boolean, BountyError>>>;
   /**

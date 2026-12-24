@@ -13,7 +13,7 @@
 # a wallet app. See the comment on that function for why.
 #
 # Run locally (after building with the e2e profile — see
-# mobile/docs/E2E_TESTING.md):
+# mobile/docs/guides/E2E_TESTING.md):
 #   maestro test .maestro/sign-in-flow.yaml
 appId: com.tamgora.app
 ---

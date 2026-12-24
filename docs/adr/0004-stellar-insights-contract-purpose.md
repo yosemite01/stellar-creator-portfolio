@@ -19,7 +19,7 @@ review, return the deposit) or reject (restore the review, forfeit the
 deposit to the admin), tracks creator reputation with a time-decay (3-month
 grace period, then exponential decay at a governance-set rate), and lets
 the admin attest epoch data hashes. Its `InsightsError` enum is already
-documented in `docs/contracts.md`. It has a working test suite.
+documented in `backend/docs/contracts/deploy-and-upgrade.md`. It has a working test suite.
 
 So the contract has a real purpose, real tests, and existing partial
 documentation. Removing it would throw away a working reputation layer the
@@ -29,7 +29,7 @@ keeps the audit-trail problem #1553 was filed about.
 ## Decision
 
 **Keep the contract, rename the crate from `stellar_insights` to
-`reputation`, and document it in the README and `docs/contracts.md`.**
+`reputation`, and document it in the README and `backend/docs/contracts/deploy-and-upgrade.md`.**
 
 Concretely:
 
@@ -51,7 +51,7 @@ Concretely:
 5. Add the contract to the README's canonical contracts list with a
    one-line purpose: "creator reviews, review challenges with staked
    deposits, and time-decaying reputation scores".
-6. Add a "Reputation contract" section to `docs/contracts.md` with the
+6. Add a "Reputation contract" section to `backend/docs/contracts/deploy-and-upgrade.md` with the
    entrypoint summary and an events table, alongside the existing
    bounty/freelancer sections.
 
@@ -62,7 +62,7 @@ Concretely:
 - The on-chain identity of any deployed instance is unaffected (contract ID
   is the identity, not the crate name; storage layout is untouched because
   the Rust types don't move).
-- `docs/contracts.md` becomes the one place to find every canonical
+- `backend/docs/contracts/deploy-and-upgrade.md` becomes the one place to find every canonical
   contract's entrypoints, errors, and events — closing the "undocumented
   contract" gap that #1553 and #1554 both point at.
 - The crate is still not in the deploy pipeline. Deploy inclusion is a
@@ -72,7 +72,7 @@ Concretely:
 
 - **Remove the contract.** Rejected. It has a clear purpose (the on-chain
   half of the platform's review and reputation surfaces), a working test
-  suite, and is already partially documented in `docs/contracts.md`.
+  suite, and is already partially documented in `backend/docs/contracts/deploy-and-upgrade.md`.
   Removing it would discard a working reputation layer and break the
   platform's review-integrity story without replacing it.
 

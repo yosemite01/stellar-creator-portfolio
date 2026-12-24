@@ -15,7 +15,7 @@ workflow, code style, testing, and the PR/merge process for this repo.
 ### Prerequisites
 
 - Node.js 20 (matches `.github/workflows/cli-checks.yml`'s pinned `node-version: 20` — there's
-  no `.nvmrc` yet, see `docs/MAINTENANCE_NOTES.md`)
+  no `.nvmrc` yet, see `docs/operations/MAINTENANCE_NOTES.md`)
 - pnpm 10+ (pinned via `packageManager` in `package.json`)
 - Rust 1.91+ with the `wasm32v1-none` target (for backend/contract work — matches `backend/Cargo.toml`'s `rust-version`; CI and Dockerfile.contracts pin 1.94.1)
 - Git
@@ -51,8 +51,8 @@ workflow, code style, testing, and the PR/merge process for this repo.
 - **Backend**: `backend/services/*` (Rust services), `backend/contracts/*`
   (Soroban smart contracts)
 - **Tests**: `__tests__/` (unit + `*.e2e.test.ts` for E2E)
-- **Docs**: [`docs/BACKLOG.md`](docs/BACKLOG.md) for priority ordering,
-  [`docs/IMPLEMENTATION_NOTES.md`](docs/IMPLEMENTATION_NOTES.md) for implementation
+- **Docs**: [`docs/planning/BACKLOG.md`](docs/planning/BACKLOG.md) for priority ordering,
+  [`docs/planning/IMPLEMENTATION_NOTES.md`](docs/planning/IMPLEMENTATION_NOTES.md) for implementation
   specs of in-progress work
 
 ## Development Workflow
@@ -120,8 +120,8 @@ include it.
 
 ## Documentation
 
-- Update relevant docs with feature changes; keep `docs/BACKLOG.md` and
-  `docs/IMPLEMENTATION_NOTES.md` cross-linked rather than letting a third,
+- Update relevant docs with feature changes; keep `docs/planning/BACKLOG.md` and
+  `docs/planning/IMPLEMENTATION_NOTES.md` cross-linked rather than letting a third,
   untracked doc start drifting
 - Documentation changes should land in the same PR as the code change they
   describe, not as a standalone doc-only commit to `main`
@@ -182,7 +182,7 @@ chore/* (maintenance)
 
 ## Getting Help
 
-- **Docs**: See [`README.md`](README.md), [`docs/BACKLOG.md`](docs/BACKLOG.md)
+- **Docs**: See [`README.md`](README.md), [`docs/planning/BACKLOG.md`](docs/planning/BACKLOG.md)
 - **Issues**: Search existing issues before creating new ones
 
 ## License

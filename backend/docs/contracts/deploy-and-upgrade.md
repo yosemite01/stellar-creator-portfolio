@@ -8,11 +8,11 @@ already live without breaking its callers.
 
 | Network | Workflow | Trigger | Approval |
 |---|---|---|---|
-| Testnet | [`deploy-contracts.yml`](../.github/workflows/deploy-contracts.yml) | Every push to `main` | None — automatic |
-| Mainnet | [`deploy-mainnet.yml`](../.github/workflows/deploy-mainnet.yml) | A GitHub **release** being published (not drafts, not pre-releases) | Manual: the `mainnet` GitHub Environment requires reviewer approval before the job runs, and the release must carry a changelog entry |
+| Testnet | [`deploy-contracts.yml`](../../../.github/workflows/deploy-contracts.yml) | Every push to `main` | None — automatic |
+| Mainnet | [`deploy-mainnet.yml`](../../../.github/workflows/deploy-mainnet.yml) | A GitHub **release** being published (not drafts, not pre-releases) | Manual: the `mainnet` GitHub Environment requires reviewer approval before the job runs, and the release must carry a changelog entry |
 
-See the [docs index](./README.md) for the full documentation map, including
-the archived issue write-ups under [`docs/issues/archive/`](./issues/archive/).
+See the [docs index](../../../docs/README.md) for the full documentation map, including
+the archived issue write-ups under [`docs/issues/archive/`](../../../docs/issues/archive/).
 =======
 
 Merging to `main` only ever reaches Testnet. Mainnet always requires a
@@ -49,14 +49,14 @@ flowchart LR
 3. `deploy-testnet` — downloads that artifact, **verifies each `.wasm` hash
    against the hash recorded by `build`** (a mismatch fails the job before
    anything is deployed), and runs
-   [`scripts/deploy.cjs`](../scripts/deploy.cjs) against
+   [`scripts/deploy.cjs`](../../../scripts/deploy.cjs) against
    `https://soroban-testnet.stellar.org` using the `TESTNET_DEPLOYER_SECRET`
    repository secret (or a throwaway Friendbot identity when unset). It
    writes `contracts.json` and
-   [`deployments/testnet.json`](../deployments/testnet.json), uploads both as
+   [`deployments/testnet.json`](../../../deployments/testnet.json), uploads both as
    the `contracts-testnet-${{ github.sha }}` artifact, and opens a PR that
-   updates the deployment record (see [`docs/deployments.md`](./deployments.md)
-   and the [docs index](./README.md)) rather than pushing straight to the
+   updates the deployment record (see [`backend/docs/contracts/deployments.md`](./deployments.md)
+   and the [docs index](../../../docs/README.md)) rather than pushing straight to the
    branch (#2010).
 4. `notify` — posts success/failure to Slack (if `SLACK_WEBHOOK_URL` is
    set) and writes a `$GITHUB_STEP_SUMMARY`.
@@ -87,11 +87,11 @@ flowchart LR
 ## Where contract addresses go
 
 Addresses are published to committed manifests under
-[`deployments/`](../deployments). See [`docs/deployments.md`](./deployments.md)
-for the schema and the [docs index](./README.md) for related docs; the app
+[`deployments/`](../../../deployments). See [`backend/docs/contracts/deployments.md`](./deployments.md)
+for the schema and the [docs index](../../../docs/README.md) for related docs; the app
 reads them via `lib/contracts/deployments.ts`.
 
-- **Testnet**: [`deployments/testnet.json`](../deployments/testnet.json),
+- **Testnet**: [`deployments/testnet.json`](../../../deployments/testnet.json),
   updated by a PR opened by `deploy-contracts.yml` after every deploy once the
   built WASM hashes have been verified (#2010) (also uploaded in the
   `contracts-testnet-${{ github.sha }}` artifact alongside `contracts.json`).
@@ -125,7 +125,7 @@ reads them via `lib/contracts/deployments.ts`.
 
 Upgrades are **timelocked**, and the admin role moves in **two steps**
 (Issue #1564). The shared logic lives in
-[`backend/contracts/upgradeable`](../backend/contracts/upgradeable/src/lib.rs)
+[`backend/contracts/upgradeable`](../../contracts/upgradeable/src/lib.rs)
 (crate `stellar-upgradeable`). Every contract with an admin calls into it:
 bounty, escrow, freelancer, governance, oracle, identity, stellar_insights,
 core, referral and insurance.
@@ -407,13 +407,13 @@ should match on the code instead.
 ### Insurance (`InsuranceError`)
 
 The insurance contract
-([`backend/contracts/insurance/`](../backend/contracts/insurance/)) is a
+([`backend/contracts/insurance/`](../../contracts/insurance/)) is a
 workspace member and is covered by the workspace-level clippy gate, but is
 **not** yet in the `deploy-contracts.yml` build/deploy pipeline or the
 `package.json` `smart-contract:clippy` script. See
-[`docs/issues/archive/1554-insurance-contract.md`](issues/archive/1554-insurance-contract.md)
-and [ADR 0005](adr/0005-insurance-contract-status.md) for the wiring plan.
-See the [docs index](./README.md) for the full list of archived issue write-ups.
+[`docs/issues/archive/1554-insurance-contract.md`](../../../docs/issues/archive/1554-insurance-contract.md)
+and [ADR 0005](../../../docs/adr/0005-insurance-contract-status.md) for the wiring plan.
+See the [docs index](../../../docs/README.md) for the full list of archived issue write-ups.
 
 | Code | Variant | Meaning |
 |---|---|---|
@@ -433,8 +433,8 @@ See the [docs index](./README.md) for the full list of archived issue write-ups.
 `backend/contracts/stellar_insights/` is the platform's creator reputation
 and review-integrity contract — records 1–5 star reviews, allows staked
 challenges against fake reviews, and tracks time-decaying reputation.
-See [`docs/issues/archive/1553-stellar-insights-contract.md`](issues/archive/1553-stellar-insights-contract.md)
-and [ADR 0004](adr/0004-stellar-insights-contract-purpose.md) for the
+See [`docs/issues/archive/1553-stellar-insights-contract.md`](../../../docs/issues/archive/1553-stellar-insights-contract.md)
+and [ADR 0004](../../../docs/adr/0004-stellar-insights-contract-purpose.md) for the
 planned rename to `reputation`. Like `insurance`, it is a workspace member
 but not yet in the deploy pipeline.
 
@@ -499,8 +499,8 @@ topic names so current consumers don't break.
 ### Insurance
 
 Topics are `("ins", action)`. Emitted by
-[`backend/contracts/insurance/`](../backend/contracts/insurance/); see
-[`docs/issues/archive/1554-insurance-contract.md`](issues/archive/1554-insurance-contract.md).
+[`backend/contracts/insurance/`](../../contracts/insurance/); see
+[`docs/issues/archive/1554-insurance-contract.md`](../../../docs/issues/archive/1554-insurance-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|
@@ -514,8 +514,8 @@ Topics are `("ins", action)`. Emitted by
 
 Topics are `("review", action)` or `("rep", action)` / `("bty_done", …)` /
 `("contract", action)`. Emitted by
-[`backend/contracts/stellar_insights/`](../backend/contracts/stellar_insights/);
-see [`docs/issues/archive/1553-stellar-insights-contract.md`](issues/archive/1553-stellar-insights-contract.md).
+[`backend/contracts/stellar_insights/`](../../contracts/stellar_insights/);
+see [`docs/issues/archive/1553-stellar-insights-contract.md`](../../../docs/issues/archive/1553-stellar-insights-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|

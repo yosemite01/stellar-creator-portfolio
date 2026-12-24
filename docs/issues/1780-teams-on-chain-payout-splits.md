@@ -122,7 +122,7 @@ Write the failing test first.
 - [ ] Every privileged path has a negative test
 - [ ] API returns 422 if any payee wallet is missing, with the member identified
 - [ ] Resource usage for a 20-payee split is benchmarked and documented in the PR
-- [ ] `docs/contracts.md` documents `release_split` arguments, events, and error codes
+- [ ] `backend/docs/contracts/deploy-and-upgrade.md` documents `release_split` arguments, events, and error codes
 - [ ] CI is green (lint, type-check, tests, `cargo test --workspace`)
 - [ ] No new TODOs without a linked issue
 

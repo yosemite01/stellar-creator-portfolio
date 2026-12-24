@@ -1,8 +1,8 @@
 # Referral anti-abuse rules
 
 Referral rewards pay out real tokens, so the on-chain contract
-([`backend/contracts/referral/src/lib.rs`](../backend/contracts/referral/src/lib.rs))
-and the API ([`lib/services/referral-service.ts`](../lib/services/referral-service.ts))
+([`backend/contracts/referral/src/lib.rs`](../../backend/contracts/referral/src/lib.rs))
+and the API ([`lib/services/referral-service.ts`](../../lib/services/referral-service.ts))
 both reject referrals that would let one person farm rewards (Issue #1566).
 
 ## Threat
@@ -25,7 +25,7 @@ their own referrer. Two colluding accounts could also refer each other
 | 9 | `RefereeIsReferrer` | `referred` has already referred someone |
 
 The new variants are appended after the existing `ReferralError` codes (see
-[contracts.md](contracts.md)); existing codes are never renumbered.
+[contracts.md](../../backend/docs/contracts/deploy-and-upgrade.md)); existing codes are never renumbered.
 
 The `RefereeIsReferrer` rule means every referee is a new participant. A cycle of any length needs
 some account to be referred after it has already referred someone, so this
