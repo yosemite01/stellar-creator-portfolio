@@ -10,6 +10,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null, status: 'unauthenticated' }), signOut: vi.fn() }));
 vi.mock('@/components/wallet/wallet-context', () => ({
   useWallet: () => ({
     address: null, network: 'unknown', isConnected: false, isLoading: false, connect: vi.fn(), disconnect: vi.fn(),

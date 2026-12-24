@@ -8,7 +8,6 @@ import {
   ScrollText,
   ToggleRight,
   Users,
-  DollarSign,
 } from 'lucide-react';
 import { ResponsiveSidebar, type SidebarItem } from '@/components/layout/sidebar';
 import { canAccess } from '@/lib/auth/admin-roles';
@@ -25,7 +24,6 @@ const navItems: NavItem[] = [
   { href: '/admin/disputes', label: 'Disputes', icon: Gavel, minRole: 'MODERATOR' },
   { href: '/admin/reports', label: 'Reports', icon: Flag, minRole: 'SUPPORT' },
   { href: '/admin/analytics', label: 'Analytics', icon: BarChart2, minRole: 'MODERATOR' },
-  { href: '/admin/payouts', label: 'Payouts', icon: DollarSign, minRole: 'FINANCE' },
   { href: '/admin/audit', label: 'Audit Log', icon: ScrollText, minRole: 'MODERATOR' },
   { href: '/admin/feature-flags', label: 'Feature Flags', icon: ToggleRight, minRole: 'SUPERADMIN' },
 ];

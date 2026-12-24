@@ -1,5 +1,3 @@
-import { Header } from '@/components/layout/header';
-import { Footer } from '@/components/layout/footer';
 import { MyBounties } from '@/components/bounties/my-bounties';
 
 export const metadata = {
@@ -9,9 +7,7 @@ export const metadata = {
 
 export default function MyBountiesPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Header />
-      <main id="main-content" tabIndex={-1} className="flex-grow container max-w-4xl mx-auto px-4 py-10">
+    <div className="container max-w-4xl mx-auto px-4 py-10">
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight">My bounties</h1>
           <p className="text-muted-foreground mt-1">
@@ -19,8 +15,6 @@ export default function MyBountiesPage() {
           </p>
         </div>
         <MyBounties />
-      </main>
-      <Footer />
     </div>
   );
 }

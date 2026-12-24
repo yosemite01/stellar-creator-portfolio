@@ -18,7 +18,7 @@ const nextConfig = {
       { protocol: 'https', hostname: '*.amazonaws.com' },
       { protocol: 'https', hostname: 'ipfs.io' },
       { protocol: 'https', hostname: '*.supabase.co' },
-      // GitHub avatars shown by the profile portfolio widget.
+      // GitHub avatars (creator profile images).
       { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
     ],
   },
@@ -33,6 +33,12 @@ const nextConfig = {
   productionBrowserSourceMaps: false,
   // Do not advertise the framework in an X-Powered-By header.
   poweredByHeader: false,
+  // Legacy / alias routes. /freelancers was a static-data duplicate of the
+  // creator directory; sign-up lives on the login page.
+  redirects: async () => [
+    { source: '/freelancers', destination: '/creators', permanent: true },
+    { source: '/auth/register', destination: '/auth/login?mode=register', permanent: false },
+  ],
   // Security headers - applied to all routes
   headers: async () => [
     {

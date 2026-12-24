@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { Linkedin, Twitter } from '@/components/icons/brand-icons';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -9,7 +8,7 @@ export function Footer() {
   return (
     <footer className="border-t border-border/40 bg-background/50 backdrop-blur-sm">
       <div className="page-container py-12 sm:py-16">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 mb-8">
           {/* Brand */}
           <div className="sm:col-span-2 lg:col-span-1">
             <div className="flex items-center gap-2 mb-4">
@@ -41,11 +40,11 @@ export function Footer() {
               <Link href="/creators" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
                 Creators
               </Link>
-              <Link href="/freelancers" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
-                Hire
-              </Link>
               <Link href="/bounties" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
                 Bounties
+              </Link>
+              <Link href="/leaderboard" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
+                Leaderboard
               </Link>
             </nav>
           </div>
@@ -57,38 +56,7 @@ export function Footer() {
               <Link href="/about" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
                 About Us
               </Link>
-              <a href="#" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
-                Blog
-              </a>
-              <a href="#" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
-                Contact
-              </a>
             </nav>
-          </div>
-
-          {/* Social */}
-          <div>
-            <h3 className="font-semibold text-foreground mb-4 text-sm uppercase tracking-wide">Follow</h3>
-            <div className="flex gap-3">
-              <a
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-2 bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
-                aria-label="LinkedIn"
-              >
-                <Linkedin size={16} className="text-primary" />
-              </a>
-              <a
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-2 bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
-                aria-label="Twitter"
-              >
-                <Twitter size={16} className="text-primary" />
-              </a>
-            </div>
           </div>
         </div>
 
@@ -97,14 +65,6 @@ export function Footer() {
           <p className="text-xs sm:text-sm text-muted-foreground">
             &copy; {currentYear} Tamgora. All rights reserved.
           </p>
-          <div className="flex items-center gap-6">
-            <a href="#" className="text-xs sm:text-sm text-muted-foreground hover:text-primary transition-colors">
-              Privacy
-            </a>
-            <a href="#" className="text-xs sm:text-sm text-muted-foreground hover:text-primary transition-colors">
-              Terms
-            </a>
-          </div>
         </div>
       </div>
     </footer>

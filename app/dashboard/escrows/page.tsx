@@ -31,7 +31,7 @@ export default function EscrowsPage() {
   }, [status]);
 
   return (
-    <main className="p-6">
+    <div className="p-6">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Escrows</h1>
         <span
@@ -65,6 +65,6 @@ export default function EscrowsPage() {
           </tbody>
         </table>
       )}
-    </main>
+    </div>
   );
 }

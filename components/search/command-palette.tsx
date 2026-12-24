@@ -35,8 +35,7 @@ import {
 
 export const PAGE_ITEMS: PaletteItem[] = [
   { id: 'page:home', group: 'Pages', title: 'Home', href: '/' },
-  { id: 'page:creators', group: 'Pages', title: 'Creators', href: '/creators', keywords: ['portfolio', 'talent'] },
-  { id: 'page:hire', group: 'Pages', title: 'Hire freelancers', href: '/freelancers', keywords: ['freelance'] },
+  { id: 'page:creators', group: 'Pages', title: 'Creators', href: '/creators', keywords: ['portfolio', 'talent', 'hire', 'freelance'] },
   { id: 'page:bounties', group: 'Pages', title: 'Bounties', href: '/bounties', keywords: ['jobs', 'gigs', 'marketplace'] },
   { id: 'page:leaderboard', group: 'Pages', title: 'Leaderboard', href: '/leaderboard', keywords: ['top', 'ranking'] },
   { id: 'page:compare', group: 'Pages', title: 'Compare creators', href: '/compare' },
@@ -46,7 +45,8 @@ export const PAGE_ITEMS: PaletteItem[] = [
   { id: 'page:earnings', group: 'Pages', title: 'Earnings', href: '/dashboard/earnings', keywords: ['payouts', 'income'] },
   { id: 'page:analytics', group: 'Pages', title: 'Analytics', href: '/profile/analytics', keywords: ['stats', 'charts'] },
   { id: 'page:profile', group: 'Pages', title: 'Edit profile', href: '/profile/edit', keywords: ['settings', 'portfolio'] },
-  { id: 'page:settings', group: 'Pages', title: 'Settings', href: '/dashboard/settings', keywords: ['notifications', 'preferences'] },
+  { id: 'page:files', group: 'Pages', title: 'Files', href: '/dashboard/files', keywords: ['ipfs', 'storage', 'uploads'] },
+  { id: 'page:api-keys', group: 'Pages', title: 'API keys', href: '/dashboard/api-keys', keywords: ['developer', 'tokens', 'graphql'] },
   { id: 'page:onboarding', group: 'Pages', title: 'Get started', href: '/onboarding', keywords: ['onboarding', 'setup'] },
   { id: 'page:about', group: 'Pages', title: 'About', href: '/about' },
 ];

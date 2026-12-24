@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
+import { signOut, useSession } from 'next-auth/react';
 import { Moon, Sun, Menu, X, AlertTriangle } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { MobileNav, MOBILE_NAV_PANEL_ID } from '@/components/layout/mobile-nav';
@@ -15,6 +16,7 @@ import { CommandPalette, OPEN_WALLET_EVENT } from '@/components/search/command-p
 
 export function Header() {
   const { theme, setTheme } = useTheme();
+  const { data: session } = useSession();
   const [mounted, setMounted] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
@@ -41,9 +43,10 @@ export function Header() {
   const navigationItems = [
     { href: '/', label: 'Home' },
     { href: '/creators', label: 'Creators' },
-    { href: '/freelancers', label: 'Hire' },
     { href: '/bounties', label: 'Bounties' },
+    { href: '/leaderboard', label: 'Leaderboard' },
     { href: '/about', label: 'About' },
+    ...(session ? [{ href: '/dashboard', label: 'Dashboard' }] : []),
   ];
 
   const themeToggle = mounted ? (
@@ -158,8 +161,8 @@ export function Header() {
       open={isMenuOpen}
       onOpenChange={setIsMenuOpen}
       menuButtonRef={menuButtonRef}
-      session={null}
-      onSignOut={() => undefined}
+      session={session ?? null}
+      onSignOut={() => void signOut({ callbackUrl: '/' })}
       themeToggleSlot={themeToggle}
     />
 

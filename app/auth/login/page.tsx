@@ -42,7 +42,9 @@ function LoginForm() {
   const callbackUrl = searchParams.get('callbackUrl') ?? '/dashboard';
   const googleConfigured = process.env.NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED === 'true';
 
-  const [mode, setMode] = useState<'signin' | 'register'>('signin');
+  const [mode, setMode] = useState<'signin' | 'register'>(
+    searchParams.get('mode') === 'register' ? 'register' : 'signin',
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

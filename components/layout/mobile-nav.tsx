@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react'
 import type { Session } from 'next-auth'
-import { ChevronDown, LayoutDashboard, LogOut, Sparkles, User, X } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, LogOut, MessageSquare, User, X } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 import {
@@ -252,11 +252,11 @@ export function MobileNav({
               <Link href="/creators" onClick={close} className={subLinkClass}>
                 Creators
               </Link>
-              <Link href="/freelancers" onClick={close} className={subLinkClass}>
-                Hire
-              </Link>
               <Link href="/bounties" onClick={close} className={subLinkClass}>
                 Bounties
+              </Link>
+              <Link href="/leaderboard" onClick={close} className={subLinkClass}>
+                Leaderboard
               </Link>
             </CollapsibleContent>
           </Collapsible>
@@ -281,11 +281,11 @@ export function MobileNav({
                   <LayoutDashboard className="mr-2 h-5 w-5 shrink-0" aria-hidden />
                   Dashboard
                 </Link>
-                <Link href="/matches" onClick={close} className={navLinkClass}>
-                  <Sparkles className="mr-2 h-5 w-5 shrink-0 text-primary" aria-hidden />
-                  Matches
+                <Link href="/messages" onClick={close} className={navLinkClass}>
+                  <MessageSquare className="mr-2 h-5 w-5 shrink-0" aria-hidden />
+                  Messages
                 </Link>
-                <Link href="/dashboard" onClick={close} className={navLinkClass}>
+                <Link href="/profile/edit" onClick={close} className={navLinkClass}>
                   <User className="mr-2 h-5 w-5 shrink-0" aria-hidden />
                   Profile
                 </Link>
@@ -306,7 +306,7 @@ export function MobileNav({
                 <Link href="/auth/login" onClick={close} className={navLinkClass}>
                   Sign in
                 </Link>
-                <Link href="/auth/register" onClick={close} className={navLinkClass}>
+                <Link href="/auth/login?mode=register" onClick={close} className={navLinkClass}>
                   Sign up
                 </Link>
               </>
