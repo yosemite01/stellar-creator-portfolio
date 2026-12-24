@@ -206,3 +206,11 @@ describe('DELETE /api/bounty-templates/[id]', () => {
     expect(remove).toHaveBeenCalledWith({ where: { id: 'tpl-4' } });
   });
 });
+
+describe('sanitizeRichText hardening', () => {
+  it('strips unterminated tags and protocol-relative links', () => {
+    expect(sanitizeRichText('<p>ok</p><img src=x onerror=alert(1)//')).not.toMatch(/onerror|<img/i);
+    expect(sanitizeRichText('<a href="//evil.example">x</a>')).not.toContain('evil.example');
+    expect(sanitizeRichText('<a href="https://ok.example">x</a>')).toContain('href="https://ok.example"');
+  });
+});

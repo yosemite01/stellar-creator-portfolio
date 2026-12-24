@@ -2,6 +2,8 @@
 // 20 templates across categories for the "Start from template" picker
 // Issue #1821: templates are versioned and rich text is sanitised server-side.
 
+import DOMPurify from 'isomorphic-dompurify';
+
 export interface BountyTemplate {
   id: string;
   category: string;
@@ -35,73 +37,29 @@ export interface BountyTemplateRef {
   version: number;
 }
 
-const ALLOWED_TAGS = new Set([
+const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a', 'code', 'pre', 'blockquote',
-]);
+];
 
-const ALLOWED_ATTRS: Record<string, Set<string>> = {
-  a: new Set(['href', 'title']),
-};
+const ALLOWED_ATTR = ['href', 'title'];
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function isSafeHref(href: string): boolean {
-  const trimmed = href.trim().toLowerCase();
-  return (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('/')
-  );
-}
+/** http(s), mailto and same-origin paths only; `//host` is protocol-relative and rejected. */
+const SAFE_HREF = /^(?:https?:|mailto:|\/(?!\/))/i;
 
 /**
  * Server-side sanitiser for user-provided rich text. Strips disallowed tags,
  * event handlers, and unsafe URLs (e.g. `javascript:`) to prevent XSS.
- * This is intentionally dependency-free so it can run in any server context.
+ * Backed by DOMPurify (a real HTML parser) rather than regexes, which are
+ * bypassable with malformed or nested markup.
  */
 export function sanitizeRichText(input: string): string {
   if (typeof input !== 'string' || input.length === 0) return '';
-
-  // Remove comments, script/style blocks and their contents entirely.
-  let html = input
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|iframe|object|embed|svg|math)[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<(script|style|iframe|object|embed|svg|math)[^>]*\/?>/gi, '');
-
-  // Walk tags, keeping only allow-listed ones with allow-listed attributes.
-  html = html.replace(/<(\/?)([a-zA-Z0-9]+)((?:\s+[^<>]*?)?)\/?>/g, (_match, closing, rawTag, rawAttrs) => {
-    const tag = String(rawTag).toLowerCase();
-    if (!ALLOWED_TAGS.has(tag)) return '';
-    // Closing tags never carry attributes; keep them closing so markup stays balanced.
-    if (closing) return `</${tag}>`;
-
-    const allowed = ALLOWED_ATTRS[tag];
-    if (!allowed) return `<${tag}>`;
-
-    const attrs: string[] = [];
-    const attrRe = /([a-zA-Z-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
-    let m: RegExpExecArray | null;
-    while ((m = attrRe.exec(String(rawAttrs))) !== null) {
-      const name = m[1].toLowerCase();
-      const value = m[3] ?? m[4] ?? m[5] ?? '';
-      if (!allowed.has(name)) continue;
-      if (name === 'href' && !isSafeHref(value)) continue;
-      attrs.push(`${name}="${escapeHtml(value)}"`);
-    }
-
-    const rendered = attrs.length ? ` ${attrs.join(' ')}` : '';
-    return `<${tag}${rendered}>`;
+  return DOMPurify.sanitize(input, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOW_DATA_ATTR: false,
+    ALLOWED_URI_REGEXP: SAFE_HREF,
   });
-
-  return html;
 }
 
 /**
