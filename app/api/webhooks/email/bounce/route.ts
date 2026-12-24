@@ -157,7 +157,7 @@ async function verifySnsSignature(rawBody: string): Promise<boolean> {
 
   let cert: string;
   try {
-    const res = await fetch(certUrl);
+    const res = await fetch(certUrl, { redirect: 'error' });
     if (!res.ok) return false;
     cert = await res.text();
   } catch {
