@@ -9,86 +9,158 @@
     "group:recommended"
   ],
   "timezone": "Africa/Lagos",
-  "schedule": ["before 6am on Monday"],
+  "schedule": [
+    "before 6am on Monday"
+  ],
   "prHourlyLimit": 5,
   "prConcurrentLimit": 15,
-  "labels": ["maintenance"],
-  "assignees": ["yosemite01"],
-  "reviewers": ["yosemite01"],
+  "labels": [
+    "maintenance"
+  ],
+  "assignees": [
+    "yosemite01"
+  ],
+  "reviewers": [
+    "yosemite01"
+  ],
   "vulnerabilityAlerts": {
-    "labels": ["security"],
+    "labels": [
+      "security"
+    ],
     "automerge": true
   },
   "packageRules": [
     {
       "description": "Group updates by ecosystem (npm/pnpm, Cargo, GitHub Actions)",
-      "matchManagers": ["npm"],
+      "matchManagers": [
+        "npm"
+      ],
       "groupName": "npm dependencies"
     },
     {
       "description": "Group Cargo (Rust backend) updates",
-      "matchManagers": ["cargo"],
+      "matchManagers": [
+        "cargo"
+      ],
       "groupName": "Cargo dependencies"
     },
     {
       "description": "Group GitHub Actions updates",
-      "matchManagers": ["github-actions"],
+      "matchManagers": [
+        "github-actions"
+      ],
       "groupName": "GitHub Actions"
     },
     {
       "description": "Auto-merge patch updates (dev and prod) once CI passes",
-      "matchUpdateTypes": ["patch"],
+      "matchUpdateTypes": [
+        "patch"
+      ],
       "automerge": true,
       "automergeType": "pr",
       "platformAutomerge": true
     },
     {
       "description": "Wait 3 days before bumping to avoid bad releases",
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
       "minimumReleaseAge": "3 days"
     },
     {
       "description": "Group and label Stellar/Soroban packages for smart-contract review",
-      "matchPackagePatterns": ["^@stellar/", "^stellar-", "soroban"],
+      "matchPackagePatterns": [
+        "^@stellar/",
+        "^stellar-",
+        "soroban"
+      ],
       "groupName": "Stellar SDK",
-      "labels": ["maintenance", "smart-contract"]
+      "labels": [
+        "maintenance",
+        "smart-contract"
+      ]
     },
     {
       "description": "Group all Radix UI packages",
-      "matchPackagePatterns": ["^@radix-ui/"],
+      "matchPackagePatterns": [
+        "^@radix-ui/"
+      ],
       "groupName": "Radix UI"
     },
     {
       "description": "Group all React Native / Expo packages",
-      "matchPackagePatterns": ["^react-native", "^expo", "^@expo/"],
+      "matchPackagePatterns": [
+        "^react-native",
+        "^expo",
+        "^@expo/"
+      ],
       "groupName": "React Native & Expo"
     },
     {
       "description": "Group all OpenTelemetry packages",
-      "matchPackagePatterns": ["^@opentelemetry/", "^opentelemetry"],
+      "matchPackagePatterns": [
+        "^@opentelemetry/",
+        "^opentelemetry"
+      ],
       "groupName": "OpenTelemetry"
     },
     {
       "description": "Group TypeScript ESLint",
-      "matchPackagePatterns": ["^@typescript-eslint/"],
+      "matchPackagePatterns": [
+        "^@typescript-eslint/"
+      ],
       "groupName": "TypeScript ESLint"
     },
     {
       "description": "Group testing tools",
-      "matchPackageNames": ["vitest", "jest", "playwright"],
-      "matchPackagePatterns": ["^@vitest/", "^@jest/", "^@playwright/"],
+      "matchPackageNames": [
+        "vitest",
+        "jest",
+        "playwright"
+      ],
+      "matchPackagePatterns": [
+        "^@vitest/",
+        "^@jest/",
+        "^@playwright/"
+      ],
       "groupName": "Testing"
     },
     {
       "description": "Pin GitHub Actions to exact digest for security",
-      "matchManagers": ["github-actions"],
+      "matchManagers": [
+        "github-actions"
+      ],
       "pinDigests": true
     },
     {
       "description": "Require manual review for major version bumps",
-      "matchUpdateTypes": ["major"],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "automerge": false,
-      "labels": ["maintenance", "enhancement"]
+      "labels": [
+        "maintenance",
+        "enhancement"
+      ]
+    },
+    {
+      "description": "Pin Docker base images to digests (Dockerfiles are digest-pinned)",
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Node is unified on 22 LTS across .nvmrc, engines, Dockerfiles and the sibling repos; move majors by hand (see .github/TOOLCHAIN.md)",
+      "matchPackageNames": [
+        "node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }
