@@ -17,7 +17,7 @@ export async function invalidateCacheTag(
     revalidateTag(tag, profile);
     return { revalidated: true, tag };
   } catch (err) {
-    console.error(`[Cache] Failed to revalidate tag ${tag}:`, err);
+    console.error('[Cache] Failed to revalidate tag %s:', JSON.stringify(tag), err);
     return { revalidated: false, tag };
   }
 }

@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     if (!transaction) {
       // Transaction might be from a different deployment
       // In production, you might want to log this for investigation
-      console.log(`[sep24/callback] Unknown anchor transaction: ${anchorId}`)
+      console.log('[sep24/callback] Unknown anchor transaction: %s', JSON.stringify(anchorId))
       return NextResponse.json({ received: true }) // Don't leak info
     }
 
