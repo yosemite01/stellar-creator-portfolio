@@ -1,7 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_creators_module() {
         let creators = crate::database::db::creators::get_mock_creators();
