@@ -9,7 +9,7 @@
  * indicator in the header.
  */
 import { Stack } from 'expo-router';
-import { useSession } from '../../src/ctx/auth';
+import { useAuthStore } from '../../src/store/authStore';
 import { GlobalHeader, SyncStatusIndicator } from '../../src/components';
 import { useSyncScheduler } from '../../utils/SyncScheduler';
 
@@ -19,12 +19,12 @@ import { useSyncScheduler } from '../../utils/SyncScheduler';
  * @returns A {@link Stack} whose header renders {@link GlobalHeader} with sync status.
  */
 export default function AppLayout(): React.JSX.Element {
-  const { session } = useSession();
+  const token = useAuthStore((state) => state.token);
 
   // Initialize sync scheduler
   const syncStatus = useSyncScheduler({
     apiBaseUrl: process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000',
-    accessToken: session?.user?.token || '',
+    accessToken: token ?? '',
     syncIntervalMs: 30000, // 30 seconds
   });
 

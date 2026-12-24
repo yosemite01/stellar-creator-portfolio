@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { synchronizeDatabase } from '@/mobile/src/database/db';
+import { synchronizeDatabase } from '../src/database/db';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
 

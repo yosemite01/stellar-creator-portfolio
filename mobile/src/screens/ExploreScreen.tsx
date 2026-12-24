@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { ROUTES } from "../constants/routes";
 import {
   ScreenLayout,
   SectionHeader,
@@ -143,7 +144,7 @@ export function ExploreScreen(): React.JSX.Element {
         subtitle="Short-term projects open now"
         rightAction={
           <Pressable
-            onPress={() => router.push("/(app)/bounties" as never)}
+            onPress={() => router.push(ROUTES.APP.BOUNTIES)}
             accessibilityRole="link"
             accessibilityLabel="See all bounties"
           >
@@ -167,10 +168,7 @@ export function ExploreScreen(): React.JSX.Element {
             <ExploreCard
               item={item}
               onPress={() =>
-                router.push({
-                  pathname: "/(app)/bounty-detail" as never,
-                  params: { id: item.id },
-                })
+                router.push(ROUTES.APP.BOUNTIES)
               }
             />
           )}
@@ -186,7 +184,7 @@ export function ExploreScreen(): React.JSX.Element {
         style={styles.creatorsHeader}
         rightAction={
           <Pressable
-            onPress={() => router.push("/(app)/creators" as never)}
+            onPress={() => router.push(ROUTES.APP.CREATORS)}
             accessibilityRole="link"
             accessibilityLabel="See all creators"
           >
@@ -204,7 +202,7 @@ export function ExploreScreen(): React.JSX.Element {
               item={item}
               onPress={() =>
                 router.push({
-                  pathname: "/(app)/creator" as never,
+                  pathname: ROUTES.APP.CREATOR,
                   params: { id: item.id },
                 })
               }

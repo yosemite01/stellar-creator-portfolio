@@ -177,6 +177,11 @@ export function HomeScreen() {
     [router],
   );
 
+  const handleNavigateToExplore = useCallback(() => router.push(ROUTES.APP.EXPLORE), [router]);
+  const handleNavigateToBounties = useCallback(() => router.push(ROUTES.APP.BOUNTIES), [router]);
+  const handleNavigateToCreators = useCallback(() => router.push(ROUTES.APP.CREATORS), [router]);
+  const handleNavigateToPreferences = useCallback(() => router.push(ROUTES.APP.PREFERENCES), [router]);
+
 
   const handleRefresh = useCallback(async () => {
     void trigger("light");
@@ -316,6 +321,36 @@ export function HomeScreen() {
               variant="secondary"
               style={styles.featureButton}
               accessibilityLabel="Open peer-to-peer transfer screen"
+            />
+          </View>
+          <View style={styles.featureActions}>
+            <ActionButton
+              title={t("home.explore")}
+              onPress={handleNavigateToExplore}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Search bounties and creators"
+            />
+            <ActionButton
+              title={t("home.bounties")}
+              onPress={handleNavigateToBounties}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Open the bounty list"
+            />
+            <ActionButton
+              title={t("home.creators")}
+              onPress={handleNavigateToCreators}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Open the creator directory"
+            />
+            <ActionButton
+              title={t("home.preferences")}
+              onPress={handleNavigateToPreferences}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Open preferences"
             />
           </View>
         </View>

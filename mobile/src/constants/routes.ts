@@ -19,8 +19,6 @@ export const ROUTES = {
     LOGIN: '/(auth)/login',
     /** Introductory registration flow. */
     REGISTER: '/(auth)/register',
-    /** First-run onboarding walkthrough. */
-    ONBOARDING: '/(auth)/onboarding',
   },
   /** Authenticated route group. */
   APP: {
@@ -36,6 +34,16 @@ export const ROUTES = {
     BIOMETRIC: '/(app)/biometric-auth',
     /** Comprehensive preferences screen. */
     PREFERENCES: '/(app)/preferences',
+    /** Search across bounties and creators. */
+    EXPLORE: '/(app)/explore',
+    /** Full bounty list. */
+    BOUNTIES: '/(app)/bounties',
+    /** Creator / freelancer directory. */
+    CREATORS: '/(app)/creators',
+    /** A single creator's profile (`?id=`). */
+    CREATOR: '/(app)/creator',
+    /** Conversation view (`?conversationId=&recipientName=`). */
+    MESSAGES: '/(app)/messages',
   },
 } as const;
 

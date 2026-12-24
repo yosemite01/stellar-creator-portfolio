@@ -15,7 +15,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
-import type { SyncStatus } from '../../../utils/SyncScheduler';
+import type { SyncStatus } from '../../utils/SyncScheduler';
 
 interface SyncStatusIndicatorProps {
   status: SyncStatus;

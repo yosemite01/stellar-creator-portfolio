@@ -1,4 +1,4 @@
-import { MultiSigApprovalScreen } from '../../src/screens/MultiSigApprovalScreen';
+import MultiSigApprovalScreen from '../../src/screens/MultiSigApprovalScreen';
 
 export default function MultiSigRoute() {
   return <MultiSigApprovalScreen />;
