@@ -131,7 +131,7 @@ If an emergency fix is needed and a code owner is unavailable:
 
 ### Automation & Bot PRs
 
-For dependabot or automated tool PRs:
+For Renovate or other automated tool PRs:
 
 1. Consider creating an **automation exception rule** if many false positives occur
 2. Or require `@yosemite01` to review and approve automation changes before auto-merge
