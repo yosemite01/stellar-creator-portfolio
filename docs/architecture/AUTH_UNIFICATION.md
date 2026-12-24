@@ -4,6 +4,8 @@
 
 This document describes the unified authentication system for the Stellar Creator Portfolio project.
 
+> **Status: partially implemented.** What exists: the RSA key helpers in `lib/auth/keys.ts` (`generateKeys`, `loadPrivateKey`, `exportJWK`; `pnpm auth:generate-keys`), the `/api/jwks` endpoint that publishes the public key, the shared revocation list in `lib/auth/revocation.ts`, and the Rust verifier `verify_access_token_from_jwks` in `backend/services/auth/src/tokens.rs`. What does not exist yet: NextAuth (`lib/auth/config.ts`) still uses its default JWT session encoding and does not sign tokens with the RSA private key (nothing calls `loadPrivateKey()`), so NextAuth session tokens cannot yet be verified through `/api/jwks`. Mobile sessions are a separate HMAC token signed with the shared JWT secret (`lib/auth/mobile-session.ts`).
+
 ## Architecture
 
 The authentication system has been unified to use a single identity provider (NextAuth) with asymmetric JWT tokens.
@@ -94,15 +96,7 @@ GET /api/jwks
 
 ### Next.js Services
 
-```typescript
-import { verify_access_token_from_jwks } from '@/lib/auth/keys';
-
-const token = req.headers.get('authorization')?.replace('Bearer ', '');
-const claims = await verify_access_token_from_jwks(
-  token,
-  process.env.NEXTAUTH_URL + '/api/jwks'
-);
-```
+Route handlers read the NextAuth session (`getServerSession()` from `@/lib/auth`) instead of verifying a bearer token themselves; there is no TypeScript JWKS verifier. Check revocation with `isTokenRevoked(jti)` from `@/lib/auth/revocation`.
 
 ### Rust Services
 
@@ -208,8 +202,7 @@ pnpm auth:generate-keys
 
 ## Related Documentation
 
-- [Authentication Architecture](../ARCHITECTURE.md)
-- [API Reference](../API.md)
+- [Architecture overview](./overview.md)
 - [JWT Standards](https://datatracker.ietf.org/doc/html/rfc7519)
 
 ## Related Issues

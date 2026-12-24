@@ -428,7 +428,7 @@ useEffect(() => {
 
 ## Example: Complete Registration Screen
 
-See `mobile/src/screens/RegistrationScreen.tsx` for a complete implementation with:
+See `mobile/src/screens/RegisterScreen.tsx` for a complete implementation with:
 
 - Keyboard-aware form fields
 - Input field tracking

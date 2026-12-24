@@ -46,9 +46,9 @@ rather than each firing independently.
 
 ### React integration
 
-- [`app/providers/DataLoaderProvider.tsx`](../../app/providers/DataLoaderProvider.tsx)
+- [`components/providers/data-loader-provider.tsx`](../../components/providers/data-loader-provider.tsx)
   — already wraps the app in [`app/layout.tsx`](../../app/layout.tsx).
-- [`lib/hooks/useCreatorReviews.ts`](../../lib/hooks/useCreatorReviews.ts) —
+- [`hooks/useCreatorReviews.ts`](../../hooks/useCreatorReviews.ts) —
   `useCreatorReviews(creatorId)` and `useCreatorReputation(creatorId)`,
   both automatically batched through the provider.
 

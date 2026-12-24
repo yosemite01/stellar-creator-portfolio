@@ -12,7 +12,7 @@ already live without breaking its callers.
 | Mainnet | [`deploy-mainnet.yml`](../../../.github/workflows/deploy-mainnet.yml) | A GitHub **release** being published (not drafts, not pre-releases) | Manual: the `mainnet` GitHub Environment requires reviewer approval before the job runs, and the release must carry a changelog entry |
 
 See the [docs index](../../../docs/README.md) for the full documentation map, including
-the archived issue write-ups under [`docs/issues/archive/`](../../../docs/issues/archive/).
+the archived issue write-ups under [`docs/issues/`](../../../docs/issues/).
 =======
 
 Merging to `main` only ever reaches Testnet. Mainnet always requires a
@@ -411,7 +411,7 @@ The insurance contract
 workspace member and is covered by the workspace-level clippy gate, but is
 **not** yet in the `deploy-contracts.yml` build/deploy pipeline or the
 `package.json` `smart-contract:clippy` script. See
-[`docs/issues/archive/1554-insurance-contract.md`](../../../docs/issues/archive/1554-insurance-contract.md)
+[`docs/issues/1554-insurance-contract.md`](../../../docs/issues/1554-insurance-contract.md)
 and [ADR 0005](../../../docs/adr/0005-insurance-contract-status.md) for the wiring plan.
 See the [docs index](../../../docs/README.md) for the full list of archived issue write-ups.
 
@@ -433,7 +433,7 @@ See the [docs index](../../../docs/README.md) for the full list of archived issu
 `backend/contracts/stellar_insights/` is the platform's creator reputation
 and review-integrity contract — records 1–5 star reviews, allows staked
 challenges against fake reviews, and tracks time-decaying reputation.
-See [`docs/issues/archive/1553-stellar-insights-contract.md`](../../../docs/issues/archive/1553-stellar-insights-contract.md)
+See [`docs/issues/1553-stellar-insights-contract.md`](../../../docs/issues/1553-stellar-insights-contract.md)
 and [ADR 0004](../../../docs/adr/0004-stellar-insights-contract-purpose.md) for the
 planned rename to `reputation`. Like `insurance`, it is a workspace member
 but not yet in the deploy pipeline.
@@ -500,7 +500,7 @@ topic names so current consumers don't break.
 
 Topics are `("ins", action)`. Emitted by
 [`backend/contracts/insurance/`](../../contracts/insurance/); see
-[`docs/issues/archive/1554-insurance-contract.md`](../../../docs/issues/archive/1554-insurance-contract.md).
+[`docs/issues/1554-insurance-contract.md`](../../../docs/issues/1554-insurance-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|
@@ -515,7 +515,7 @@ Topics are `("ins", action)`. Emitted by
 Topics are `("review", action)` or `("rep", action)` / `("bty_done", …)` /
 `("contract", action)`. Emitted by
 [`backend/contracts/stellar_insights/`](../../contracts/stellar_insights/);
-see [`docs/issues/archive/1553-stellar-insights-contract.md`](../../../docs/issues/archive/1553-stellar-insights-contract.md).
+see [`docs/issues/1553-stellar-insights-contract.md`](../../../docs/issues/1553-stellar-insights-contract.md).
 
 | Transition | Topics | Data |
 |---|---|---|

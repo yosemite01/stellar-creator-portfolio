@@ -40,7 +40,7 @@ deadlock PostgreSQL, because of four compounding issues:
 | [`lib/db/transaction-manager.ts`](../../lib/db/transaction-manager.ts) | Isolation-level configuration, deadlock detection, automatic retry with backoff, statement timeout |
 | [`lib/db/pessimistic-lock.ts`](../../lib/db/pessimistic-lock.ts) | Lock acquisition in the required order, lock modes (`EXCLUSIVE`, `SHARED`, `NOWAIT`, `SKIP_LOCKED`) |
 | [`lib/escrow/escrow-transaction-handler.ts`](../../lib/escrow/escrow-transaction-handler.ts) | `releaseEscrowFunds` / `refundEscrow` / `disputeEscrow`, each using the above with proper locking; also exposes `getDeadlockStats()` |
-| [`prisma/migrations/20260530_add_escrow_deadlock_prevention/migration.sql`](../../prisma/migrations/20260530_add_escrow_deadlock_prevention/migration.sql) | Indexes on frequently-locked columns, status/amount check constraints, audit timestamp columns, an optimistic-locking `version` column |
+| [`prisma/migrations/20260530100000_add_escrow_deadlock_prevention/migration.sql`](../../prisma/migrations/20260530100000_add_escrow_deadlock_prevention/migration.sql) | Indexes on frequently-locked columns, status/amount check constraints, audit timestamp columns, an optimistic-locking `version` column |
 
 ```typescript
 await executeTransaction(

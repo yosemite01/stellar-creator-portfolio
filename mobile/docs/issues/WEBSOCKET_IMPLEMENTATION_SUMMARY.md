@@ -6,6 +6,8 @@
 
 **Date**: September 28, 2026
 
+> Historical summary. `useWebSocketInteraction.ts`, `WebSocketDrawingScreen.tsx` and `types/websocket-interaction.ts` described below are no longer in the repo; see [WEBSOCKET_INTEGRATION.md](../guides/WEBSOCKET_INTEGRATION.md) for the current modules.
+
 ---
 
 ## 📋 Implementation Summary

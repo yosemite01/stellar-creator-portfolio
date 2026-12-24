@@ -23,9 +23,9 @@ const [isMobile, setIsMobile] = useState<boolean | undefined>(undefined);
 const [isMobile, setIsMobile] = useState<boolean>(false);
 ```
 
-Applied in [`components/ui/use-mobile.tsx`](../../components/ui/use-mobile.tsx):
-state now initializes to `false`, with a `mounted` flag gating the real
-value until after the first client render.
+Applied in [`hooks/use-mobile.ts`](../../hooks/use-mobile.ts): `useIsMobile()`
+keeps its state `undefined` until the effect measures the window and returns
+`!!isMobile`, so both the server and the first client render see `false`.
 
 ### 2. Browser APIs accessed without a guard
 
@@ -40,7 +40,7 @@ if (typeof window !== 'undefined') {
 ```
 
 Applied in
-[`app/providers/AnalyticsClient.tsx`](../../app/providers/AnalyticsClient.tsx)
+[`components/providers/analytics-client.tsx`](../../components/providers/analytics-client.tsx)
 for its click, scroll, and form-change listeners.
 
 ### 3. Recharts `ResponsiveContainer` measuring DOM on mount
