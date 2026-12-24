@@ -1017,9 +1017,12 @@ fn verify_horizon_signature(payload: &[u8], sig_header: &str, secret: &[u8]) -> 
         Err(_) => return false,
     };
     mac.update(payload);
-    let expected = hex::encode(mac.finalize().into_bytes());
-    let provided = sig_header.trim_start_matches("sha256=");
-    provided == expected
+    let provided = match hex::decode(sig_header.trim_start_matches("sha256=")) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+    // Constant-time comparison; `==` on hex strings leaks timing.
+    mac.verify_slice(&provided).is_ok()
 }
 
 /// POST /webhooks/horizon
@@ -1115,6 +1118,31 @@ pub async fn calculate_lag(pool: &PgPool, current_ledger: u32) -> Result<u32> {
         current_ledger,
         (latest_indexed >= 0).then_some(latest_indexed as u32),
     ))
+}
+
+// ── Health & readiness endpoints ──────────────────────────────────────────────
+
+/// Liveness probe — returns 200 if the indexer process is running.
+async fn health() -> HttpResponse {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    HttpResponse::Ok().json(serde_json::json!({
+        "status": "ok",
+        "timestamp": timestamp
+    }))
+}
+
+/// Readiness probe — returns 200 if the DB connection pool is healthy.
+async fn ready(pool: web::Data<PgPool>) -> HttpResponse {
+    match pool.acquire().await {
+        Ok(_) => HttpResponse::Ok().json(serde_json::json!({ "db": "ok" })),
+        Err(e) => {
+            tracing::error!("Indexer readiness check failed: {}", e);
+            HttpResponse::ServiceUnavailable().json(serde_json::json!({ "db": "error" }))
+        }
+    }
 }
 
 // ── Metrics endpoint ──────────────────────────────────────────────────────────
