@@ -1,0 +1,35 @@
+# Shared by stellar-insights, stellar-creator-portfolio and Stellar-Global-Wallet.
+# Keep this file the same in all three repos (see .github/TOOLCHAIN.md).
+name: Set up stellar-cli
+description: Install the system libraries stellar-cli links against, then install stellar-cli (the binary is cached per version).
+inputs:
+  version:
+    description: stellar-cli version to install
+    required: false
+    default: "30.1.0"
+runs:
+  using: composite
+  steps:
+    - name: Install system libraries for stellar-cli
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev libudev-dev pkg-config
+
+    - name: Restore cached stellar-cli
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/stellar
+        key: stellar-cli-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}
+
+    - name: Install stellar-cli
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        STELLAR_CLI_VERSION: ${{ inputs.version }}
+      run: cargo install --locked stellar-cli --version "$STELLAR_CLI_VERSION"
+
+    - name: Show stellar-cli version
+      shell: bash
+      run: |
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        "$HOME/.cargo/bin/stellar" --version

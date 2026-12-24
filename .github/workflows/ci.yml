@@ -428,10 +428,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Stellar CLI
-        run: |
-          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin stellar
-          stellar --version
+        uses: ./.github/actions/setup-stellar-cli
       - name: Regenerate bindings
         run: ./scripts/generate-contract-bindings.sh
       - name: Fail if committed bindings are stale

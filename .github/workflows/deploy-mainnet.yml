@@ -82,9 +82,7 @@ jobs:
         run: ./scripts/verify.sh
 
       - name: Install Stellar CLI
-        run: |
-          cargo install --locked stellar-cli --features opt 2>/dev/null || \
-          cargo install stellar-cli --features opt
+        uses: ./.github/actions/setup-stellar-cli
 
       - name: Build contracts
         run: cd backend && cargo build --release --target wasm32v1-none \
@@ -164,7 +162,7 @@ jobs:
         run: ./scripts/verify.sh
 
       - name: Install Stellar CLI
-        run: cargo install --locked stellar-cli --features opt 2>/dev/null || cargo install stellar-cli --features opt
+        uses: ./.github/actions/setup-stellar-cli
 
       - name: Deploy contracts
         id: deploy
