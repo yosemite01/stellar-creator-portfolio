@@ -62,6 +62,15 @@ function unsubscribeUpdateFor(categories: CategoryKey[]) {
   return update;
 }
 
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderPage(body: string) {
   return new NextResponse(
     `<!DOCTYPE html>
@@ -131,7 +140,7 @@ export async function GET(request: NextRequest) {
             <h1>Email preferences</h1>
             <p>Choose which emails to stop receiving. Unchecked categories are unaffected.</p>
             <form method="POST" action="/api/email/unsubscribe">
-              <input type="hidden" name="token" value="${token}" />
+              <input type="hidden" name="token" value="${escapeAttr(token)}" />
               ${checkboxes}
               <button type="submit">Confirm</button>
             </form>`);
