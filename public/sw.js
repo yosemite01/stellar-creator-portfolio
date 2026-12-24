@@ -76,6 +76,8 @@ self.addEventListener('activate', (event) => {
 // ── Update flow ───────────────────────────────────────────────────────────────
 
 self.addEventListener('message', (event) => {
+  // Only accept control messages from same-origin clients.
+  if (event.origin && event.origin !== self.location.origin) return;
   const data = event.data || {};
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();

@@ -284,7 +284,7 @@ class ErrorTracker {
    * Generate unique session ID
    */
   private generateSessionId(): string {
-    return `sess_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    return `sess_${Date.now()}_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
   }
 
   /**
