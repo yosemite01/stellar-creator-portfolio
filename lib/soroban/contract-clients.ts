@@ -77,10 +77,10 @@ export function encodeContractArgs(
   if (!name) return args.map((arg) => nativeToScVal(arg));
 
   const spec = specFor(name, options, contractId);
-  const inputs = spec.getFunc(method).inputs();
+  const inputs = spec.getFunc(method).inputs;
   if (inputs.length !== args.length) {
     throw new Error(`${name}.${method} expects ${inputs.length} argument(s), got ${args.length}`);
   }
-  const named = Object.fromEntries(inputs.map((input, i) => [input.name().toString(), args[i]]));
+  const named = Object.fromEntries(inputs.map((input, i) => [input.name.toString(), args[i]]));
   return spec.funcArgsToScVals(method, named);
 }

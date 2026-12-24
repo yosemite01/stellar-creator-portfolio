@@ -70,7 +70,7 @@ export function richTextToPlainText(html: string): string {
     KEEP_CONTENT: true,
     RETURN_DOM_FRAGMENT: true,
   });
-  return (fragment.textContent ?? '').trim();
+  return (fragment?.textContent ?? '').trim();
 }
 
 /** True when the HTML has visible text or an embedded video. */

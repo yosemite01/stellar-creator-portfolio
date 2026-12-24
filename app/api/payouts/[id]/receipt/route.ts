@@ -58,7 +58,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const pdfBytes = generateReceiptPdf(receipt);
   const fileName = `receipt-${receipt.receiptNumber.toLowerCase()}.pdf`;
 
-  return new NextResponse(pdfBytes, {
+  return new NextResponse(Buffer.from(pdfBytes), {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',
