@@ -1289,6 +1289,27 @@ pub fn parse_allowed_origins() -> Vec<String> {
     origins
 }
 
+fn env_u64(key: &str, default: u64) -> u64 {
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v: &u64| *v > 0)
+        .unwrap_or(default)
+}
+
+/// OWASP Secure Headers baseline for a JSON API: no sniffing, no framing,
+/// HSTS, and a CSP that forbids loading anything from API responses.
+pub fn security_headers() -> middleware::DefaultHeaders {
+    middleware::DefaultHeaders::new()
+        .add(("X-Content-Type-Options", "nosniff"))
+        .add(("X-Frame-Options", "DENY"))
+        .add(("Referrer-Policy", "no-referrer"))
+        .add(("Strict-Transport-Security", "max-age=63072000; includeSubDomains"))
+        .add(("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
+        .add(("Cross-Origin-Opener-Policy", "same-origin"))
+        .add(("X-Permitted-Cross-Domain-Policies", "none"))
+}
+
 pub fn cors_middleware() -> Cors {
     let allowed_origins = parse_allowed_origins();
 
@@ -1487,6 +1508,13 @@ async fn main() -> std::io::Result<()> {
         .map_err(|e| std::io::Error::other(format!("Invalid REDIS_URL: {e}")))?;
     let redis_pool = web::Data::new(redis_pool);
 
+    // RATE_LIMIT_MAX_REQUESTS per RATE_LIMIT_WINDOW_SECS per client IP.
+    let global_rate_limit = custom_middleware::RateLimitConfig::new(
+        "api",
+        env_u64("RATE_LIMIT_MAX_REQUESTS", 300),
+        env_u64("RATE_LIMIT_WINDOW_SECS", 60),
+    );
+
     // One store shared by every worker: creating it inside the factory gave
     // each worker thread its own map, so an alert created on one worker was
     // invisible (404) to requests served by the others.
@@ -1507,6 +1535,13 @@ async fn main() -> std::io::Result<()> {
             .wrap(middleware::Logger::default())
             .wrap(middleware::NormalizePath::trim())
             .wrap(ApiVersionHeader)
+            // Global per-IP rate limit (OWASP API4). Fails open if Redis is down.
+            .wrap(custom_middleware::RateLimit::new(
+                redis_pool.get_ref().clone(),
+                global_rate_limit.clone(),
+            ))
+            // Baseline OWASP secure headers for every API response.
+            .wrap(security_headers())
             // Outermost layer: reuses an incoming X-Request-ID (or mints one) before
             // any other middleware or handler runs, so every log line shares the ID.
             .wrap(custom_middleware::RequestId::default())

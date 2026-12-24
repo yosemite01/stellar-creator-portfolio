@@ -2,7 +2,7 @@
 
 ## Overview
 
-Our CSP is built by `buildCsp()` in `proxy.ts` and uses nonces, trusted types, and reporting. `next.config.mjs` does not set a CSP; it only sets the static security headers (`X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`).
+Our CSP is built by `buildCsp()` in `proxy.ts` and uses nonces, trusted types, and reporting. `next.config.mjs` does not set a CSP; it only sets the static security headers (`X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection: 0`, `Referrer-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`).
 
 The CSP is applied to every page route matched by the proxy matcher. It is not applied to `/api/*` responses, and it is skipped for Next.js prefetch requests.
 

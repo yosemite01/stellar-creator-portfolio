@@ -29,10 +29,10 @@ const nextConfig = {
     NEXT_PUBLIC_GIT_SHA: getGitSha(),
     NEXT_PUBLIC_BUILD_TIMESTAMP: new Date().toISOString(),
   },
-  // Allow the reproducible build script to disable source maps for prod.
-  ...(process.env.NEXT_DISABLE_SOURCEMAPS === '1' && {
-    productionBrowserSourceMaps: false,
-  }),
+  // Never ship readable source maps to browsers (anti-copying / recon).
+  productionBrowserSourceMaps: false,
+  // Do not advertise the framework in an X-Powered-By header.
+  poweredByHeader: false,
   // Security headers - applied to all routes
   headers: async () => [
     {
@@ -47,13 +47,28 @@ const nextConfig = {
           value: 'DENY',
         },
         {
+          // OWASP: the legacy XSS auditor is gone from browsers and could be
+          // abused for cross-site leaks; "0" disables it. CSP covers XSS.
           key: 'X-XSS-Protection',
-          value: '1; mode=block',
+          value: '0',
         },
         {
           key: 'Referrer-Policy',
           value: 'strict-origin-when-cross-origin',
         },
+        {
+          // Set statically: behind a TLS-terminating proxy the request URL seen
+          // by the proxy middleware is http://, so it never added HSTS.
+          // Browsers ignore HSTS on plain-HTTP responses (e.g. localhost).
+          key: 'Strict-Transport-Security',
+          value: 'max-age=63072000; includeSubDomains; preload',
+        },
+        {
+          key: 'Permissions-Policy',
+          value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()',
+        },
+        { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+        { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
       ],
     },
   ],

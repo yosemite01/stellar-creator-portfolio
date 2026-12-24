@@ -50,7 +50,7 @@ impl RateLimitConfig {
 
 /// Actix-Web middleware factory.  Wrap route groups with different configs:
 ///
-/// ```rust
+/// ```ignore
 /// .service(
 ///     web::scope("/api")
 ///         .wrap(RateLimit::new(redis_pool.clone(), RateLimitConfig::new("api", 60, 60)))
@@ -206,10 +206,14 @@ async fn check_and_increment(
         return {count, ttl}
     "#;
 
-    let result: Vec<i64> = deadpool_redis::redis::Script::new(script)
-        .key(key)
+    // Plain EVAL: `redis::Script` needs the crate's `script` feature, which
+    // deadpool-redis does not enable here.
+    let result: Vec<i64> = deadpool_redis::redis::cmd("EVAL")
+        .arg(script)
+        .arg(1)
+        .arg(key)
         .arg(window_secs as i64)
-        .invoke_async(&mut conn)
+        .query_async(&mut conn)
         .await?;
 
     let count = result.first().copied().unwrap_or(1).max(0) as u64;
@@ -227,20 +231,28 @@ async fn check_and_increment(
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/// Extract the best available client IP, preferring the first address from
-/// `X-Forwarded-For` (set by reverse-proxies) and falling back to the
-/// direct peer address.
+/// Client IP used as the rate-limit key.
+///
+/// Uses the *right-most* `X-Forwarded-For` entry: that is the address seen by
+/// the reverse proxy directly in front of this service. The left-most entry is
+/// supplied by the client and can be rotated freely to dodge the limiter
+/// (OWASP API4:2023 Unrestricted Resource Consumption).
 fn client_ip(req: &ServiceRequest) -> String {
-    req.headers()
+    let forwarded = req
+        .headers()
         .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| {
-            req.peer_addr()
-                .map(|addr| addr.ip().to_string())
-                .unwrap_or_else(|| "unknown".to_string())
-        })
+        .and_then(|v| v.to_str().ok());
+    client_ip_from(forwarded, req.peer_addr().map(|a| a.ip().to_string()))
+}
+
+fn client_ip_from(forwarded_for: Option<&str>, peer: Option<String>) -> String {
+    forwarded_for
+        .and_then(|v| v.rsplit(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or(peer)
+        .unwrap_or_else(|| "unknown".to_string())
 }
 
 fn insert_header(
@@ -270,6 +282,19 @@ mod tests {
         assert_eq!(cfg.prefix, "test");
         assert_eq!(cfg.max_requests, 100);
         assert_eq!(cfg.window_secs, 60);
+    }
+
+    #[test]
+    fn client_ip_uses_proxy_appended_entry_not_spoofable_first_entry() {
+        let ip = client_ip_from(Some("6.6.6.6, 10.0.0.1, 203.0.113.7"), None);
+        assert_eq!(ip, "203.0.113.7");
+    }
+
+    #[test]
+    fn client_ip_falls_back_to_peer() {
+        assert_eq!(client_ip_from(None, Some("192.0.2.1".into())), "192.0.2.1");
+        assert_eq!(client_ip_from(Some(" "), Some("192.0.2.1".into())), "192.0.2.1");
+        assert_eq!(client_ip_from(None, None), "unknown");
     }
 
     #[test]
