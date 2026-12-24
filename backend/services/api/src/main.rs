@@ -1567,12 +1567,8 @@ async fn main() -> std::io::Result<()> {
                     .route("/freelancers/{address}", web::get().to(get_freelancer))
                     .route("/escrow/{id}", web::get().to(get_escrow))
                     .route(
-                        "/payments/{id}/status",
-                        web::get().to(ml_handlers::payment_status_update),
-                    )
-                    .route(
-                        "/payments/{id}/stream",
-                        web::get().to(ml_handlers::payment_stream),
+                        "/recommendations",
+                        web::get().to(ml_handlers::get_recommendations),
                     )
                     .service(
                         web::scope("")

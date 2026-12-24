@@ -91,7 +91,7 @@ pub fn sign_access_token_hs256(
         emailVerified: None,
         onboardingCompleted: false,
     };
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(secret.as_bytes()))
+    encode(&Header::default(), &claims, &EncodingKey::from_secret(secret.as_bytes())?)
 }
 
 /// Verify an access token using RSA public key from JWKS

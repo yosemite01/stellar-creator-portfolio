@@ -108,12 +108,12 @@ pub async fn get_recommendations(
     let recommendations = state.model.recommend(&request);
     
     let response = RecommendationsResponse {
-        user_id: query.user_id,
+        user_id: query.user_id.clone(),
         recommendations: recommendations
             .into_iter()
             .map(|(item, score)| RecommendationResponse {
-                item_id: item.id,
                 title: item.id.clone(), // In real system, fetch title from item metadata
+                item_id: item.id,
                 category: item.category,
                 rating: item.rating,
                 popularity: item.popularity,

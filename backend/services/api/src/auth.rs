@@ -47,7 +47,7 @@ fn jwt_secret() -> Option<String> {
 /// Returns `Claims` on success or an error message on failure.
 pub fn validate_token(token: &str) -> Result<Claims, String> {
     let secret = jwt_secret().ok_or_else(|| "JWT_SECRET is not configured".to_string())?;
-    let key = DecodingKey::from_secret(secret.as_bytes());
+    let key = DecodingKey::from_secret(secret.as_bytes()).map_err(|e| e.to_string())?;
     let mut validation = Validation::new(Algorithm::HS256);
     validation.validate_exp = true;
     validation.leeway = 0;
@@ -145,7 +145,7 @@ pub mod tests {
         encode(
             &Header::default(),
             &claims,
-            &EncodingKey::from_secret(b"stellar-dev-secret"),
+            &EncodingKey::from_secret(b"stellar-dev-secret").unwrap(),
         )
         .unwrap()
     }
@@ -197,7 +197,7 @@ pub mod tests {
             encode(
                 &Header::default(),
                 &claims,
-                &EncodingKey::from_secret(b"wrong-secret"),
+                &EncodingKey::from_secret(b"wrong-secret").unwrap(),
             )
             .unwrap()
         };
