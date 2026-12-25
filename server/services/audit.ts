@@ -605,6 +605,82 @@ export async function anchorChainHeadOnStellar(): Promise<string | null> {
   }
 }
 
+export interface AnchoredHeadVerification {
+  verified: boolean;
+  /** Value of the `audit_chain_head` data entry on the admin account. */
+  anchoredHead: string | null;
+  /** Hash of the most recent locally anchored audit entry (first 64 chars). */
+  localHead: string | null;
+  reason?: string;
+}
+
+/** Pure comparison of a locally computed head against the anchored one (#1975). */
+export function verifyAnchoredHeads(input: {
+  localHeadHash: string | null;
+  anchoredHeadHash: string | null;
+}): { matched: boolean; mismatch: boolean } {
+  const matched =
+    input.localHeadHash !== null &&
+    input.anchoredHeadHash !== null &&
+    input.localHeadHash === input.anchoredHeadHash;
+  return { matched, mismatch: !matched };
+}
+
+/**
+ * Verify the head anchored on Stellar by {@link anchorChainHeadOnStellar}
+ * against the local chain: the on-chain `audit_chain_head` must equal the
+ * most recently anchored local entry, and the local hash chain must be intact.
+ */
+export async function verifyAnchoredChainHead(): Promise<AnchoredHeadVerification> {
+  const lastAnchored = await prisma.auditLog.findFirst({
+    where: { anchoredAt: { not: null } },
+    orderBy: { anchoredAt: 'desc' },
+    select: { entryHash: true },
+  });
+  const localHead = lastAnchored ? lastAnchored.entryHash.substring(0, 64) : null;
+  if (!localHead) {
+    return { verified: true, anchoredHead: null, localHead: null, reason: 'nothing anchored yet' };
+  }
+
+  let anchoredHead: string | null = null;
+  try {
+    const { stellarClient } = await import('@/server/stellar/client');
+    const adminSecret = stellarClient.config.adminSecret;
+    if (!adminSecret) {
+      return { verified: false, anchoredHead: null, localHead, reason: 'no Stellar admin secret configured' };
+    }
+    const { Keypair, xdr } = await import('@stellar/stellar-sdk');
+    const key = xdr.LedgerKey.data(
+      new xdr.LedgerKeyData({
+        accountId: Keypair.fromSecret(adminSecret).xdrAccountId(),
+        dataName: 'audit_chain_head',
+      }),
+    );
+    const res = await stellarClient.rpc.getLedgerEntries(key);
+    const entry = res.entries[0];
+    anchoredHead =
+      entry && entry.val.type === 'data'
+        ? Buffer.from(entry.val.data.dataValue.toBytes()).toString('utf8')
+        : null;
+  } catch (err) {
+    return {
+      verified: false,
+      anchoredHead: null,
+      localHead,
+      reason: `could not read anchored head: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  if (verifyAnchoredHeads({ localHeadHash: localHead, anchoredHeadHash: anchoredHead }).mismatch) {
+    return { verified: false, anchoredHead, localHead, reason: 'anchored head does not match local chain' };
+  }
+  const chain = await verifyAuditChain();
+  if (!chain.isValid) {
+    return { verified: false, anchoredHead, localHead, reason: chain.message };
+  }
+  return { verified: true, anchoredHead, localHead };
+}
+
 // ── Mutation interceptor / wrapper ───────────────────────────────────────────
 
 export interface MutationContext {

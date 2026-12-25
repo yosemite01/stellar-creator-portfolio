@@ -287,6 +287,8 @@ describe('withAuditLog()', () => {
       async () => ({ id: 'bounty_1' }),
     );
     expect(result).toEqual({ id: 'bounty_1' });
+    // The audit write is fire-and-forget; let it settle.
+    await new Promise((r) => setTimeout(r, 0));
     expect(mockCreate).toHaveBeenCalledOnce();
   });
 
@@ -306,13 +308,11 @@ describe('withAuditLog()', () => {
 describe('createAuditInterceptor()', () => {
   it('wraps a route handler and writes an audit log', async () => {
     const handler = vi.fn(async () => new Response('ok', { status: 200 }));
-    const wrapped = createAuditInterceptor(
-      { resource: 'bounty', action: 'create' },
-      handler,
-    );
+    const wrapped = createAuditInterceptor('bounty', 'create', handler);
     const res = await wrapped(makeRequest({}));
     expect(res.status).toBe(200);
     expect(handler).toHaveBeenCalledOnce();
+    await new Promise((r) => setTimeout(r, 0));
     expect(mockCreate).toHaveBeenCalledOnce();
   });
 });

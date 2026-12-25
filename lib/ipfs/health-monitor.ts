@@ -253,10 +253,11 @@ export async function checkAndRepairPin(
         try {
           const result = await provider.pin(retrievedBlob!, pin.name ?? pin.cid);
           repinnedProviders.push(provider.name);
+          healthyProviders.push(provider.name);
           await options.store?.upsertReplica({
             cid: pin.cid,
             provider: provider.name,
-            providerPinId: result?.pinId ?? null,
+            providerPinId: result?.providerPinId ?? null,
             status: 'PINNED',
             lastCheckedAt: new Date(),
             lastHealthyAt: new Date(),
@@ -283,7 +284,7 @@ export async function checkAndRepairPin(
     );
   }
 
-  const totalHealthy = healthyProviders.length + repinnedProviders.length;
+  const totalHealthy = healthyProviders.length;
   const retrievable = Boolean(retrievedBlob);
 
   let status: PinHealthReport['status'];
@@ -331,7 +332,15 @@ export interface ProviderFailureRateAlert {
 }
 
 export interface PinHealthRunReport {
+  checkedAt: string;
+  /** Alias of totalChecked, kept for callers of the #1973 report shape. */
   checked: number;
+  totalChecked: number;
+  healthy: number;
+  repaired: number;
+  degraded: number;
+  unreachable: number;
+  repinnedCount: number;
   reports: PinHealthReport[];
   providerFailureRateAlerts: ProviderFailureRateAlert[];
 }
@@ -367,6 +376,8 @@ export async function runPinHealthSweep(
       providerStats.set(provider, stat);
     }
     for (const provider of report.healthyProviders) {
+      // A re-pinned provider already counted as a failure for this pin.
+      if (report.failedProviders.includes(provider)) continue;
       const stat = providerStats.get(provider) ?? { failures: 0, total: 0, cids: [] };
       stat.total += 1;
       providerStats.set(provider, stat);
@@ -391,5 +402,16 @@ export async function runPinHealthSweep(
     }
   }
 
-  return { checked: reports.length, reports, providerFailureRateAlerts };
+  return {
+    checkedAt: new Date().toISOString(),
+    checked: reports.length,
+    totalChecked: reports.length,
+    healthy: reports.filter((r) => r.status === 'healthy').length,
+    repaired: reports.filter((r) => r.status === 'repaired').length,
+    degraded: reports.filter((r) => r.status === 'degraded').length,
+    unreachable: reports.filter((r) => r.status === 'unreachable').length,
+    repinnedCount: reports.reduce((sum, r) => sum + r.repinnedProviders.length, 0),
+    reports,
+    providerFailureRateAlerts,
+  };
 }

@@ -182,19 +182,10 @@ Anchor webhook endpoint for push notifications.
 
 ## Polling Service
 
-### Background Job
-
-Run the poller as a background job:
-
-```bash
-node server/jobs/sep24-poller.js
-```
-
-**Environment:**
-- `DATABASE_URL` - PostgreSQL connection
-- `SEP24_AUTH_TOKEN` - SEP-10 JWT
-- `SEP24_POLL_INTERVAL` - polling interval (default: 60000ms)
-- `SEP24_BATCH_SIZE` - max transactions per run (default: 100)
+Polling runs per transaction while the user's session holds a SEP-10 JWT:
+`pollSep24Transaction()` in `lib/stellar/sep24-service.ts`, triggered by the
+form or by `POST /api/payments/sep24/[id]/poll`. There is no standalone
+background poller, because a server cron has no per-user anchor token.
 
 ### Polling Strategy
 
@@ -236,7 +227,6 @@ import { Sep24Timeline } from '@/components/payments/sep24-timeline'
 
 ```bash
 pnpm test -- sep24-service
-pnpm test -- sep24-poller
 ```
 
 ### Integration Tests

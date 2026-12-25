@@ -93,6 +93,15 @@ class ProtectedRpcServer {
     ) as ReturnType<rpc.Server['getContractData']>;
   }
 
+  /** Read arbitrary ledger entries (e.g. account data) — fails fast when circuit is OPEN. */
+  getLedgerEntries(
+    ...args: Parameters<rpc.Server['getLedgerEntries']>
+  ): ReturnType<rpc.Server['getLedgerEntries']> {
+    return stellarCircuitBreaker.execute(() =>
+      this.server.getLedgerEntries(...args),
+    ) as ReturnType<rpc.Server['getLedgerEntries']>;
+  }
+
   /**
    * Expose the raw server for one-off calls not yet proxied above.
    * Prefer adding an explicit proxy method rather than using this directly.

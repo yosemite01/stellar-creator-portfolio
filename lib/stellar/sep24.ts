@@ -281,13 +281,25 @@ export async function startInteractiveFlow(
   });
 
   if (!response.ok) {
-    throw new Sep24Error(
-      `Anchor rejected the interactive ${kind} request`,
-      response.status,
-    );
+    // Anchors put the reason in an `error` field; surfacing it beats a bare
+    // status code, since "asset not supported" and "KYC required" need
+    // completely different responses from the user.
+    let detail = `Anchor rejected the ${kind} request (${response.status})`;
+    try {
+      const payload = (await response.json()) as { error?: string };
+      if (payload.error) detail = payload.error;
+    } catch {
+      // Non-JSON error body — keep the status-code message.
+    }
+    throw new Sep24Error(detail, response.status);
   }
 
-  return (await response.json()) as InteractiveResponse;
+  const payload = (await response.json()) as Partial<InteractiveResponse>;
+  if (!payload.url || !payload.id) {
+    throw new Sep24Error('Anchor response is missing `url` or `id`');
+  }
+
+  return { type: payload.type ?? 'interactive_customer_info_needed', url: payload.url, id: payload.id };
 }
 
 export interface PollTransactionParams {
@@ -364,6 +376,108 @@ export async function pollTransaction(
         }
         signal.addEventListener('abort', onAbort, { once: true });
       }
+    });
+  }
+}
+
+/** Fetches one transaction's current state. */
+export async function fetchTransaction(params: {
+  transferServer: string;
+  id: string;
+  authToken: string;
+}): Promise<Sep24Transaction> {
+  const url = `${params.transferServer}/transaction?id=${encodeURIComponent(params.id)}`;
+
+  const response = await fetchWithTimeout(url, {
+    headers: { Authorization: `Bearer ${params.authToken}` },
+  });
+
+  if (!response.ok) {
+    throw new Sep24Error(
+      `Could not read transaction ${params.id} (${response.status})`,
+      response.status,
+    );
+  }
+
+  const payload = (await response.json()) as { transaction?: Sep24Transaction };
+  if (!payload.transaction) {
+    throw new Sep24Error('Anchor response is missing `transaction`');
+  }
+
+  return payload.transaction;
+}
+
+/** Fixed-interval polling options used by the SEP-24 form and sep24-service. */
+export interface PollOptions {
+  transferServer: string;
+  id: string;
+  authToken: string;
+  /** Called on every successful poll, including the first. */
+  onUpdate?: (transaction: Sep24Transaction) => void;
+  /** Milliseconds between polls. Defaults to 3s. */
+  intervalMs?: number;
+  /**
+   * Overall poll budget. When it runs out the last known (non-terminal)
+   * transaction is returned rather than rejecting: the transfer may still
+   * complete, so the caller needs "unresolved", not "failed".
+   */
+  timeoutMs?: number;
+  /** Consecutive read failures tolerated before giving up. Defaults to 3. */
+  maxConsecutiveFailures?: number;
+  /** Abort signal so a closed popup can stop the loop. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Polls a transaction at a fixed interval until it reaches a terminal status.
+ * A terminal-but-failed status (e.g. `expired`) resolves so the caller can
+ * render the anchor's own reason. Transient read failures (an anchor briefly
+ * 5xx-ing) are ridden out; only `maxConsecutiveFailures` in a row reject.
+ * See {@link pollTransaction} for the exponential-backoff variant.
+ */
+export async function pollUntilTerminal(options: PollOptions): Promise<Sep24Transaction> {
+  const {
+    transferServer,
+    id,
+    authToken,
+    onUpdate,
+    intervalMs = 3_000,
+    timeoutMs,
+    maxConsecutiveFailures = 3,
+    signal,
+  } = options;
+  const deadline = timeoutMs !== undefined ? Date.now() + timeoutMs : Infinity;
+  let last: Sep24Transaction | null = null;
+  let failures = 0;
+
+  for (;;) {
+    if (signal?.aborted) throw new Sep24Error('Polling aborted');
+
+    try {
+      last = await fetchTransaction({ transferServer, id, authToken });
+      failures = 0;
+      onUpdate?.(last);
+      if (isTerminalStatus(last.status)) return last;
+    } catch (err) {
+      failures += 1;
+      if (failures >= maxConsecutiveFailures) throw err;
+    }
+
+    if (Date.now() + intervalMs > deadline) {
+      if (last) return last;
+      throw new Sep24Error(`Polling timed out for transaction ${id}`);
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, intervalMs);
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          reject(new Sep24Error('Polling aborted'));
+        },
+        { once: true },
+      );
     });
   }
 }

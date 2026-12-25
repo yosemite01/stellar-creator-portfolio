@@ -29,8 +29,9 @@ export class ContractService {
 
     // result.val is a LedgerEntryData union (account, trustline, contract
     // data, ...), not an ScVal itself - the actual stored value is nested
-    // under its contractData() variant.
-    return scValToNative(result.val.contractData().val()) as T;
+    // under its `contractData` variant.
+    if (result.val.type !== 'contractData') return null;
+    return scValToNative(result.val.contractData.val) as T;
   }
 
   /**
