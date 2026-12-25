@@ -1,5 +1,5 @@
 /**
- * QRScannerModal — Camera-based QR code scanner using expo-barcode-scanner.
+ * QRScannerModal — Camera-based QR code scanner using expo-camera's barcode scanning.
  *
  * Opens the device camera, scans for QR codes, and extracts a Stellar
  * public key (G...) from the scanned data. Supports both raw addresses
@@ -18,7 +18,7 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
-import { BarCodeScanner } from 'expo-barcode-scanner';
+import { CameraView, Camera, type BarcodeScanningResult } from 'expo-camera';
 import { FontSize, FontWeight, Radius, Spacing } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { extractStellarAddress } from '../utils/stellarAddress';
@@ -49,7 +49,7 @@ export function QRScannerModal({ visible, onClose, onScanned }: QRScannerModalPr
     }
 
     (async () => {
-      const { status } = await BarCodeScanner.requestPermissionsAsync();
+      const { status } = await Camera.requestCameraPermissionsAsync();
       setHasPermission(status === 'granted');
       if (status !== 'granted') {
         setError('Camera permission is required to scan QR codes');
@@ -58,7 +58,7 @@ export function QRScannerModal({ visible, onClose, onScanned }: QRScannerModalPr
   }, [visible]);
 
   const handleBarCodeScanned = useCallback(
-    ({ data }: { type: string; data: string }) => {
+    ({ data }: BarcodeScanningResult) => {
       if (scanned) return; // Prevent multiple scans
 
       const address = extractStellarAddress(data);
@@ -122,10 +122,11 @@ export function QRScannerModal({ visible, onClose, onScanned }: QRScannerModalPr
           </View>
         ) : (
           <View style={styles.scannerContainer}>
-            <BarCodeScanner
-              onBarCodeScanned={scanned ? undefined : handleBarCodeScanned}
+            <CameraView
+              facing="back"
+              onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
               style={StyleSheet.absoluteFillObject}
-              barCodeTypes={[BarCodeScanner.Constants.BarCodeType.qr]}
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             />
 
             {/* Overlay frame */}

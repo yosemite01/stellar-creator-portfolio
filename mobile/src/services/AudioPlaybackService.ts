@@ -1,165 +1,157 @@
-import { Audio, PlaybackStatus, AVPlaybackStatusToSet } from 'expo-av';
+/**
+ * Shared background-capable audio player (expo-audio).
+ *
+ * One module-level player backs the Audio screen and the persistent
+ * MiniPlayer; playback state is mirrored into `useUIStore` so both stay in sync.
+ */
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioSource,
+  type AudioStatus,
+} from 'expo-audio';
 import { useUIStore } from '../store';
 
-const DEFAULT_AUDIO_MODE = {
-  allowsRecordingIOS: false,
-  interruptionModeIOS: Audio.INTERRUPTION_MODE_IOS_DUCK_OTHERS,
-  playsInSilentModeIOS: true,
-  staysActiveInBackground: true,
-  shouldDuckAndroid: true,
-  interruptionModeAndroid: Audio.INTERRUPTION_MODE_ANDROID_DUCK_OTHERS,
-  playThroughEarpieceAndroid: false,
-};
+/** Playback snapshot exposed to screens (milliseconds, like the old expo-av API). */
+export interface PlaybackStatus {
+  isLoaded: boolean;
+  isPlaying: boolean;
+  isBuffering: boolean;
+  positionMillis: number;
+  durationMillis: number;
+}
 
-let sound: Audio.Sound | null = null;
+type TrackMetadata = { title: string; creator: string; artworkUrl?: string };
+
+let player: AudioPlayer | null = null;
 let statusListener: ((status: PlaybackStatus) => void) | null = null;
+let subscription: { remove: () => void } | null = null;
 let hasInitialized = false;
-let currentMetadata: { title: string; creator: string; artworkUrl?: string } | null = null;
+
+function toStatus(s: AudioStatus): PlaybackStatus {
+  return {
+    isLoaded: s.isLoaded,
+    isPlaying: s.playing,
+    isBuffering: s.isBuffering,
+    positionMillis: Math.round((s.currentTime ?? 0) * 1000),
+    durationMillis: Math.round((s.duration ?? 0) * 1000),
+  };
+}
+
+function snapshot(): PlaybackStatus | null {
+  return player ? toStatus(player.currentStatus) : null;
+}
+
+function attachListener(): void {
+  if (!player) return;
+  subscription?.remove();
+  subscription = player.addListener('playbackStatusUpdate', (s) => {
+    const status = toStatus(s);
+    if (!status.isBuffering) {
+      useUIStore.setState({ isAudioPlaying: status.isPlaying });
+    }
+    statusListener?.(status);
+  });
+}
 
 async function ensureAudioMode(): Promise<void> {
   if (!hasInitialized) {
-    await Audio.setAudioModeAsync(DEFAULT_AUDIO_MODE);
+    await setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'duckOthers',
+      allowsRecording: false,
+    });
     hasInitialized = true;
   }
 }
 
-/** Configures the shared audio mode (once) and lazily creates the module-level `Audio.Sound` instance. */
+/** Configures the shared audio mode (once) and lazily creates the module-level player. */
 export async function initializeAudioPlayerAsync(): Promise<void> {
   await ensureAudioMode();
-  if (!sound) {
-    sound = new Audio.Sound();
+  if (!player) {
+    player = createAudioPlayer(null);
+    attachListener();
   }
 }
 
-/** Unloads any current audio and loads `source`, paused, re-attaching the status listener if one is set. */
-export async function loadAudioAsync(source: Audio.Source): Promise<PlaybackStatus | null> {
+/** Replaces the current audio with `source`, paused. */
+export async function loadAudioAsync(source: AudioSource): Promise<PlaybackStatus | null> {
   await initializeAudioPlayerAsync();
-  if (!sound) {
-    return null;
-  }
-  await sound.unloadAsync();
-  const status = await sound.loadAsync(source, {
-    shouldPlay: false,
-    staysActiveInBackground: true,
-  });
-  if (statusListener) {
-    sound.setOnPlaybackStatusUpdate(statusListener);
-  }
-  return status;
+  if (!player) return null;
+  player.pause();
+  player.replace(source);
+  return snapshot();
 }
 
-/** Resumes the loaded sound and updates the shared `isAudioPlaying` UI state. No-op (returns `null`) if nothing is loaded. */
+/** Resumes playback and updates the shared `isAudioPlaying` UI state. */
 export async function playAudioAsync(): Promise<PlaybackStatus | null> {
-  if (!sound) {
-    return null;
-  }
-  const status = await sound.playAsync();
+  if (!player) return null;
+  player.play();
   useUIStore.setState({ isAudioPlaying: true });
-  return status;
+  return snapshot();
 }
 
-/** Pauses the loaded sound and updates the shared `isAudioPlaying` UI state. No-op (returns `null`) if nothing is loaded. */
+/** Pauses playback and updates the shared `isAudioPlaying` UI state. */
 export async function pauseAudioAsync(): Promise<PlaybackStatus | null> {
-  if (!sound) {
-    return null;
-  }
-  const status = await sound.pauseAsync();
+  if (!player) return null;
+  player.pause();
   useUIStore.setState({ isAudioPlaying: false });
-  return status;
+  return snapshot();
 }
 
-/** Stops the loaded sound and updates the shared `isAudioPlaying` UI state. No-op (returns `null`) if nothing is loaded. */
+/** Stops playback (pause + rewind) and updates the shared UI state. */
 export async function stopAudioAsync(): Promise<PlaybackStatus | null> {
-  if (!sound) {
-    return null;
-  }
-  const status = await sound.stopAsync();
+  if (!player) return null;
+  player.pause();
+  await player.seekTo(0);
   useUIStore.setState({ isAudioPlaying: false });
-  return status;
+  return snapshot();
 }
 
-/** Seeks the loaded sound to `positionMillis`. No-op (returns `null`) if nothing is loaded. */
+/** Seeks to `positionMillis`. */
 export async function seekAudioAsync(positionMillis: number): Promise<PlaybackStatus | null> {
-  if (!sound) {
-    return null;
-  }
-  return sound.setPositionAsync(positionMillis);
+  if (!player) return null;
+  await player.seekTo(positionMillis / 1000);
+  return snapshot();
 }
 
-/** Registers `listener` for playback status updates, attaching it immediately if a sound is already loaded. */
+/** Registers `listener` for playback status updates. */
 export function setAudioPlaybackStatusListener(listener: (status: PlaybackStatus) => void): void {
   statusListener = listener;
-  if (sound) {
-    sound.setOnPlaybackStatusUpdate(listener);
-  }
 }
 
-/** Unloads and releases the current sound, clearing track metadata and the shared `currentTrack` UI state. */
+/** Releases the player and clears the shared `currentTrack` UI state. */
 export async function unloadAudioAsync(): Promise<void> {
-  if (sound) {
-    await sound.unloadAsync();
-    sound = null;
+  subscription?.remove();
+  subscription = null;
+  if (player) {
+    player.remove();
+    player = null;
   }
-  currentMetadata = null;
-  useUIStore.setState({ currentTrack: null });
+  useUIStore.setState({ currentTrack: null, isAudioPlaying: false });
 }
 
 /**
  * Loads `uri` and starts playback immediately, storing `metadata` as the
- * shared `currentTrack` (for the mini-player) and wiring up now-playing info
- * and remote-control (lock-screen/notification) handling.
+ * shared `currentTrack` (for the mini-player) and enabling lock-screen controls.
  */
 export async function loadAndPlayAsync(
   uri: string,
-  metadata: { title: string; creator: string; artworkUrl?: string }
+  metadata: TrackMetadata,
 ): Promise<PlaybackStatus | null> {
   await initializeAudioPlayerAsync();
-  if (!sound) {
-    return null;
-  }
+  if (!player) return null;
 
-  currentMetadata = metadata;
   useUIStore.setState({ currentTrack: metadata });
-
-  await sound.unloadAsync();
-  const status = await sound.loadAsync({ uri }, {
-    shouldPlay: true,
-    staysActiveInBackground: true,
+  player.replace({ uri });
+  player.setActiveForLockScreen(true, {
+    title: metadata.title,
+    artist: metadata.creator,
+    artworkUrl: metadata.artworkUrl,
   });
-
-  if (statusListener) {
-    sound.setOnPlaybackStatusUpdate(statusListener);
-  }
-
-  setupNowPlayingInfo(metadata);
-  setupRemoteControls();
-
-  return status;
-}
-
-function setupNowPlayingInfo(metadata: { title: string; creator: string; artworkUrl?: string }): void {
-  if (sound) {
-    const metadata_value: AVPlaybackStatusToSet = {
-      rate: 1.0,
-      shouldPlay: true,
-      isMuted: false,
-    };
-    sound.setStatusAsync(metadata_value).catch(() => {});
-  }
-}
-
-function setupRemoteControls(): void {
-  if (!sound) return;
-
-  Audio.setIsEnabledAsync(true).catch(() => {});
-
-  const handleRemoteControlEvent = (status: PlaybackStatus) => {
-    if ('isBuffering' in status && !status.isBuffering) {
-      if ('isPlaying' in status) {
-        useUIStore.setState({ isAudioPlaying: status.isPlaying });
-      }
-    }
-  };
-
-  sound.setOnPlaybackStatusUpdate(handleRemoteControlEvent);
+  player.play();
+  useUIStore.setState({ isAudioPlaying: true });
+  return snapshot();
 }

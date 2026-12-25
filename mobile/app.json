@@ -115,11 +115,9 @@
       "@react-native-async-storage/async-storage",
       "expo-network",
       [
-        "expo-image-picker",
+        "expo-camera",
         {
-          "photosPermission": "Tamgora needs access to your photo library to upload portfolio images.",
-          "cameraPermission": "Tamgora needs camera access to capture and upload portfolio photos.",
-          "microphonePermission": "Tamgora needs microphone access to record portfolio videos."
+          "cameraPermission": "Tamgora needs camera access to scan wallet QR codes."
         }
       ],
       [
