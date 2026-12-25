@@ -17,10 +17,6 @@ import {
   type Bounty,
   type Creator,
   type CreatorReputationPayload,
-  type FilteredCreatorReputationPayload,
-  type PaginatedReviews,
-  type ReputationAggregation,
-  type ReviewFilterOptions,
   type PaginatedData,
   type ReviewSubmission,
   type EscrowTransactionRequest,
@@ -219,16 +215,6 @@ export async function fetchCreatorReputation(
   return dedupedFetch(`${API_BASE}/creators/${id}/reputation`);
 }
 
-/** POST /api/creators/reviews/batch — batch fetch reviews for multiple creators */
-export async function fetchCreatorReviewsBatch(
-  creatorIds: string[],
-): Promise<Record<string, { reviews: any[]; total: number }>> {
-  return apiFetch('/api/creators/reviews/batch', {
-    method: 'POST',
-    body: JSON.stringify({ creatorIds }),
-  });
-}
-
 /** POST /api/creators/reputation/batch — batch fetch reputation for multiple creators */
 export async function fetchCreatorReputationBatch(
   creatorIds: string[],
@@ -237,42 +223,6 @@ export async function fetchCreatorReputationBatch(
     method: 'POST',
     body: JSON.stringify({ creatorIds }),
   });
-}
-
-/** GET /api/v1/creators/:id/reviews - Enhanced with filtering support */
-export async function fetchCreatorReviews(
-  id: string,
-  filters?: ReviewFilterOptions,
-): Promise<FilteredCreatorReputationPayload> {
-  const params = new URLSearchParams();
-  if (filters) {
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        params.set(key, value.toString());
-      }
-    });
-  }
-  const query = params.toString() ? `?${params}` : '';
-  return apiFetch(`${API_BASE}/creators/${id}/reviews${query}`);
-}
-
-/** GET /api/v1/reviews - List all reviews with filtering */
-export async function fetchAllReviews(filters?: ReviewFilterOptions): Promise<{
-  reviews: PaginatedReviews;
-  overallAggregation: ReputationAggregation;
-  filteredAggregation?: ReputationAggregation;
-  appliedFilters: ReviewFilterOptions;
-}> {
-  const params = new URLSearchParams();
-  if (filters) {
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        params.set(key, value.toString());
-      }
-    });
-  }
-  const query = params.toString() ? `?${params}` : '';
-  return apiFetch(`${API_BASE}/reviews${query}`);
 }
 
 /** GET /api/v1/bounties — optionally paginated. */

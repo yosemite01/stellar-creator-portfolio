@@ -162,8 +162,9 @@ needed.
 ## load-tests/: one scenario still targets a route that doesn't exist
 
 - `upload.test.js` now exercises the real `POST /api/upload` (multipart, signed
-  in), and `reviews.test.js` targets the Rust API's `/api/v1/reviews` and
-  `/api/v1/creators/:address/reviews` via `RUST_API_URL`. An earlier version of
+  in), and `reviews.test.js` targets the Rust API's `POST /api/v1/reviews` and
+  `GET /api/v1/creators/:address/reputation` via `RUST_API_URL` (the seed-backed
+  filtered review listings were removed; the web app reads reviews via Prisma). An earlier version of
   this note said review submission did not exist; it does, in the Rust service
   (`backend/services/api`), which is where `NEXT_PUBLIC_API_URL` should point.
 - `/api/referrals` now exists (code, stats, history and tracking, backed by

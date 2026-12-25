@@ -10,17 +10,13 @@ use std::time::Duration;
 
 mod alerts;
 mod auth;
-mod cqrs_read;
-mod cqrs_write;
 // Helpers such as `get_request_id` are picked up by handlers as they adopt the ID.
 #[allow(dead_code)]
 mod custom_middleware;
 mod database;
-mod event_indexer;
 mod metrics;
 mod ml;
 mod ml_handlers;
-mod reputation;
 mod upload;
 
 // Integration tests — compiled only when `--features integration` is passed.
@@ -799,114 +795,6 @@ async fn get_creator_reputation(
         .json(response)
 }
 
-/// Enhanced creator reputation with filtering and sorting support
-async fn get_creator_reviews_filtered(
-    path: web::Path<String>,
-    query: web::Query<std::collections::HashMap<String, String>>,
-    pool: web::Data<PgPool>,
-) -> HttpResponse {
-    let creator_id = path.into_inner();
-    tracing::info!("Fetching filtered reviews for creator: {} with filters: {:?}", creator_id, *query);
-
-    reputation::set_database_pool(pool.get_ref().clone());
-
-    let filters = match reputation::parse_review_filters(&query) {
-        Ok(filters) => filters,
-        Err(errors) => {
-            let field_errors: Vec<FieldError> = errors
-                .into_iter()
-                .enumerate()
-                .map(|(i, msg)| FieldError {
-                    field: format!("query_param_{}", i),
-                    message: msg,
-                })
-                .collect();
-
-            let response: ApiResponse<()> = ApiResponse::err(ApiError::with_field_errors(
-                ApiErrorCode::ValidationError,
-                "Invalid query parameters",
-                field_errors,
-            ));
-            return HttpResponse::UnprocessableEntity()
-                .content_type("application/json")
-                .json(response);
-        }
-    };
-
-    let payload = reputation::get_filtered_creator_reviews_from_db(&creator_id, &filters).await;
-    let response: ApiResponse<reputation::FilteredCreatorReputationPayload> =
-        ApiResponse::ok(payload, None);
-
-    HttpResponse::Ok()
-        .content_type("application/json")
-        .json(response)
-}
-
-/// Get all reviews across creators with filtering and sorting
-async fn list_reviews_filtered(
-    query: web::Query<std::collections::HashMap<String, String>>,
-    pool: web::Data<PgPool>,
-) -> HttpResponse {
-    tracing::info!("Fetching filtered reviews across all creators with filters: {:?}", *query);
-
-    reputation::set_database_pool(pool.get_ref().clone());
-
-    let filters = match reputation::parse_review_filters(&query) {
-        Ok(filters) => filters,
-        Err(errors) => {
-            let field_errors: Vec<FieldError> = errors
-                .into_iter()
-                .enumerate()
-                .map(|(i, msg)| FieldError {
-                    field: format!("query_param_{}", i),
-                    message: msg,
-                })
-                .collect();
-
-            let response: ApiResponse<()> = ApiResponse::err(ApiError::with_field_errors(
-                ApiErrorCode::ValidationError,
-                "Invalid query parameters",
-                field_errors,
-            ));
-            return HttpResponse::UnprocessableEntity()
-                .content_type("application/json")
-                .json(response);
-        }
-    };
-
-    let all_reviews = reputation::fetch_all_reviews_from_db().await;
-
-    let filtered_reviews = reputation::filter_reviews(&all_reviews, &filters);
-
-    let mut sorted_reviews = filtered_reviews;
-    let sort_by = filters.sort_by.as_ref().unwrap_or(&reputation::ReviewSortBy::CreatedAt);
-    let sort_order = filters.sort_order.as_ref().unwrap_or(&reputation::SortOrder::Desc);
-    reputation::sort_reviews(&mut sorted_reviews, sort_by, sort_order);
-
-    let page = filters.page.unwrap_or(1).max(1);
-    let limit = filters.limit.unwrap_or(10).clamp(1, 100);
-    let paginated_reviews = reputation::paginate_reviews(sorted_reviews, page, limit);
-
-    let overall_aggregation = reputation::aggregate_review_list(&all_reviews);
-    let filtered_aggregation = if paginated_reviews.total_count != overall_aggregation.total_reviews {
-        Some(reputation::aggregate_review_list(&reputation::filter_reviews(&all_reviews, &filters)))
-    } else {
-        None
-    };
-
-    let payload = serde_json::json!({
-        "reviews": paginated_reviews,
-        "overallAggregation": overall_aggregation,
-        "filteredAggregation": filtered_aggregation,
-        "appliedFilters": filters
-    });
-
-    let response: ApiResponse<serde_json::Value> = ApiResponse::ok(payload, None);
-    HttpResponse::Ok()
-        .content_type("application/json")
-        .json(response)
-}
-
 /// Submit a review after bounty completion.
 async fn submit_review(
     body: web::Json<database::ReviewSubmission>,
@@ -1441,8 +1329,6 @@ async fn main() -> std::io::Result<()> {
 
     tracing::info!("Database connected and migrations applied");
 
-    reputation::initialize_reputation_system_with_db(pool.clone());
-    tracing::info!("Reputation system initialized with hooks and database");
 
     let stellar_rpc_url = std::env::var("STELLAR_RPC_URL")
         .unwrap_or_else(|_| "https://soroban-testnet.stellar.org".to_string());
@@ -1534,9 +1420,7 @@ async fn main() -> std::io::Result<()> {
                         "/creators/{id}/reputation",
                         web::get().to(get_creator_reputation),
                     )
-                    .route("/creators/{id}/reviews", web::get().to(get_creator_reviews_filtered))
                     .route("/reviews", web::post().to(submit_review))
-                    .route("/reviews", web::get().to(list_reviews_filtered))
                     .route("/freelancers", web::get().to(list_freelancers))
                     .route("/freelancers/{address}", web::get().to(get_freelancer))
                     .route("/escrow/{id}", web::get().to(get_escrow))
@@ -1714,14 +1598,6 @@ mod tests {
         std::env::remove_var("CORS_ALLOWED_ORIGINS");
     }
 
-    fn create_test_pool() -> PgPool {
-        let database_url = "postgres://test:test@localhost:5432/test_db";
-        PgPoolOptions::new()
-            .max_connections(1)
-            .connect_lazy(database_url)
-            .expect("Failed to create test database pool")
-    }
-
     fn build_protected_app() -> actix_web::App<
         impl actix_web::dev::ServiceFactory<
             actix_web::dev::ServiceRequest,
@@ -1741,37 +1617,6 @@ mod tests {
                 .route("/escrow/{id}/release", web::post().to(release_escrow))
                 .route("/escrow/{id}/refund", web::post().to(refund_escrow))
         )
-    }
-
-    fn build_review_filtering_app() -> actix_web::App<
-        impl actix_web::dev::ServiceFactory<
-            actix_web::dev::ServiceRequest,
-            Config = (),
-            Response = actix_web::dev::ServiceResponse,
-            Error = actix_web::Error,
-            InitError = (),
-        >,
-    > {
-        App::new()
-            .app_data(web::Data::new(create_test_pool()))
-            .route("/api/v1/escrow/create", web::post().to(create_escrow))
-            .route("/api/v1/escrow/{id}/release", web::post().to(release_escrow))
-            .route("/api/v1/escrow/{id}/refund", web::post().to(refund_escrow))
-            .route("/api/v1/creators/{id}/reviews", web::get().to(get_creator_reviews_filtered))
-            .route("/api/v1/reviews", web::get().to(list_reviews_filtered))
-    }
-
-    #[actix_web::test]
-    async fn get_creator_reviews_filtered_returns_paginated_results() {
-        use actix_web::test as awtest;
-
-        let app = awtest::init_service(build_review_filtering_app()).await;
-
-        let req = awtest::TestRequest::get()
-            .uri("/api/v1/creators/alex-studio/reviews?page=1&limit=2&sortBy=rating&sortOrder=desc")
-            .to_request();
-        let resp = awtest::call_service(&app, req).await;
-        assert_eq!(resp.status(), actix_web::http::StatusCode::OK);
     }
 
     #[actix_web::test]
