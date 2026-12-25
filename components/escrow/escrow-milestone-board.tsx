@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { AlertTriangle, CheckCircle2, Circle, Clock, Gavel, ListOrdered, Loader2, RotateCcw, Send, Split } from 'lucide-react';
 import { MilestonePlanEditor } from '@/components/escrow/milestone-plan-editor';
 import { Button } from '@/components/ui/button';

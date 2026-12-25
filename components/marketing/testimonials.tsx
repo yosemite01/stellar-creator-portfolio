@@ -1,6 +1,4 @@
-'use client';
-
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { Star } from 'lucide-react';
 import { getAvatarInitials } from '@/lib/utils';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { useTheme } from 'next-themes';
 import { signOut, useSession } from 'next-auth/react';
 import { Moon, Sun, Menu, X, AlertTriangle } from 'lucide-react';

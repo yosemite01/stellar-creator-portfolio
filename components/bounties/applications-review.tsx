@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { CheckCircle2, Clock, Loader2, RefreshCw, Star, Users, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {

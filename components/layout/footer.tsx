@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { CalendarClock, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBudget } from '@/lib/services/creators-data';
