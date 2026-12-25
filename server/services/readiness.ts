@@ -39,7 +39,7 @@ export function classifyDependency(name: string): DependencyCriticality {
 }
 
 async function runCheck(dep: DependencyCheck): Promise<DependencyResult> {
-  let status: DependencyStatus = 'down';
+  let status: DependencyStatus;
   try {
     status = (await dep.check()) ? 'up' : 'down';
   } catch {

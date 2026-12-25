@@ -69,7 +69,7 @@ export const PROFILE_COMPLETION_NUDGE_THRESHOLD = 100;
 function hasPortfolioItem(portfolio: unknown): boolean {
   if (!portfolio) return false;
   if (Array.isArray(portfolio)) return portfolio.length > 0;
-  if (typeof portfolio === 'object' && portfolio !== null) {
+  if (typeof portfolio === 'object') {
     const obj = portfolio as Record<string, unknown>;
     if (Array.isArray(obj.items)) return obj.items.length > 0;
     if (Array.isArray(obj.sections)) return obj.sections.length > 0;

@@ -56,8 +56,8 @@ export async function POST(
       )
     }
 
-    // Check if locktime expired or secret provided
-    let canRefund = false
+    // A refund needs either the HTLC preimage or a locktime that has really
+    // passed. The server checks the stored locktime; a client flag alone is not enough.
     let refundTxId: string | undefined
 
     const payload = await request.json()
@@ -65,7 +65,6 @@ export async function POST(
       // Verify secret matches hash
       const hash = await sha256(payload.htlcSecret)
       if (hash === swapSession.htlcHash) {
-        canRefund = true
         refundTxId = payload.refundTxId
       } else {
         return NextResponse.json(
@@ -74,8 +73,13 @@ export async function POST(
         )
       }
     } else if (payload.locktimeExpired) {
-      // Locktime has expired (user walked away)
-      canRefund = true
+      const nowSeconds = Math.floor(Date.now() / 1000)
+      if (swapSession.htlcLocktime == null || nowSeconds < swapSession.htlcLocktime) {
+        return NextResponse.json(
+          { error: 'HTLC locktime has not expired' },
+          { status: 400 },
+        )
+      }
       refundTxId = payload.refundTxId
     } else {
       return NextResponse.json(

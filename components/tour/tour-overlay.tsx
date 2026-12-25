@@ -96,55 +96,53 @@ export function TourOverlay({
 
   return createPortal(
     <AnimatePresence>
-      {isOpen && (
-        <>
-          {/* Backdrop */}
+      <>
+        {/* Backdrop */}
+        <motion.div
+          key="tour-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3 }}
+          className="fixed inset-0 bg-black/50 z-40 pointer-events-auto"
+          onClick={onSkip}
+        />
+
+        {/* Spotlight */}
+        {targetRect && (
           <motion.div
-            key="tour-backdrop"
+            key="tour-spotlight"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
-            className="fixed inset-0 bg-black/50 z-40 pointer-events-auto"
-            onClick={onSkip}
+            className="fixed z-40 pointer-events-none"
+            style={{
+              top: targetRect.top - 8,
+              left: targetRect.left - 8,
+              width: targetRect.width + 16,
+              height: targetRect.height + 16,
+              boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
+              borderRadius: 'var(--radius, 8px)',
+            }}
           />
+        )}
 
-          {/* Spotlight */}
-          {targetRect && (
-            <motion.div
-              key="tour-spotlight"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
-              className="fixed z-40 pointer-events-none"
-              style={{
-                top: targetRect.top - 8,
-                left: targetRect.left - 8,
-                width: targetRect.width + 16,
-                height: targetRect.height + 16,
-                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
-                borderRadius: 'var(--radius, 8px)',
-              }}
-            />
-          )}
-
-          {/* Tooltip */}
-          <div className="fixed z-50 pointer-events-none">
-            <TourTooltip
-              title={title}
-              description={description}
-              step={step}
-              totalSteps={totalSteps}
-              targetRect={targetRect}
-              onNext={onNext}
-              onPrevious={onPrevious}
-              onSkip={onSkip}
-              onComplete={onComplete}
-            />
-          </div>
-        </>
-      )}
+        {/* Tooltip */}
+        <div className="fixed z-50 pointer-events-none">
+          <TourTooltip
+            title={title}
+            description={description}
+            step={step}
+            totalSteps={totalSteps}
+            targetRect={targetRect}
+            onNext={onNext}
+            onPrevious={onPrevious}
+            onSkip={onSkip}
+            onComplete={onComplete}
+          />
+        </div>
+      </>
     </AnimatePresence>,
     document.body
   );

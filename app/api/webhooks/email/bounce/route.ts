@@ -103,7 +103,8 @@ function verifyResendSignature(rawBody: string, request: NextRequest): boolean {
 function isTrustedSnsCertUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return false;
+    if (parsed.protocol !== 'https:' || parsed.port !== '' || parsed.username || parsed.password) return false;
+    if (!parsed.pathname.endsWith('.pem')) return false;
     return /^sns\.[a-z0-9-]+\.amazonaws\.com$/.test(parsed.hostname);
   } catch {
     return false;

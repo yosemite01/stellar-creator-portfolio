@@ -28,10 +28,12 @@ const YOUTUBE_ID = /^[\w-]{11}$/;
 const LOOM_ID = /^[a-f0-9]{32}$/i;
 
 /** Hosts an embedded `<iframe src>` may point at once sanitized. */
+const LOOM_EMBED_PREFIX = 'https://www.loom.com/embed/';
+
 const EMBED_SRC_PREFIXES = [
   'https://www.youtube-nocookie.com/embed/',
   'https://www.youtube.com/embed/',
-  'https://www.loom.com/embed/',
+  LOOM_EMBED_PREFIX,
 ];
 
 function parseYouTube(url: URL): string | null {
@@ -85,10 +87,10 @@ export function isAllowedEmbedSrc(src: string | null | undefined): boolean {
   if (!prefix) return false;
   const rest = src.slice(prefix.length);
   const id = rest.split(/[?#]/)[0];
-  return prefix.includes('loom.com') ? LOOM_ID.test(id) : YOUTUBE_ID.test(id);
+  return prefix === LOOM_EMBED_PREFIX ? LOOM_ID.test(id) : YOUTUBE_ID.test(id);
 }
 
 /** Recover the provider from an already-validated embed `src`. */
 export function providerFromEmbedSrc(src: string): VideoProvider {
-  return src.includes('loom.com') ? 'loom' : 'youtube';
+  return src.startsWith(LOOM_EMBED_PREFIX) ? 'loom' : 'youtube';
 }

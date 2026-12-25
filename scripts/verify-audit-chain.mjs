@@ -45,15 +45,15 @@ async function main() {
   if (shouldAnchor) {
     console.log('\n🔗 Anchoring chain head on Stellar...');
     
-    let stellarClient;
+    // Fail fast on a misconfigured client before trying to anchor.
     try {
-      stellarClient = await getStellarClient();
+      await getStellarClient();
     } catch (err) {
       console.error('❌ Failed to initialize Stellar client:', err.message);
       process.exit(1);
     }
 
-    const txHash = await anchorChainHeadOnStellar(stellarClient);
+    const txHash = await anchorChainHeadOnStellar();
     
     if (txHash) {
       console.log(`✅ Anchored on Stellar: ${txHash}`);

@@ -58,7 +58,7 @@ export function usePermission(action: string): boolean {
       'payout_create': role === 'FINANCE',
       
       // Content moderation
-      'report_view': role !== null,
+      'report_view': true, // any admin role (role is non-null here)
       'dispute_resolve': role === 'MODERATOR',
       
       // Analytics

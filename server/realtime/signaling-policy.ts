@@ -21,12 +21,28 @@ export interface CallTokenClaims {
  * @deprecated Use getSecretValue('SIGNALING_TOKEN_SECRET') from @/server/services/secrets instead
  */
 export function signalingTokenSecret(): string {
-  return (
+  const secret =
     process.env.SIGNALING_TOKEN_SECRET ||
     process.env.NEXTAUTH_SECRET ||
-    process.env.TURN_SECRET ||
-    'insecure-dev-secret'
-  );
+    process.env.TURN_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SIGNALING_TOKEN_SECRET (or NEXTAUTH_SECRET) must be set in production');
+  }
+  return 'insecure-dev-secret';
+}
+
+/**
+ * Shared secret for TURN REST credentials. The dev fallback is refused in
+ * production so credentials can never be minted with a public value.
+ */
+export function turnSecret(): string {
+  const secret = process.env.TURN_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('TURN_SECRET must be set in production');
+  }
+  return 'insecure-dev-secret';
 }
 
 export function signCallToken(
@@ -206,7 +222,7 @@ export interface TurnCredentials {
 
 export function generateTurnCredentials(
   peerId: string,
-  secret: string = process.env.TURN_SECRET ?? 'insecure-dev-secret',
+  secret: string = turnSecret(),
   ttlSeconds: number = DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,
 ): TurnCredentials {
   const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;

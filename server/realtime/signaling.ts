@@ -56,13 +56,13 @@ import {
   sanitizeSignalingMessage,
   generateTurnCredentials,
   signalingTokenSecret,
+  turnSecret,
 } from './signaling-policy';
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 
 const PORT = parseInt(process.env.SIGNALING_PORT ?? '3001', 10);
 const HOST = process.env.SIGNALING_HOST ?? '0.0.0.0';
-const TURN_SECRET = process.env.TURN_SECRET ?? 'insecure-dev-secret';
 const TURN_HOST = process.env.TURN_HOST ?? 'turn.example.com';
 const TURN_PORT = parseInt(process.env.TURN_PORT ?? '3478', 10);
 const TURN_TLS_PORT = parseInt(process.env.TURN_TLS_PORT ?? '5349', 10);
@@ -121,7 +121,7 @@ function generateTurnCredentialsPerPeer(peerId: string): {
   username: string;
   credential: string;
 } {
-  const credentials = generateTurnCredentials(peerId, TURN_SECRET, TURN_CREDENTIAL_TTL);
+  const credentials = generateTurnCredentials(peerId, turnSecret(), TURN_CREDENTIAL_TTL);
   return { username: credentials.username, credential: credentials.credential };
 }
 

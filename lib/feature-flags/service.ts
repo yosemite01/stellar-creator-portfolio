@@ -159,7 +159,7 @@ export async function evaluateFlag(
 
   const latencyMs = Date.now() - t0;
   if (latencyMs > 10) {
-    console.warn(`[feature-flags] slow evaluation: ${name} took ${latencyMs}ms`);
+    console.warn(`[feature-flags] slow evaluation: ${String(name).replace(/[\r\n]/g, '')} took ${latencyMs}ms`);
   }
 
   return result;

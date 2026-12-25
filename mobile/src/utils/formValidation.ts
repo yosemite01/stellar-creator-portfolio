@@ -255,7 +255,12 @@ export const Sanitizers = {
    * Remove HTML tags and script content
    */
   stripHtml: (value: string): string => {
-    return value.replace(/<[^>]*>/g, '').replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+    // Drop whole <script>/<style> blocks first, then every remaining tag, then
+    // any stray angle bracket, so a split or nested tag cannot reassemble.
+    return value
+      .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/[<>]/g, '');
   },
 
   /**

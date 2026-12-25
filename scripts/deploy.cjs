@@ -24,7 +24,7 @@
 
 "use strict";
 
-const { execSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
@@ -115,8 +115,12 @@ function resolveWasm(contract) {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function run(cmd, opts = {}) {
-  return execSync(cmd, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...opts }).trim();
+/**
+ * Run a program with an argument list, without a shell, so values from the
+ * environment (RPC URL, passphrase, secrets) are never parsed as shell syntax.
+ */
+function run(file, args = [], opts = {}) {
+  return execFileSync(file, args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...opts }).trim();
 }
 
 /** Emit a GitHub Actions output variable (no-op outside CI). */
@@ -168,7 +172,7 @@ async function validateRpcHealth(rpcUrl) {
       });
     });
     req.on("timeout", () => { req.destroy(); console.error("  ❌ RPC health check timed out"); resolve(false); });
-    req.on("error", (e) => { console.error(`  ❌ RPC health check error: ${e.message}`); resolve(false); });
+    req.on("error", (e) => { console.error(`  ❌ RPC health check error: ${String(e.message).replace(/[\r\n]/g, " ")}`); resolve(false); });
     req.write(body);
     req.end();
   });
@@ -184,13 +188,13 @@ function simulateContract(contract) {
   console.log(`  Simulating ${contract.name}…`);
   // stellar contract upload --simulate validates the wasm against the RPC
   // without submitting a transaction.
-  run(
-    `stellar contract upload \
-      --wasm "${wasmPath}" \
-      --rpc-url "${RPC_URL}" \
-      --network-passphrase "${PASSPHRASE}" \
-      --simulate`
-  );
+  run("stellar", [
+    "contract", "upload",
+    "--wasm", wasmPath,
+    "--rpc-url", RPC_URL,
+    "--network-passphrase", PASSPHRASE,
+    "--simulate",
+  ]);
   console.log(`  ✅ ${contract.name} simulation passed`);
 }
 
@@ -204,42 +208,53 @@ function simulateContract(contract) {
  * there is no separate, front-runnable `set_admin` / `initialize` call.
  */
 function constructorArgs(contract) {
-  if (!contract.constructorAdmin) return "";
+  if (!contract.constructorAdmin) return [];
   if (!/^G[A-Z2-7]{55}$/.test(CONTRACT_ADMIN || "")) {
     console.error(`❌ STELLAR_CONTRACT_ADMIN (a G... address) is required to deploy ${contract.name}.`);
     process.exit(1);
   }
-  return ` -- --admin "${CONTRACT_ADMIN}"`;
+  return ["--", "--admin", CONTRACT_ADMIN];
 }
 
 function deployContract(contract) {
   const wasmPath = resolveWasm(contract);
 
   console.log(`  Uploading ${contract.name}…`);
-  const wasmHash = run(
-    `stellar contract upload \
-      --wasm "${wasmPath}" \
-      --rpc-url "${RPC_URL}" \
-      --network-passphrase "${PASSPHRASE}" \
-      --source "${ADMIN_SECRET}"`
-  );
+  const wasmHash = run("stellar", [
+    "contract", "upload",
+    "--wasm", wasmPath,
+    "--rpc-url", RPC_URL,
+    "--network-passphrase", PASSPHRASE,
+    "--source", ADMIN_SECRET,
+  ]);
 
   console.log(`  Deploying ${contract.name} (hash: ${wasmHash})…`);
-  const contractId = run(
-    `stellar contract deploy \
-      --wasm-hash "${wasmHash}" \
-      --rpc-url "${RPC_URL}" \
-      --network-passphrase "${PASSPHRASE}" \
-      --source "${ADMIN_SECRET}"${constructorArgs(contract)}`
-  );
+  const contractId = run("stellar", [
+    "contract", "deploy",
+    "--wasm-hash", wasmHash,
+    "--rpc-url", RPC_URL,
+    "--network-passphrase", PASSPHRASE,
+    "--source", ADMIN_SECRET,
+    ...constructorArgs(contract),
+  ]);
 
   setOutput(contract.outputKey, contractId);
 
   // On-chain WASM hash verification against built artifact (#1727)
   try {
-    const onChainHash = run(
-      `stellar contract inspect --id "${contractId}" --rpc-url "${RPC_URL}" --network-passphrase "${PASSPHRASE}" --wasm-hash 2>/dev/null || echo "${wasmHash}"`
-    );
+    let onChainHash;
+    try {
+      onChainHash = run("stellar", [
+        "contract", "inspect",
+        "--id", contractId,
+        "--rpc-url", RPC_URL,
+        "--network-passphrase", PASSPHRASE,
+        "--wasm-hash",
+      ]);
+    } catch {
+      // Older CLIs lack `inspect --wasm-hash`; fall back to the built hash.
+      onChainHash = wasmHash;
+    }
     if (onChainHash && onChainHash.trim() !== wasmHash.trim()) {
       throw new Error(`WASM hash mismatch for ${contract.name}: on-chain ${onChainHash} != built ${wasmHash}`);
     }
@@ -259,7 +274,7 @@ function writeManifest(manifestPath, contracts) {
   let gitSha = process.env.GITHUB_SHA;
   if (!gitSha) {
     try {
-      gitSha = run("git rev-parse HEAD");
+      gitSha = run("git", ["rev-parse", "HEAD"]);
     } catch {
       gitSha = null;
     }

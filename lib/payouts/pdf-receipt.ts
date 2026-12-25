@@ -201,7 +201,7 @@ export function generateReceiptPdf(receipt: PayoutReceipt): Uint8Array {
   // Object 7: Document Info dictionary (#1738) — the HMAC-SHA256 signature is
   // stored in /Keywords so it survives re-saves and is machine-readable.
   objects.push(
-    `7 0 obj\n<< /Title (${escapePdfText(`Payout Receipt ${receipt.receiptNumber}`)}) /Author (Tamgora) /Creator (Tamgora Payout Receipt Generator) /Producer (Tamgora PDF-1.4) /CreationDate (D:${formatDeterministicDate(receipt.issuedAt).replace(/[-:]/g, '').replace('T', '').replace('Z', 'Z')}) /Keywords (${escapePdfText(`HMAC-SHA256:${signature}`)}) >>\nendobj\n`
+    `7 0 obj\n<< /Title (${escapePdfText(`Payout Receipt ${receipt.receiptNumber}`)}) /Author (Tamgora) /Creator (Tamgora Payout Receipt Generator) /Producer (Tamgora PDF-1.4) /CreationDate (D:${formatDeterministicDate(receipt.issuedAt).replace(/[-:]/g, '').replace('T', '')}) /Keywords (${escapePdfText(`HMAC-SHA256:${signature}`)}) >>\nendobj\n`
   );
 
   // Build xref table

@@ -47,7 +47,7 @@ export async function changeUserRole(userId: string, newRole: Role) {
   // Check if promoting to ADMIN requires 4-eyes approval
   if (newRole === 'ADMIN') {
     console.warn(
-      `Admin promotion requested: ${adminId} → ${userId} to ADMIN role`,
+      `Admin promotion requested: ${String(adminId).replace(/[\r\n]/g, '')} → ${String(userId).replace(/[\r\n]/g, '')} to ADMIN role`,
     );
     // In production, this would require confirmation from another superadmin
   }

@@ -194,19 +194,6 @@ export function CreatorReputation({ creatorId, reviewBountyId }: CreatorReputati
           {reviewBountyId && (
             <Button onClick={() => setShowReviewForm(true)}>Write a Review</Button>
           )}
-          {reviewBountyId && showReviewForm && (
-            <div className="mt-8 text-left max-w-2xl mx-auto">
-              <ReviewForm
-                creatorId={creatorId}
-                creatorName="this creator"
-                bountyId={reviewBountyId}
-                onSuccess={() => {
-                  setShowReviewForm(false);
-                  loadReviews(filters);
-                }}
-              />
-            </div>
-          )}
         </div>
       </section>
     );

@@ -16,6 +16,7 @@ import {
   signCallToken,
   signalingTokenSecret,
   generateTurnCredentials,
+  turnSecret,
 } from '@/server/realtime/signaling-policy';
 import { requireAuth } from '@/server/services/authorization';
 
@@ -25,7 +26,6 @@ const peerOwners = new Map<string, { userId: string; lastSeen: number }>();
 const roomMembers = new Map<string, Map<string, number>>();
 const peerRooms = new Map<string, string>();
 
-const TURN_SECRET = process.env.TURN_SECRET ?? 'insecure-dev-secret';
 const TURN_HOST = process.env.TURN_HOST ?? 'turn.example.com';
 const TURN_PORT = parseInt(process.env.TURN_PORT ?? '3478', 10);
 const TURN_TLS_PORT = parseInt(process.env.TURN_TLS_PORT ?? '5349', 10);
@@ -76,7 +76,7 @@ interface RTCIceCandidateInit {
 }
 
 function generateIceServers(peerId: string) {
-  const credentials = generateTurnCredentials(peerId, TURN_SECRET, TURN_CREDENTIAL_TTL);
+  const credentials = generateTurnCredentials(peerId, turnSecret(), TURN_CREDENTIAL_TTL);
   
   return [
     { urls: STUN_URL },
