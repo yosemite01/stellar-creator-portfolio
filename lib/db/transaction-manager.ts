@@ -69,9 +69,10 @@ export async function executeTransaction<T>(
             `SET TRANSACTION ISOLATION LEVEL ${isolationLevel}`,
           );
 
-          // Set statement timeout
+          // Statement timeout for this transaction only. A plain SET would
+          // outlive the commit and stick to the pooled connection.
           if (timeout > 0) {
-            await tx.$executeRawUnsafe(`SET statement_timeout = ${timeout}`);
+            await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${Math.floor(Number(timeout))}`);
           }
 
           return await fn(tx);
@@ -126,7 +127,11 @@ export async function recordOutboxEvent(
       eventId,
       eventType,
       JSON.stringify(payload),
-    ).catch(() => null);
+    );
+  } else {
+    // Never drop an event silently: the outbox write must succeed or the
+    // surrounding transaction must fail.
+    throw new Error('recordOutboxEvent requires a Prisma transaction client');
   }
   return { eventId };
 }

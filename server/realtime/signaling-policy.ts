@@ -312,6 +312,10 @@ export function sanitizeSignalingMessage(
  * Sanitize SDP to remove private IP addresses.
  * Based on RFC 8489 § 5.1.2 (IP Address Handling).
  */
+// RFC 1918 ranges. 10/8 needs three more octets; the earlier pattern
+// matched only two, turning 10.0.0.1 into "0.0.0.0.1".
+const PRIVATE_IPV4 = /\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/g;
+
 function sanitizeSdp(sdp: string): string | null {
   try {
     // Limit SDP size
@@ -328,7 +332,7 @@ function sanitizeSdp(sdp: string): string | null {
     // IPv4 private ranges: 10.x.x.x, 172.16.x.x-172.31.x.x, 192.168.x.x
     // IPv6 unique local: fc00::/7
     const sanitized = sdp
-      .replace(/\b(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/g, '0.0.0.0')
+      .replace(PRIVATE_IPV4, '0.0.0.0')
       .replace(/\b(fc[0-9a-fA-F]{2}:[0-9a-fA-F:]+)\b/g, '::1')
       .replace(/\b(localhost|127\.0\.0\.1)\b/g, '0.0.0.0');
 
@@ -359,7 +363,7 @@ function sanitizeIceCandidate(candidate: string): string | null {
 
     // Remove private IP addresses
     const sanitized = candidate
-      .replace(/\b(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/g, '0.0.0.0')
+      .replace(PRIVATE_IPV4, '0.0.0.0')
       .replace(/\b(fc[0-9a-fA-F]{2}:[0-9a-fA-F:]+)\b/g, '::1')
       .replace(/\b(localhost|127\.0\.0\.1)\b/g, '0.0.0.0');
 

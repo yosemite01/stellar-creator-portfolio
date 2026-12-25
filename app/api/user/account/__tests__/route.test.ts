@@ -15,6 +15,11 @@ vi.mock('@/lib/prisma', () => ({
       const mockTx = {
         session: { deleteMany: vi.fn() },
         account: { deleteMany: vi.fn() },
+        apiKey: { deleteMany: vi.fn() },
+        pushDeviceToken: { deleteMany: vi.fn() },
+        notification: { deleteMany: vi.fn() },
+        message: { deleteMany: vi.fn() },
+        review: { updateMany: vi.fn() },
         creatorProfile: { update: vi.fn() },
         clientProfile: { update: vi.fn() },
         user: { update: vi.fn() },

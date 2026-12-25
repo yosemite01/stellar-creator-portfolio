@@ -7,6 +7,7 @@ import {
   moderateReview,
   getCachedReviewsForCreators,
 } from '@/lib/services/review-service';
+import { MAX_CREATOR_BATCH } from '@/lib/validations/creator-batch';
 
 function cuid(n: number) {
   return `c${String(n).padStart(24, '0')}`;
@@ -29,20 +30,20 @@ function reputationPostRequest(body: unknown) {
 }
 
 describe('creator batch endpoints', () => {
-  it('rejects batches over 100 ids', async () => {
-    const creatorIds = Array.from({ length: 101 }, (_, i) => cuid(i + 1));
+  it('rejects batches over the cap', async () => {
+    const creatorIds = Array.from({ length: MAX_CREATOR_BATCH + 1 }, (_, i) => cuid(i + 1));
     const res = await POST(post({ creatorIds }));
     expect(res.status).toBe(400);
   });
 
-  it('rejects reputation batches over 100 ids', async () => {
-    const ids = Array.from({ length: 101 }, (_, i) => cuid(i + 1));
+  it('rejects reputation batches over the cap', async () => {
+    const ids = Array.from({ length: MAX_CREATOR_BATCH + 1 }, (_, i) => cuid(i + 1));
     const res = await reputationPost(reputationPostRequest({ ids }));
     expect(res.status).toBe(400);
   });
 
-  it('accepts batches of exactly 100 ids', async () => {
-    const creatorIds = Array.from({ length: 100 }, (_, i) => cuid(i + 1));
+  it('accepts batches of exactly the cap', async () => {
+    const creatorIds = Array.from({ length: MAX_CREATOR_BATCH }, (_, i) => cuid(i + 1));
     const res = await POST(post({ creatorIds }));
     expect(res.status).toBe(200);
   });

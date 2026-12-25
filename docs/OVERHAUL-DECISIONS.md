@@ -79,3 +79,24 @@ One line per half-built feature: kept+wired / deleted, and why.
 - KYC uploads: kept and wired. POST /api/kyc/submit now runs documentImage through storeKycDocument: inspectUpload (type sniffing, re-encoding, metadata strip), then a clamd malware scan, then quarantine, promote to kyc/documents/, schedule deletion. The key is stored in KYCSubmission.documentImageKey. The scanner is a real clamd INSTREAM client (lib/storage/clamd.ts, CLAMD_HOST/CLAMD_PORT). With no CLAMD_HOST, production fails closed (503) and dev skips the scan. The simulated scanner is deleted.
 - Push: FirebaseProvider now really sends through firebase-admin (sendEachForMulticast to the user's android/ios PushDeviceToken rows) and prunes unregistered tokens. Without FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY it warns once and reports "Firebase not configured" instead of faking delivery. Added firebase-admin ^13 and tests.
 - Admin WebAuthn step-up client (#1904): finished. Added a native browser client (`lib/auth/webauthn-client.ts`) that matches the hand-rolled server in `lib/auth/step-up.ts`, so no extra library was needed. The disputes page drops its fake `{code}` prompt and uses a security-key assertion. `/api/admin/disputes/[id]/resolve` now enforces a PAYOUT_APPROVAL step-up; before this it checked nothing. Role changes and suspensions run the ceremony before the server action. Added registration (`/api/admin/webauthn/register` + `/admin/security`, ES256 only, `none` attestation). The first key needs only an admin session; any further key needs a CREDENTIAL_REGISTRATION step-up with an existing key.
+- Vitest red-to-green (SCP). Rule applied: when a test caught a real bug, fix the code; when the API changed on purpose, rewrite the test; delete a test only when the code it targets never existed or no longer exists.
+  - Code fixed:
+    - `server/services/secrets.ts` mapped AWS/SMTP/Redis/Google/Resend secrets onto STELLAR_ADMIN_SECRET/WEBHOOK_SECRET. Removed.
+    - `verifyAuditChain` now recomputes with the DB's `compute_audit_hash`. The JS re-implementation hashed null payload/status, so every real chain failed. The JS `computeEntryHash` is deleted.
+    - `withSpan` without a tracer now passes a no-op span instead of `{}`.
+    - `/api/analytics` served generated mock bounties to real users. It now reads the caller's bounties, zero-fills trend buckets and returns 401 without a session. The mock generators are deleted.
+    - 9 routes returned 500 when unauthenticated (`requireAuth` throws). They now return 401. `/api/admin/kyc` now returns 401/403.
+    - `/api/admin/kyc` decrypted with the legacy `lib/kyc-encryption`, but submissions are envelope-encrypted, so admins saw "[decryption failed]". It now uses `decryptFieldWithEnvelope`. `lib/kyc-encryption.ts` was left unused and is deleted.
+    - SEP-24 now persists through `createSep24Transaction` (which writes the initial status history) and no longer `$disconnect`s the shared Prisma client per request.
+    - The KYC cleanup cron now also deletes `documentImageKey`, uses `lib/storage/s3`, and returns non-2xx on partial failure.
+    - The rich-text sanitizer dropped editor video embeds. It now keeps only allow-listed YouTube/Loom iframes.
+    - The signaling SDP/ICE scrubber turned 10.x.y.z into "0.0.0.0.z". Fixed.
+    - The outbox `SET statement_timeout` leaked to pooled connections; it is now `SET LOCAL`. The raw outbox insert swallowed errors; it now fails the transaction.
+    - The unsubscribe POST did not read form bodies (`instanceof FormData`). Fixed.
+    - The skip-link target was missing on 2 pages. Added.
+  - Tests rewritten for intentional API changes: register (Turnstile, uniform duplicate response), slippage control (bps), fee calculator signature, corridor analytics, vitals payload, creator batch cap 50, health liveness stays 200 (#1812), Svix signing scheme, SDK 17 ScVal shape, useId-normalised hydration check, revocation, and the flaky error-report sampling.
+  - Tests deleted:
+    - `__tests__/auth.test.ts`: it mocked modules that do not exist and asserted on its own mocks.
+    - `__tests__/sync-push-validation.test.ts`: `lib/validation/sync-push` was never committed; the route validates inline.
+    - The "Error Log Flood Guard" block: `lib/error-log-guard` never existed, and `error-report-route.test.ts` covers the route.
+    - The escrow-events JSON fixture and its recorder were never committed. The fixtures are now inline and labelled as static.

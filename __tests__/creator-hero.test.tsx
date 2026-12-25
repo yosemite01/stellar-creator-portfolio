@@ -42,6 +42,10 @@ describe('CreatorHeroSection hero image', () => {
     const second = render(await CreatorHeroSection({ id: creator.id }));
     const secondHtml = second.container.innerHTML;
 
-    expect(secondHtml).toBe(firstHtml);
+    // React useId values (e.g. radix-_r_e_) come from a per-root counter, so two
+    // separate client roots differ; hydration reuses the server's ids, so they
+    // are not a mismatch source. Normalise them before comparing.
+    const normaliseIds = (html: string) => html.replace(/_r_[0-9a-z]+_/g, '_r_ID_');
+    expect(normaliseIds(secondHtml)).toBe(normaliseIds(firstHtml));
   });
 });

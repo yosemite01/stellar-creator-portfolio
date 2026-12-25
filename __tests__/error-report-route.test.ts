@@ -64,12 +64,15 @@ describe('POST /api/errors/log', () => {
 
   it('samples repeated reports so not every one is logged', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A message no earlier test sent, so the first report is always logged;
+    // repeats are then sampled at 10% (Math.random pinned for determinism).
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const repeated = { ...report, id: 'err_sampled', message: 'Repeated failure for sampling' };
     const statuses: number[] = [];
     for (let i = 0; i < 20; i++) {
-      statuses.push((await POST(makeRequest(report))).status);
+      statuses.push((await POST(makeRequest(repeated))).status);
     }
     expect(statuses.every((s) => s === 202)).toBe(true);
-    expect(log.mock.calls.length).toBeGreaterThan(0);
-    expect(log.mock.calls.length).toBeLessThan(20);
+    expect(log.mock.calls.length).toBe(1);
   });
 });

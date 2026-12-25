@@ -78,8 +78,8 @@ describe('requireRole', () => {
     )
   })
 
-  it('throws ForbiddenError when context has no user', () => {
-    expect(() => requireRole(createAuthContext(), ['ADMIN'])).toThrow(ForbiddenError)
+  it('throws NotAuthenticatedError (401, not 403) when context has no user', () => {
+    expect(() => requireRole(createAuthContext(), ['ADMIN'])).toThrow(NotAuthenticatedError)
   })
 })
 

@@ -1,4 +1,4 @@
-import { Networks, StrKey, xdr } from '@stellar/stellar-sdk';
+import { Networks, StrKey, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contractNameForId, encodeContractArgs, getContractClient } from '@/lib/soroban/contract-clients';
 
@@ -25,8 +25,11 @@ describe('contract-clients', () => {
 
   it('encodes arguments using the generated contract spec', () => {
     const [escrowId] = encodeContractArgs(ESCROW_ID, 'get_escrow', [7n], OPTIONS);
-    expect(escrowId.switch()).toBe(xdr.ScValType.scvU64());
-    expect(escrowId.u64().toBigInt()).toBe(7n);
+    // Encoded as u64 per the escrow spec (inference alone would pick i128/u128
+    // for a bigint). Compared via XDR so it is independent of the SDK's
+    // in-memory ScVal representation.
+    expect(escrowId.toXDR('base64')).toBe(nativeToScVal(7n, { type: 'u64' }).toXDR('base64'));
+    expect(scValToNative(escrowId)).toBe(7n);
   });
 
   it('rejects calls whose arity does not match the contract signature', () => {

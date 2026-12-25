@@ -15,9 +15,8 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 
-vi.mock('@/lib/kyc-encryption', () => ({
-  decryptField: vi.fn(async () => 'Decrypted Jane Doe'),
-}));
+const decryptFieldWithEnvelope = vi.hoisted(() => vi.fn(async () => 'Decrypted Jane Doe'));
+vi.mock('@/lib/kyc-envelope-encryption', () => ({ decryptFieldWithEnvelope }));
 
 import { getServerSession } from 'next-auth';
 import { prisma } from '@/lib/prisma';
@@ -27,11 +26,19 @@ describe('GET /api/admin/kyc', () => {
     vi.clearAllMocks();
   });
 
-  it('403s when unauthenticated or non-admin', async () => {
+  it('401s when unauthenticated', async () => {
     (getServerSession as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     const req = new NextRequest('http://localhost:3000/api/admin/kyc');
     const res = await GET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it('403s for a non-admin', async () => {
+    (getServerSession as ReturnType<typeof vi.fn>).mockResolvedValue({ user: { id: 'u2', role: 'CREATOR' } });
+    const req = new NextRequest('http://localhost:3000/api/admin/kyc');
+    const res = await GET(req);
     expect(res.status).toBe(403);
+    expect(prisma.kYCSubmission.findMany).not.toHaveBeenCalled();
   });
 
   it('returns decrypted KYC submissions for admin', async () => {
@@ -56,5 +63,6 @@ describe('GET /api/admin/kyc', () => {
     const data = await res.json();
     expect(data.submissions).toHaveLength(1);
     expect(data.submissions[0].name).toBe('Decrypted Jane Doe');
+    expect(decryptFieldWithEnvelope).toHaveBeenCalledWith('enc-name', 'u1', 'name');
   });
 });

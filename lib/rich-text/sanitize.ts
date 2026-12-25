@@ -1,4 +1,5 @@
 import DOMPurify from 'isomorphic-dompurify';
+import { isAllowedEmbedSrc, providerFromEmbedSrc } from './video-embed';
 
 /**
  * Strict allowlist for rich text content.
@@ -17,9 +18,56 @@ const ALLOWED_TAGS = [
   'h2',
   'h3',
   'h4',
+  // Video embeds from the editor's VideoEmbed node; see embedHook.
+  'div',
+  'iframe',
 ];
 
-const ALLOWED_ATTR = ['href', 'target', 'rel'];
+const ALLOWED_ATTR = [
+  'href',
+  'target',
+  'rel',
+  'src',
+  'title',
+  'allowfullscreen',
+  'frameborder',
+  'loading',
+  'data-video-embed',
+];
+
+/**
+ * Keeps only the iframes the editor produces (YouTube / Loom embed URLs, see
+ * isAllowedEmbedSrc) and pins their attributes; `src` and the embed marker
+ * are stripped from every other element.
+ */
+function embedHook(node: Element) {
+  if (node.nodeName === 'IFRAME') {
+    const src = node.getAttribute('src');
+    if (!isAllowedEmbedSrc(src)) {
+      node.parentNode?.removeChild(node);
+      return;
+    }
+    node.setAttribute('loading', 'lazy');
+    node.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    node.setAttribute('class', 'w-full aspect-video rounded-md border border-input');
+    node.setAttribute('title', `${providerFromEmbedSrc(src as string) === 'loom' ? 'Loom' : 'YouTube'} video`);
+    return;
+  }
+  node.removeAttribute('src');
+  node.removeAttribute('allowfullscreen');
+  node.removeAttribute('frameborder');
+  node.removeAttribute('loading');
+  if (node.nodeName === 'DIV') {
+    const provider = node.getAttribute('data-video-embed');
+    if (provider === 'youtube' || provider === 'loom') {
+      node.setAttribute('class', 'video-embed my-4');
+    } else {
+      node.removeAttribute('data-video-embed');
+    }
+  } else {
+    node.removeAttribute('data-video-embed');
+  }
+}
 
 /**
  * Sanitize untrusted rich text HTML.
@@ -33,13 +81,19 @@ const ALLOWED_ATTR = ['href', 'target', 'rel'];
 export function sanitizeRichText(html: string | null | undefined): string {
   if (!html) return '';
 
-  const clean = DOMPurify.sanitize(html, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    ALLOW_DATA_ATTR: false,
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math'],
-    FORBID_ATTR: ['style', 'srcset', 'formaction'],
-  });
+  DOMPurify.addHook('afterSanitizeAttributes', embedHook);
+  let clean: string;
+  try {
+    clean = DOMPurify.sanitize(html, {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR,
+      ALLOW_DATA_ATTR: false,
+      FORBID_TAGS: ['script', 'style', 'object', 'embed', 'svg', 'math'],
+      FORBID_ATTR: ['style', 'srcset', 'formaction'],
+    });
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes', embedHook);
+  }
 
   // Harden links: force safe rel/target and drop unsafe protocols.
   return clean.replace(/<a\b([^>]*)>/gi, (_match, attrs: string) => {

@@ -11,7 +11,7 @@ vi.mock('@/lib/prisma', () => {
   return {
     prisma: {
       outboxEvent: mockOutbox,
-      $transaction: vi.fn(async (cb) => cb({ outboxEvent: mockOutbox })),
+      $transaction: vi.fn(async (cb) => cb({ outboxEvent: mockOutbox, $executeRawUnsafe: vi.fn() })),
     },
   };
 });

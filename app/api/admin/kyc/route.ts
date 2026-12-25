@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
-import { decryptField } from '@/lib/kyc-encryption';
-import { requireAdmin } from '@/server/services/authorization';
+import { decryptFieldWithEnvelope } from '@/lib/kyc-envelope-encryption';
+import { AuthorizationError, NotAuthenticatedError, requireAdmin } from '@/server/services/authorization';
 
 /**
  * GET /api/admin/kyc?status=pending&page=1&limit=20
@@ -15,7 +15,15 @@ import { requireAdmin } from '@/server/services/authorization';
  */
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  requireAdmin({ user: session?.user });
+  try {
+    requireAdmin({ user: session?.user });
+  } catch (err) {
+    if (err instanceof AuthorizationError) {
+      const status = err instanceof NotAuthenticatedError ? 401 : 403;
+      return NextResponse.json({ error: err.message }, { status });
+    }
+    throw err;
+  }
 
   const { searchParams } = req.nextUrl;
   const status = (searchParams.get('status') ?? 'PENDING').toUpperCase();
@@ -45,7 +53,10 @@ export async function GET(req: NextRequest) {
       uploadedAt: s.uploadedAt,
       expiresAt: s.expiresAt,
       status: s.status,
-      name: await decryptField(s.encryptedName).catch(() => '[decryption failed]'),
+      // Submissions are envelope-encrypted per user/field (see /api/kyc/submit).
+      name: await decryptFieldWithEnvelope(s.encryptedName, s.userId, 'name').catch(
+        () => '[decryption failed]',
+      ),
       adminReviewedBy: s.adminReviewedBy,
       adminReviewedAt: s.adminReviewedAt,
       rejectionReason: s.rejectionReason,

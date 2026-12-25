@@ -15,8 +15,11 @@ vi.mock('@/lib/prisma', () => ({
     creatorProfile: {
       updateMany: vi.fn(),
     },
+    $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
   },
 }));
+
+vi.mock('@/server/services/audit', () => ({ writeAuditLog: vi.fn(async () => undefined) }));
 
 vi.mock('@/server/services/identity-contract', () => ({
   verifyKycOnChain: vi.fn(async () => 'stellar-tx-hash-123'),
@@ -86,6 +89,9 @@ describe('POST /api/admin/kyc/[id]/review', () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('APPROVED');
+    expect(data.verifiedOnChain).toBe(true);
+    expect(data.txHash).toBe('stellar-tx-hash-123');
+    expect(prisma.$transaction).toHaveBeenCalled();
     expect(prisma.kYCSubmission.update).toHaveBeenCalled();
   });
 });

@@ -8,11 +8,10 @@
  *  - Consistent data formatting of EscrowTransactionResponse
  *  - Error handling for failed or unknown event types
  *
- * Fixtures (Issue #1828) are recorded from a real testnet lifecycle run by
- * `scripts/record-escrow-events.ts` and committed under
- * `fixtures/escrow-events/v1.json`. They are versioned and normalized so they
- * regenerate deterministically; the inline objects below are derived from that
- * committed fixture rather than hand-written.
+ * Fixtures (Issue #1828) are versioned, normalized escrow lifecycle
+ * responses defined inline below. (The testnet recorder and JSON fixture the
+ * issue planned were never committed; these static values keep the suite
+ * deterministic.)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -27,7 +26,6 @@ import {
   type EscrowTransactionResponse,
   type EscrowTransactionRequest,
 } from './api-models';
-import escrowEventFixtures from '../fixtures/escrow-events/v1.json';
 
 function mockFetch(body: unknown, status = 200) {
   vi.stubGlobal(
@@ -43,7 +41,43 @@ beforeEach(() => {
   vi.unstubAllGlobals();
 });
 
-// ── Event payload shape (recorded from testnet lifecycle) ─────────────────────
+// ── Event payload shape (escrow lifecycle fixtures) ───────────────────────────
+
+const ESCROW_ID = 'CAESCROW00000000000000000000000000000000000000000000000001';
+const escrowEventFixtures = {
+  version: 1,
+  recordedAt: '2026-10-01T00:00:00.000Z',
+  events: {
+    deposited: {
+      escrowId: ESCROW_ID,
+      txHash: 'a1'.repeat(32),
+      operation: 'deposit',
+      status: 'confirmed',
+      timestamp: '2026-10-01T00:00:05.000Z',
+    },
+    released: {
+      escrowId: ESCROW_ID,
+      txHash: 'b2'.repeat(32),
+      operation: 'release',
+      status: 'confirmed',
+      timestamp: '2026-10-01T00:05:00.000Z',
+    },
+    refunded: {
+      escrowId: ESCROW_ID,
+      txHash: 'c3'.repeat(32),
+      operation: 'refund',
+      status: 'confirmed',
+      timestamp: '2026-10-01T00:10:00.000Z',
+    },
+    disputed: {
+      escrowId: ESCROW_ID,
+      txHash: 'd4'.repeat(32),
+      operation: 'dispute',
+      status: 'pending',
+      timestamp: '2026-10-01T00:15:00.000Z',
+    },
+  },
+} as const;
 
 const fixtureEvents = escrowEventFixtures.events as Record<
   string,

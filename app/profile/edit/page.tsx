@@ -32,7 +32,7 @@ export default function ProfileEditPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-6">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-2xl p-6">
       <h1 className="mb-4 text-2xl font-semibold">Edit profile</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <label htmlFor="bio" className="block text-sm font-medium">

@@ -13,8 +13,25 @@ type Notice = Omit<DispatchNotificationRequest, 'channels'>;
 
 const CHANNELS: DispatchNotificationRequest['channels'] = ['in_app', 'push'];
 
-function clip(text: string, max = 80) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+function clip(text: string | null | undefined, max = 80) {
+  const value = text ?? '';
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+/**
+ * Callers fire these with `void`, so a rejection would be unhandled (and can
+ * crash the process). Building the notice can throw on unexpected input, not
+ * just dispatching it, so the whole call is guarded.
+ */
+function neverThrows<A extends unknown[]>(name: string, fn: (...args: A) => Promise<number>) {
+  return async (...args: A): Promise<number> => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      console.warn(`[event-notifications] ${name} failed:`, (err as Error).message);
+      return 0;
+    }
+  };
 }
 
 async function send(notices: Notice[]): Promise<number> {
@@ -30,7 +47,7 @@ async function send(notices: Notice[]): Promise<number> {
   return sent;
 }
 
-export async function notifyApplicationReceived(input: {
+async function notifyApplicationReceivedUnsafe(input: {
   bountyId: string;
   bountyTitle: string;
   ownerId: string;
@@ -50,7 +67,7 @@ export async function notifyApplicationReceived(input: {
   ]);
 }
 
-export async function notifyApplicationReviewed(outcome: {
+async function notifyApplicationReviewedUnsafe(outcome: {
   application: { id: string; applicantId: string; status: string };
   bounty: { id: string; title: string; creatorId: string };
   escrowId: string | null;
@@ -110,7 +127,7 @@ interface MilestoneResultLike {
   dispute?: { id: string } | null;
 }
 
-export async function notifyMilestoneEvent(
+async function notifyMilestoneEventUnsafe(
   event: 'submitted' | 'released' | 'disputed',
   result: MilestoneResultLike,
   milestoneId: string,
@@ -148,7 +165,7 @@ export async function notifyMilestoneEvent(
   return send(notices);
 }
 
-export async function notifyMilestoneDisputeResolved(input: {
+async function notifyMilestoneDisputeResolvedUnsafe(input: {
   escrowId: string;
   clientId: string;
   creatorId: string;
@@ -173,3 +190,8 @@ export async function notifyMilestoneDisputeResolved(input: {
     },
   ]);
 }
+
+export const notifyApplicationReceived = neverThrows('notifyApplicationReceived', notifyApplicationReceivedUnsafe);
+export const notifyApplicationReviewed = neverThrows('notifyApplicationReviewed', notifyApplicationReviewedUnsafe);
+export const notifyMilestoneEvent = neverThrows('notifyMilestoneEvent', notifyMilestoneEventUnsafe);
+export const notifyMilestoneDisputeResolved = neverThrows('notifyMilestoneDisputeResolved', notifyMilestoneDisputeResolvedUnsafe);

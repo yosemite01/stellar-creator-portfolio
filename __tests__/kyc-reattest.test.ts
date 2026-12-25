@@ -44,7 +44,7 @@ describe('reattestExpiringKyc', () => {
       },
       30,
     );
-    expect(result).toEqual({ checked: 4, reattested: 2, failed: 1, skipped: 1 });
+    expect(result).toEqual({ checked: 4, reattested: 2, failed: 1, skipped: 1, revoked: 0 });
     const wallets = reattest.mock.calls.map((c) => c[0]);
     expect(wallets).toEqual(['GSOON', 'GROTATED', 'GFAIL']);
     expect(reattest.mock.calls[0][1]).toHaveLength(32);

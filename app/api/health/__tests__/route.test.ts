@@ -23,11 +23,10 @@ describe('GET /api/health', () => {
     expect(data.stellar_rpc.healthy).toBe(true);
   });
 
-  it('returns 503 and degraded status when circuit is OPEN', async () => {
+  it('stays 200 (liveness) but reports degraded when circuit is OPEN (#1812)', async () => {
     (stellarCircuitBreaker.getState as ReturnType<typeof vi.fn>).mockReturnValue('OPEN');
     const res = await GET();
-    expect(res.status).toBe(503);
-    expect(res.headers.get('Retry-After')).toBe('30');
+    expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('degraded');
     expect(data.stellar_rpc.healthy).toBe(false);

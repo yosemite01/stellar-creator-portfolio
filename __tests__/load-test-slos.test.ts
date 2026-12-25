@@ -136,7 +136,7 @@ describe('load test SLO scenarios', () => {
     expect(workflow).toContain('--summary-export=load-test-summary.json');
     expect(workflow).toContain('scripts/render-load-test-report.mjs');
     expect(workflow).toContain('--fail-on-breach');
-    expect(workflow).toContain('actions/upload-artifact@v7');
+    expect(workflow).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7/);
   });
 });
 

@@ -236,7 +236,7 @@ function MetricCard({ label, value }: { label: string; value: number | string })
 export default async function AdminAnalyticsPage() {
   await requireAdmin();
   return (
-    <main style={styles.page}>
+    <main id="main-content" tabIndex={-1} style={styles.page}>
       <h1 style={styles.title}>Admin Analytics</h1>
       <Suspense fallback={<AnalyticsMetricsSkeleton />}>
         <MetricsSection />

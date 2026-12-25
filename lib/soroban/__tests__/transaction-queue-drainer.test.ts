@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockTransactionQueue = {
+const { mockTransactionQueue, mockSorobanTransaction, mockPrisma } = vi.hoisted(() => {
+  const mockTransactionQueue = {
   findFirst: vi.fn(),
   findMany: vi.fn(),
   update: vi.fn(),
@@ -18,6 +19,8 @@ const mockPrisma = {
   sequencePool: { groupBy: vi.fn().mockResolvedValue([]) },
   $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
 };
+  return { mockTransactionQueue, mockSorobanTransaction, mockPrisma };
+});
 
 vi.mock('@/lib/prisma', () => ({
   prisma: mockPrisma,

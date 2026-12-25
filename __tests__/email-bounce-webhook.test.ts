@@ -11,12 +11,17 @@ import { createHmac } from 'crypto';
 
 const ORIGINAL_ENV = { ...process.env };
 
+// Resend uses Svix: the secret is `whsec_<base64 key>` and the signature is
+// base64(HMAC-SHA256(key, `${id}.${timestamp}.${body}`)).
+const RESEND_SECRET = `whsec_${Buffer.from('test-resend-signing-key').toString('base64')}`;
 function signResend(payload: string, secret: string): string {
-  return createHmac('sha256', secret).update(payload).digest('hex');
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  return createHmac('sha256', key).update(payload).digest('base64');
 }
 
+// Postmark: hex HMAC-SHA256 of the raw body in x-postmark-signature.
 function signPostmark(payload: string, secret: string): string {
-  return createHmac('sha256', secret).update(payload).digest('base64');
+  return createHmac('sha256', secret).update(payload).digest('hex');
 }
 
 function makeRequest(body: unknown, headers: Record<string, string> = {}): Request {
@@ -31,7 +36,7 @@ describe('/api/webhooks/email/bounce signature verification', () => {
   let POST: (req: Request) => Promise<Response>;
 
   beforeAll(async () => {
-    process.env.RESEND_WEBHOOK_SECRET = 'test-resend-secret';
+    process.env.RESEND_WEBHOOK_SECRET = RESEND_SECRET;
     process.env.POSTMARK_WEBHOOK_SECRET = 'test-postmark-secret';
     // Import after env is set so the module reads the secrets.
     ({ POST } = await import('@/app/api/webhooks/email/bounce/route'));
@@ -64,7 +69,7 @@ describe('/api/webhooks/email/bounce signature verification', () => {
     const body = { type: 'email.bounced', data: { to: ['victim@example.com'] } };
     const timestamp = String(Math.floor(Date.now() / 1000) - 60 * 60);
     const id = 'msg_expired';
-    const signed = `v1,${signResend(`${id}.${timestamp}.${JSON.stringify(body)}`, 'test-resend-secret')}`;
+    const signed = `v1,${signResend(`${id}.${timestamp}.${JSON.stringify(body)}`, RESEND_SECRET)}`;
     const res = await POST(
       makeRequest(body, {
         'svix-id': id,
@@ -79,7 +84,7 @@ describe('/api/webhooks/email/bounce signature verification', () => {
     const body = { type: 'email.bounced', data: { to: ['victim@example.com'] } };
     const id = 'msg_valid';
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const signed = `v1,${signResend(`${id}.${timestamp}.${JSON.stringify(body)}`, 'test-resend-secret')}`;
+    const signed = `v1,${signResend(`${id}.${timestamp}.${JSON.stringify(body)}`, RESEND_SECRET)}`;
     const res = await POST(
       makeRequest(body, {
         'svix-id': id,

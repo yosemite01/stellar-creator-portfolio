@@ -200,14 +200,15 @@ describe('signaling-policy', () => {
       const now = Date.now();
       
       // Fill up to the limit (100 messages)
+      // 100 messages spread over 9.9s, all inside the 10s window.
       for (let i = 0; i < 100; i++) {
-        const result = allowMessagePerConnection(timestamps, now + i * 100);
+        const result = allowMessagePerConnection(timestamps, now + i * 99);
         expect(result.allowed).toBe(true);
         timestamps.push(result.timestamps[result.timestamps.length - 1]);
       }
       
       // Next message should be rejected
-      const result = allowMessagePerConnection(timestamps, now + 100 * 100);
+      const result = allowMessagePerConnection(timestamps, now + 9_999);
       expect(result.allowed).toBe(false);
     });
   });
@@ -245,6 +246,14 @@ describe('signaling-policy', () => {
       expect(sanitized?.sdp).toContain('0.0.0.0');
     });
 
+    it('replaces whole 10/8 addresses', () => {
+      const sanitized = sanitizeSignalingMessage({
+        type: 'ice',
+        candidate: 'candidate:1 1 udp 2122260223 10.20.30.40 54321 typ host',
+      });
+      expect(sanitized?.candidate).toBe('candidate:1 1 udp 2122260223 0.0.0.0 54321 typ host');
+    });
+
     it('should sanitize ICE candidates with private IPs', () => {
       const msg = {
         type: 'ice',
@@ -270,7 +279,7 @@ describe('signaling-policy', () => {
         type: 'offer',
         roomId: 'room-123',
         to: 'peer-456',
-        sdp: 'v=0\r\n',
+        sdp: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n',
         candidate: null,
         amount: '100',
         asset: 'XLM',
@@ -281,7 +290,7 @@ describe('signaling-policy', () => {
       expect(sanitized?.type).toBe('offer');
       expect(sanitized?.roomId).toBe('room-123');
       expect(sanitized?.to).toBe('peer-456');
-      expect(sanitized?.sdp).toBe('v=0\r\n');
+      expect(sanitized?.sdp).toBe('v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n');
       expect(sanitized?.amount).toBe('100');
       expect(sanitized?.asset).toBe('XLM');
     });
