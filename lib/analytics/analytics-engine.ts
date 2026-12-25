@@ -232,6 +232,8 @@ function bucketKey(date: Date, granularity: Granularity): string {
   }
 }
 
+const MAX_TREND_BUCKETS = 400
+
 export function computeTrendData(
   items: { date: string; value: number }[],
   range: DateRange,
@@ -239,6 +241,17 @@ export function computeTrendData(
 ): TrendPoint[] {
   const filtered = items.filter((i) => isWithinRange(i.date, range))
   const buckets: Record<string, number> = {}
+
+  // Zero-fill every bucket in the range so charts show empty periods (and a
+  // brand-new account gets a flat line instead of no data). Capped so a
+  // multi-year range at daily granularity cannot blow up the response.
+  const cursor = new Date(range.start)
+  for (let n = 0; cursor <= range.end && n < MAX_TREND_BUCKETS; n++) {
+    buckets[bucketKey(cursor, granularity)] ??= 0
+    if (granularity === 'daily') cursor.setDate(cursor.getDate() + 1)
+    else if (granularity === 'weekly') cursor.setDate(cursor.getDate() + 7)
+    else cursor.setMonth(cursor.getMonth() + 1, 1)
+  }
 
   for (const item of filtered) {
     const key = bucketKey(new Date(item.date), granularity)
@@ -352,69 +365,6 @@ export function formatDataForExport(
     data: csv,
     filename: `analytics-${timestamp}.csv`,
   }
-}
-
-// ─── Mock data generators (development fallback) ─────────────────────────────
-
-export function generateMockBounties(count = 40, userId = 'user-1'): BountyRecord[] {
-  const categories = ['Design', 'Development', 'Writing', 'Marketing', 'Video']
-  const statuses: BountyRecord['status'][] = ['open', 'in-progress', 'completed', 'cancelled']
-  const records: BountyRecord[] = []
-
-  for (let i = 0; i < count; i++) {
-    const created = new Date()
-    created.setDate(created.getDate() - Math.floor(Math.random() * 365))
-    const updated = new Date(created)
-    updated.setDate(created.getDate() + Math.floor(Math.random() * 30))
-
-    // Weight towards completed for realistic data
-    const statusIdx = Math.random() < 0.45 ? 2 : Math.random() < 0.7 ? 0 : Math.random() < 0.85 ? 1 : 3
-
-    records.push({
-      id: `bounty-${i}`,
-      title: `Bounty ${i + 1}`,
-      budget: (Math.floor(Math.random() * 50) + 5) * 10000, // $50–$550 in cents
-      status: statuses[statusIdx],
-      category: categories[Math.floor(Math.random() * categories.length)],
-      createdAt: created.toISOString(),
-      updatedAt: updated.toISOString(),
-      creatorId: userId,
-    })
-  }
-  return records
-}
-
-export function generateMockApplications(
-  bounties: BountyRecord[],
-  userId = 'user-1',
-): ApplicationRecord[] {
-  const statuses: ApplicationRecord['status'][] = ['pending', 'accepted', 'rejected', 'withdrawn']
-  const records: ApplicationRecord[] = []
-  let idx = 0
-
-  for (const bounty of bounties) {
-    const appCount = Math.floor(Math.random() * 5) + 1
-    for (let j = 0; j < appCount; j++) {
-      const created = new Date(bounty.createdAt)
-      created.setDate(created.getDate() + Math.floor(Math.random() * 7))
-
-      // Weight accepted for completed bounties
-      let statusIdx = Math.floor(Math.random() * statuses.length)
-      if (bounty.status === 'completed' && j === 0) statusIdx = 1
-
-      records.push({
-        id: `app-${idx}`,
-        bountyId: bounty.id,
-        applicantId: j === 0 ? userId : `user-${j + 10}`,
-        proposedBudget: bounty.budget + (Math.floor(Math.random() * 10) - 5) * 1000,
-        status: statuses[statusIdx],
-        createdAt: created.toISOString(),
-        updatedAt: created.toISOString(),
-      })
-      idx++
-    }
-  }
-  return records
 }
 
 // ─── Platform averages (#1916) ─────────────────────────────────────────────────

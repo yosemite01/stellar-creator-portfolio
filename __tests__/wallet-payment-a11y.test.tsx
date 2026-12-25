@@ -264,7 +264,7 @@ describe('SEP-24 Payment Form, Slippage Control & Transaction Table Accessibilit
 
     expect(input).toHaveAttribute('aria-invalid', 'true');
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/between 0 and 10,000/i);
+    expect(alert).toHaveTextContent(/between 0 and 1,000 basis points/i);
     expect(input.getAttribute('aria-describedby')).toContain(alert.id);
   });
 

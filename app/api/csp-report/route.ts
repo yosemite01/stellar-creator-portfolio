@@ -296,7 +296,10 @@ export async function GET(request: NextRequest) {
  */
 export async function DELETE(request: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   if (user.role !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

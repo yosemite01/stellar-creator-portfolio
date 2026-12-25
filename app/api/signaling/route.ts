@@ -98,7 +98,10 @@ function issueCallToken(userId: string, callId: string, peerId: string) {
  */
 export async function GET(req: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const roomId = req.nextUrl.searchParams.get('roomId');
   const sinceParam = req.nextUrl.searchParams.get('since');
@@ -156,7 +159,10 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   try {
     const raw = await req.text();

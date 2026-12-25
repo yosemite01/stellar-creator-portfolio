@@ -1,4 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+
+const revokedToken = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  upsert: vi.fn(),
+  delete: vi.fn(),
+}));
+vi.mock('@/lib/prisma', () => ({ prisma: { revokedToken } }));
 import { promises as fs } from 'fs';
 import path from 'path';
 import {
@@ -63,14 +70,29 @@ describe('RSA Keys', () => {
 });
 
 describe('Revocation', () => {
-  it('revokeToken creates entry in database', async () => {
-    // This test would require database setup
-    // For now, just verify the function exists
-    expect(typeof import('@/lib/auth/revocation').then(m => m.revokeToken)).toBe('function');
+  it('revokeToken upserts the jti with its expiry and is then reported revoked without a DB read', async () => {
+    const { revokeToken, isTokenRevoked } = await import('@/lib/auth/revocation');
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    await revokeToken('jti-revoked', exp);
+    expect(revokedToken.upsert).toHaveBeenCalledWith({
+      where: { jti: 'jti-revoked' },
+      update: { exp: new Date(exp * 1000) },
+      create: { jti: 'jti-revoked', exp: new Date(exp * 1000) },
+    });
+    await expect(isTokenRevoked('jti-revoked')).resolves.toBe(true);
+    expect(revokedToken.findUnique).not.toHaveBeenCalled();
   });
 
-  it('isTokenRevoked checks database', async () => {
-    // This test would require database setup
-    expect(typeof import('@/lib/auth/revocation').then(m => m.isTokenRevoked)).toBe('function');
+  it('isTokenRevoked checks the database and ignores expired revocations', async () => {
+    const { isTokenRevoked } = await import('@/lib/auth/revocation');
+    revokedToken.findUnique.mockResolvedValueOnce(null);
+    await expect(isTokenRevoked('jti-unknown')).resolves.toBe(false);
+
+    revokedToken.findUnique.mockResolvedValueOnce({ jti: 'jti-old', exp: new Date(Date.now() - 1000) });
+    await expect(isTokenRevoked('jti-old')).resolves.toBe(false);
+    expect(revokedToken.delete).toHaveBeenCalledWith({ where: { jti: 'jti-old' } });
+
+    revokedToken.findUnique.mockResolvedValueOnce({ jti: 'jti-live', exp: new Date(Date.now() + 60_000) });
+    await expect(isTokenRevoked('jti-live')).resolves.toBe(true);
   });
 });

@@ -49,12 +49,12 @@ describe('calculateFees', () => {
   });
 
   it('includes network fee for single operation', () => {
-    const result = calculateFees(1000, 1);
+    const result = calculateFees(1000, undefined, 1);
     expect(result.networkFeeXlm).toBe(NETWORK_FEE_XLM);
   });
 
   it('scales network fee with operation count', () => {
-    const result = calculateFees(1000, 3);
+    const result = calculateFees(1000, undefined, 3);
     expect(result.networkFeeXlm).toBeCloseTo(NETWORK_FEE_XLM * 3, 10);
   });
 
@@ -101,7 +101,7 @@ describe('aligned contract fee calculation (core/src/fee.rs)', () => {
   it('enforces MAX_FEE_BPS ceiling of 1000 (10%)', () => {
     expect(MAX_FEE_BPS).toBe(1000);
     expect(() => assertValidFeeBps(1000)).not.toThrow();
-    expect(() => assertValidFeeBps(1001)).toThrow('Fee exceeds maximum of 1000 basis points (10%)');
+    expect(() => assertValidFeeBps(1001)).toThrow('Fee must be an integer between 0 and 1000 basis points (10%)');
     expect(() => assertValidFeeBps(-1)).toThrow();
     expect(() => assertValidFeeBps(1.5)).toThrow();
   });

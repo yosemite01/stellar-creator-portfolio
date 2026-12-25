@@ -8,7 +8,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  * next-auth is mocked to supply (or withhold) a signed-in user.
  */
 
-const { getServerSession } = vi.hoisted(() => ({ getServerSession: vi.fn() }))
+const { getServerSession, findManyBounties } = vi.hoisted(() => ({
+  getServerSession: vi.fn(),
+  findManyBounties: vi.fn(),
+}))
+vi.mock('@/lib/prisma', () => ({ prisma: { bounty: { findMany: findManyBounties } } }))
 
 vi.mock('next-auth', () => ({ getServerSession }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
@@ -31,8 +35,30 @@ import { GET } from '@/app/api/analytics/route'
 import { POST as postVitals } from '@/app/api/analytics/vitals/route'
 import { NextRequest } from 'next/server'
 
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000)
+
+// Two bounties posted by user-1: one completed (budget 50_000) with an
+// accepted application, one still open with a pending application.
+const ACTIVE_CREATOR_BOUNTIES = [
+  {
+    id: 'b1', title: 'Logo', budget: 50_000, status: 'COMPLETED', category: 'Design',
+    createdAt: daysAgo(20), updatedAt: daysAgo(5), creatorId: 'user-1',
+    applications: [
+      { id: 'a1', bountyId: 'b1', applicantId: 'u2', proposedBudget: 50_000, status: 'ACCEPTED', createdAt: daysAgo(19), updatedAt: daysAgo(18) },
+    ],
+  },
+  {
+    id: 'b2', title: 'Copy', budget: 20_000, status: 'OPEN', category: null,
+    createdAt: daysAgo(3), updatedAt: daysAgo(3), creatorId: 'user-1',
+    applications: [
+      { id: 'a2', bountyId: 'b2', applicantId: 'u3', proposedBudget: 20_000, status: 'PENDING', createdAt: daysAgo(2), updatedAt: daysAgo(2) },
+    ],
+  },
+]
+
 beforeEach(() => {
   getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
+  findManyBounties.mockResolvedValue(ACTIVE_CREATOR_BOUNTIES)
 })
 
 function makeRequest(params: Record<string, string> = {}) {
@@ -158,28 +184,18 @@ describe('GET /api/analytics', () => {
     expect(body.peerComparison[0]).toHaveProperty('average')
   })
 
-  it('leaderboard response exposes only bucketed earnings labels', async () => {
-    const res = await GET(makeRequest({ preset: '30d', view: 'leaderboard' }))
-    expect(res.status).toBe(200)
+  it('computes metrics from the caller\'s own bounties', async () => {
+    const res = await GET(makeRequest({ preset: '30d' }))
     const body = await res.json()
-    expect(Array.isArray(body.leaderboard)).toBe(true)
-    const allowed = ['<1k', '1k–5k', '5k–10k', '10k+']
-    for (const entry of body.leaderboard) {
-      expect(allowed).toContain(entry.earningsBucket)
-      expect(entry).not.toHaveProperty('earnings')
-      expect(entry).not.toHaveProperty('totalEarnings')
-      expect(entry).not.toHaveProperty('earned')
-    }
-  })
-
-  it('leaderboard JSON contains no numeric earnings values', async () => {
-    const res = await GET(makeRequest({ preset: '30d', view: 'leaderboard' }))
-    const body = await res.json()
-    const serialized = JSON.stringify(body.leaderboard ?? [])
-    expect(serialized).not.toMatch(/"(earnings|totalEarnings|earned)"\s*:\s*\d/)
+    expect(findManyBounties).toHaveBeenCalledWith(expect.objectContaining({ where: { creatorId: 'user-1' } }))
+    expect(body.earnings.totalEarnings).toBe(50_000)
+    expect(body.earnings.completedCount).toBe(1)
+    expect(body.earnings.byCategory).toEqual({ Design: 50_000 })
+    expect(body.funnel.map((s: { value: number }) => s.value)).toEqual([2, 2, 1, 1])
   })
 
   it('returns zeroed analytics for a new creator with no activity', async () => {
+    findManyBounties.mockResolvedValue([])
     const res = await GET(makeRequest({ preset: '30d' }))
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -188,7 +204,7 @@ describe('GET /api/analytics', () => {
     expect(Array.isArray(body.trend)).toBe(true)
     expect(body.trend.length).toBeGreaterThan(0)
     expect(body.funnel).toHaveLength(4)
-    expect(body.funnel.every((stage: { count: number }) => stage.count === 0)).toBe(true)
+    expect(body.funnel.every((stage: { value: number }) => stage.value === 0)).toBe(true)
   })
 
   it('handles empty custom range without throwing', async () => {
@@ -223,12 +239,12 @@ describe('POST /api/analytics/vitals', () => {
   })
 
   it('accepts a valid payload', async () => {
-    const res = await postVitals(makeVitalsRequest({ name: 'LCP', value: 1234.5, rating: 'good' }))
+    const res = await postVitals(makeVitalsRequest({ name: 'LCP', value: 1234.5, rating: 'good', id: 'v1-1', route: '/dashboard' }))
     expect([200, 204]).toContain(res.status)
   })
 
   it('drops outlier metric values', async () => {
-    const res = await postVitals(makeVitalsRequest({ name: 'CLS', value: 999999 }))
+    const res = await postVitals(makeVitalsRequest({ name: 'CLS', value: 999999, id: 'v1-2', route: '/dashboard' }))
     expect([200, 204]).toContain(res.status)
   })
 })

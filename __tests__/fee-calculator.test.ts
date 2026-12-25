@@ -143,7 +143,7 @@ describe('Fee Calculator', () => {
 
     it('includes network fee in breakdown', () => {
       const result = calculateFees(1000, undefined, 3);
-      expect(result.networkFeeXlm).toBe(0.00003);
+      expect(result.networkFeeXlm).toBeCloseTo(0.00003, 10);
     });
   });
 

@@ -3,6 +3,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const kms = vi.hoisted(() => ({
+  getSecret: vi.fn(),
+  invalidateSecret: vi.fn(),
+  invalidateAllSecrets: vi.fn(),
+}));
+vi.mock('./kms', () => kms);
+
 import {
   getSecretValue,
   isSecretConfigured,
@@ -11,27 +19,10 @@ import {
   getEncryptionKey,
   getStripeSecretKey,
   getStellarAdminSecret,
+  getSmtpConfig,
+  getAwsCredentials,
   validateAllSecrets,
 } from './secrets';
-
-// Mock KMS provider
-vi.mock('./kms', () => ({
-  getSecret: vi.fn(),
-  invalidateSecret: vi.fn(),
-  invalidateAllSecrets: vi.fn(),
-}));
-
-// Mock prisma
-vi.mock('@/lib/prisma', () => ({
-  prisma: {
-    user: {
-      findUnique: vi.fn(),
-    },
-    auditLog: {
-      create: vi.fn(),
-    },
-  },
-}));
 
 describe('Secrets Service', () => {
   beforeEach(() => {
@@ -39,177 +30,92 @@ describe('Secrets Service', () => {
   });
 
   describe('getSecretValue', () => {
-    it('should retrieve secret from KMS provider', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('secret-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await getSecretValue('JWT_SECRET');
-      
-      expect(result).toBe('secret-value');
+    it('retrieves the secret from the KMS provider', async () => {
+      kms.getSecret.mockResolvedValue('secret-value');
+      await expect(getSecretValue('JWT_SECRET')).resolves.toBe('secret-value');
+      expect(kms.getSecret).toHaveBeenCalledWith('JWT_SECRET');
     });
 
-    it('should throw error if secret not found', async () => {
-      const mockGetSecret = vi.fn().mockRejectedValue(new Error('Not found'));
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await expect(getSecretValue('NONEXISTENT_SECRET')).rejects.toThrow();
+    it('wraps provider errors with the secret name only', async () => {
+      kms.getSecret.mockRejectedValue(new Error('Not found'));
+      await expect(getSecretValue('JWT_SECRET')).rejects.toThrow('Failed to retrieve secret "JWT_SECRET"');
     });
 
-    it('should map extended secret names to KMS names', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('webhook-secret');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
+    it('looks every secret up under its own name (no aliasing onto other secrets)', async () => {
+      kms.getSecret.mockResolvedValue('x');
       await getSecretValue('RESEND_API_KEY');
-      
-      expect(mockGetSecret).toHaveBeenCalled();
+      await getSecretValue('AWS_ACCESS_KEY_ID');
+      await getSecretValue('SMTP_PASSWORD');
+      expect(kms.getSecret.mock.calls.map((c) => c[0])).toEqual([
+        'RESEND_API_KEY',
+        'AWS_ACCESS_KEY_ID',
+        'SMTP_PASSWORD',
+      ]);
     });
   });
 
   describe('isSecretConfigured', () => {
-    it('should return true for configured secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('configured-secret');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await isSecretConfigured('JWT_SECRET');
-      expect(result).toBe(true);
+    it('is true for a non-empty secret', async () => {
+      kms.getSecret.mockResolvedValue('configured-secret');
+      await expect(isSecretConfigured('JWT_SECRET')).resolves.toBe(true);
     });
 
-    it('should return false for empty secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await isSecretConfigured('JWT_SECRET');
-      expect(result).toBe(false);
+    it('is false for a blank secret', async () => {
+      kms.getSecret.mockResolvedValue('   ');
+      await expect(isSecretConfigured('JWT_SECRET')).resolves.toBe(false);
     });
 
-    it('should return false for missing secret', async () => {
-      const mockGetSecret = vi.fn().mockRejectedValue(new Error('Not found'));
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await isSecretConfigured('JWT_SECRET');
-      expect(result).toBe(false);
+    it('is false for a missing secret', async () => {
+      kms.getSecret.mockRejectedValue(new Error('Not found'));
+      await expect(isSecretConfigured('JWT_SECRET')).resolves.toBe(false);
     });
   });
 
-  describe('invalidateSecret', () => {
-    it('should invalidate cache for secret', () => {
-      invalidateSecret('JWT_SECRET');
-      // Verify the mock was called
-      expect(true).toBe(true); // Cache invalidation is internal
-    });
+  it('invalidateSecret clears the KMS cache entry', () => {
+    invalidateSecret('JWT_SECRET');
+    expect(kms.invalidateSecret).toHaveBeenCalledWith('JWT_SECRET');
   });
 
-  describe('Secret wrapper functions', () => {
-    it('getJwtSecret should retrieve JWT secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('jwt-secret-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await getJwtSecret();
-      expect(result).toBe('jwt-secret-value');
+  describe('wrappers', () => {
+    it.each([
+      [getJwtSecret, 'JWT_SECRET'],
+      [getEncryptionKey, 'ENCRYPTION_KEY'],
+      [getStripeSecretKey, 'STRIPE_SECRET_KEY'],
+      [getStellarAdminSecret, 'STELLAR_ADMIN_SECRET'],
+    ] as const)('%o reads %s', async (fn, name) => {
+      kms.getSecret.mockImplementation(async (n: string) => `value-of-${n}`);
+      await expect(fn()).resolves.toBe(`value-of-${name}`);
     });
 
-    it('getEncryptionKey should retrieve encryption key', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('encryption-key-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await getEncryptionKey();
-      expect(result).toBe('encryption-key-value');
-    });
-
-    it('getStripeSecretKey should retrieve Stripe key', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('stripe-key-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await getStripeSecretKey();
-      expect(result).toBe('stripe-key-value');
-    });
-
-    it('getStellarAdminSecret should retrieve Stellar secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('stellar-secret-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      const result = await getStellarAdminSecret();
-      expect(result).toBe('stellar-secret-value');
+    it('getSmtpConfig and getAwsCredentials never receive the Stellar admin key', async () => {
+      kms.getSecret.mockImplementation(async (n: string) => `value-of-${n}`);
+      expect(await getSmtpConfig()).toEqual({
+        host: 'value-of-SMTP_HOST',
+        user: 'value-of-SMTP_USER',
+        password: 'value-of-SMTP_PASSWORD',
+      });
+      const aws = await getAwsCredentials();
+      expect(aws.accessKeyId).toBe('value-of-AWS_ACCESS_KEY_ID');
+      expect(aws.secretAccessKey).toBe('value-of-AWS_SECRET_ACCESS_KEY');
     });
   });
 
   describe('validateAllSecrets', () => {
-    it('should pass when all secrets are configured', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('secret-value');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await expect(validateAllSecrets(['JWT_SECRET', 'NEXTAUTH_SECRET']))
-        .resolves
-        .not
-        .toThrow();
+    it('passes when all secrets are configured', async () => {
+      kms.getSecret.mockResolvedValue('secret-value');
+      await expect(validateAllSecrets(['JWT_SECRET', 'NEXTAUTH_SECRET'])).resolves.toBeUndefined();
     });
 
-    it('should fail when secrets are missing', async () => {
-      const mockGetSecret = vi.fn().mockRejectedValue(new Error('Not found'));
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await expect(validateAllSecrets(['JWT_SECRET', 'NEXTAUTH_SECRET']))
-        .rejects
-        .toThrow('Missing required secrets');
+    it('fails when secrets are missing', async () => {
+      kms.getSecret.mockRejectedValue(new Error('Not found'));
+      await expect(validateAllSecrets(['JWT_SECRET', 'NEXTAUTH_SECRET'])).rejects.toThrow(
+        'Missing required secrets: JWT_SECRET, NEXTAUTH_SECRET',
+      );
     });
 
-    it('should fail when secrets are empty', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await expect(validateAllSecrets(['JWT_SECRET']))
-        .rejects
-        .toThrow('Missing required secrets');
-    });
-  });
-
-  describe('Secret mapping', () => {
-    it('should map RESEND_API_KEY to webhook secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('webhook-secret');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await getSecretValue('RESEND_API_KEY');
-      
-      expect(mockGetSecret).toHaveBeenCalled();
-    });
-
-    it('should map AWS credentials to Stellar admin secret', async () => {
-      const mockGetSecret = vi.fn().mockResolvedValue('admin-secret');
-      (vi.importActual as any).mockImplementation(() => ({
-        getSecret: mockGetSecret,
-      }));
-
-      await getSecretValue('AWS_ACCESS_KEY_ID');
-      
-      expect(mockGetSecret).toHaveBeenCalled();
+    it('fails when secrets are empty', async () => {
+      kms.getSecret.mockResolvedValue('');
+      await expect(validateAllSecrets(['JWT_SECRET'])).rejects.toThrow('Missing required secrets');
     });
   });
 });

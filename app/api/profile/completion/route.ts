@@ -6,7 +6,10 @@ import { computeProfileCompletion } from '@/lib/profile-completion';
 
 export async function GET() {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const profile = await prisma.creatorProfile.findUnique({
     where: { userId: user.id },

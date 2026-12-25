@@ -1,49 +1,56 @@
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SlippageToleranceControl } from '@/components/payments/slippage-tolerance-control';
 
+function setup(props: Partial<Parameters<typeof SlippageToleranceControl>[0]> = {}) {
+  const onConfirm = vi.fn();
+  render(
+    <SlippageToleranceControl expectedShares={1000} assetCode="USDC" onConfirm={onConfirm} {...props} />,
+  );
+  const input = screen.getByLabelText(/max slippage tolerance/i);
+  const confirm = screen.getByRole('button', { name: /confirm deposit/i });
+  return { onConfirm, input, confirm };
+}
+
 describe('SlippageToleranceControl', () => {
-  it('accepts a valid slippage value within bounds', () => {
-    const onChange = jest.fn();
-    render(<SlippageToleranceControl value={1} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/slippage tolerance/i);
-    fireEvent.change(input, { target: { value: '2' } });
-
-    expect(onChange).toHaveBeenCalledWith(2);
+  it('confirms with the min shares for a valid tolerance', () => {
+    const { onConfirm, input, confirm } = setup();
+    fireEvent.change(input, { target: { value: '200' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledWith(980, 200);
   });
 
-  it('rejects values above the maximum', () => {
-    const onChange = jest.fn();
-    render(<SlippageToleranceControl value={1} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/slippage tolerance/i);
-    fireEvent.change(input, { target: { value: '50' } });
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/10% or less/i);
+  it('rejects values above the 10% maximum', () => {
+    const { onConfirm, input, confirm } = setup();
+    fireEvent.change(input, { target: { value: '5000' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/between 0 and 1,000 basis points/i);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it('rejects negative values', () => {
-    const onChange = jest.fn();
-    render(<SlippageToleranceControl value={1} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/slippage tolerance/i);
+    const { input, confirm } = setup();
     fireEvent.change(input, { target: { value: '-1' } });
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/at least 0%/i);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(confirm).toBeDisabled();
   });
 
   it('shows a warning when slippage exceeds 3%', () => {
-    render(<SlippageToleranceControl value={5} onChange={jest.fn()} />);
-
-    expect(screen.getByRole('status')).toHaveTextContent(/high slippage/i);
+    setup({ defaultMaxSlippageBps: 500 });
+    expect(screen.getByText(/high slippage tolerance/i)).toBeInTheDocument();
   });
 
   it('does not show a warning at or below 3%', () => {
-    render(<SlippageToleranceControl value={3} onChange={jest.fn()} />);
+    setup({ defaultMaxSlippageBps: 300 });
+    expect(screen.queryByText(/high slippage tolerance/i)).not.toBeInTheDocument();
+  });
 
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  it('blocks confirmation when actual shares fall below the minimum', () => {
+    const { confirm } = setup({ actualShares: 900, defaultMaxSlippageBps: 50 });
+    expect(screen.getByRole('alert')).toHaveTextContent(/below your minimum tolerance/i);
+    expect(confirm).toBeDisabled();
   });
 });

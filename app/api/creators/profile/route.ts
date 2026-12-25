@@ -46,7 +46,10 @@ async function requireCreatorProfile(userId: string) {
 
 export async function GET() {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const profile = await requireCreatorProfile(user.id);
   if (!profile) {
@@ -58,7 +61,10 @@ export async function GET() {
 
 export async function PATCH(req: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const existing = await requireCreatorProfile(user.id);
   if (!existing) {

@@ -2,15 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockSend = vi.fn();
 const mockPrisma = {
-  kycSubmission: {
+  kYCSubmission: {
     findMany: vi.fn(),
     deleteMany: vi.fn(),
   },
 };
 
-vi.mock('@aws-sdk/client-s3', () => ({
-  S3Client: vi.fn().mockImplementation(() => ({ send: mockSend })),
-  DeleteObjectCommand: vi.fn().mockImplementation((input) => ({ input })),
+// Storage layer: record each delete the way an S3 DeleteObjectCommand would.
+vi.mock('@/lib/storage/s3', () => ({
+  deleteObject: (key: string) => mockSend({ input: { Bucket: process.env.S3_BUCKET, Key: key } }),
 }));
 
 vi.mock('@/lib/prisma', () => ({ prisma: mockPrisma }));
@@ -28,7 +28,7 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = CRON_SECRET;
-    process.env.KYC_S3_BUCKET = 'kyc-bucket';
+    process.env.S3_BUCKET = 'kyc-bucket';
     mockSend.mockResolvedValue({});
   });
 
@@ -36,15 +36,15 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
     const { POST } = await import('@/app/api/admin/cron/kyc-cleanup/route');
     const res = await POST(makeRequest('wrong-secret'));
     expect(res.status).toBe(401);
-    expect(mockPrisma.kycSubmission.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.kYCSubmission.findMany).not.toHaveBeenCalled();
   });
 
   it('deletes S3 objects for expired KYC records before deleting DB rows', async () => {
-    mockPrisma.kycSubmission.findMany.mockResolvedValue([
-      { id: 'kyc_1', s3Key: 'kyc/kyc_1.pdf' },
-      { id: 'kyc_2', s3Key: 'kyc/kyc_2.pdf' },
+    mockPrisma.kYCSubmission.findMany.mockResolvedValue([
+      { id: 'kyc_1', documentKey: 'kyc/kyc_1.pdf' },
+      { id: 'kyc_2', documentKey: 'kyc/kyc_2.pdf' },
     ]);
-    mockPrisma.kycSubmission.deleteMany.mockResolvedValue({ count: 2 });
+    mockPrisma.kYCSubmission.deleteMany.mockResolvedValue({ count: 2 });
 
     const { POST } = await import('@/app/api/admin/cron/kyc-cleanup/route');
     const res = await POST(makeRequest(CRON_SECRET));
@@ -53,16 +53,16 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
     const deletedKeys = mockSend.mock.calls.map((c) => c[0].input.Key);
     expect(deletedKeys).toEqual(['kyc/kyc_1.pdf', 'kyc/kyc_2.pdf']);
-    expect(mockPrisma.kycSubmission.deleteMany).toHaveBeenCalledWith({
+    expect(mockPrisma.kYCSubmission.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ['kyc_1', 'kyc_2'] } },
     });
   });
 
   it('is idempotent when an S3 object is already deleted', async () => {
-    mockPrisma.kycSubmission.findMany.mockResolvedValue([
-      { id: 'kyc_1', s3Key: 'kyc/kyc_1.pdf' },
+    mockPrisma.kYCSubmission.findMany.mockResolvedValue([
+      { id: 'kyc_1', documentKey: 'kyc/kyc_1.pdf' },
     ]);
-    mockPrisma.kycSubmission.deleteMany.mockResolvedValue({ count: 1 });
+    mockPrisma.kYCSubmission.deleteMany.mockResolvedValue({ count: 1 });
     mockSend.mockRejectedValueOnce(
       Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' }),
     );
@@ -71,14 +71,14 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
     const res = await POST(makeRequest(CRON_SECRET));
 
     expect(res.status).toBe(200);
-    expect(mockPrisma.kycSubmission.deleteMany).toHaveBeenCalledWith({
+    expect(mockPrisma.kYCSubmission.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ['kyc_1'] } },
     });
   });
 
   it('does not delete DB rows when an S3 deletion fails unexpectedly', async () => {
-    mockPrisma.kycSubmission.findMany.mockResolvedValue([
-      { id: 'kyc_1', s3Key: 'kyc/kyc_1.pdf' },
+    mockPrisma.kYCSubmission.findMany.mockResolvedValue([
+      { id: 'kyc_1', documentKey: 'kyc/kyc_1.pdf' },
     ]);
     mockSend.mockRejectedValueOnce(new Error('AccessDenied'));
 
@@ -86,11 +86,24 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
     const res = await POST(makeRequest(CRON_SECRET));
 
     expect(res.status).toBe(500);
-    expect(mockPrisma.kycSubmission.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.kYCSubmission.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('also deletes the uploaded document image', async () => {
+    mockPrisma.kYCSubmission.findMany.mockResolvedValue([
+      { id: 'kyc_1', documentKey: null, documentImageKey: 'kyc/documents/u/1/document.png' },
+    ]);
+    mockPrisma.kYCSubmission.deleteMany.mockResolvedValue({ count: 1 });
+
+    const { POST } = await import('@/app/api/admin/cron/kyc-cleanup/route');
+    const res = await POST(makeRequest(CRON_SECRET));
+
+    expect(res.status).toBe(200);
+    expect(mockSend.mock.calls.map((c) => c[0].input.Key)).toEqual(['kyc/documents/u/1/document.png']);
   });
 
   it('returns zero counts when nothing is expired', async () => {
-    mockPrisma.kycSubmission.findMany.mockResolvedValue([]);
+    mockPrisma.kYCSubmission.findMany.mockResolvedValue([]);
 
     const { POST } = await import('@/app/api/admin/cron/kyc-cleanup/route');
     const res = await POST(makeRequest(CRON_SECRET));
@@ -98,6 +111,6 @@ describe('POST /api/admin/cron/kyc-cleanup', () => {
 
     expect(res.status).toBe(200);
     expect(mockSend).not.toHaveBeenCalled();
-    expect(body).toMatchObject({ deletedObjects: 0, deletedRows: 0 });
+    expect(body).toMatchObject({ objectsDeleted: 0, rowsDeleted: 0 });
   });
 });

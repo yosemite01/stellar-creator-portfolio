@@ -11,6 +11,11 @@ vi.mock('@/lib/stellar/sep24-service', () => ({
   createSep24Transaction: vi.fn(),
 }));
 
+const mockPrisma = vi.hoisted(() => ({
+  sep24Transaction: { findMany: vi.fn() },
+}));
+vi.mock('@/lib/prisma', () => ({ prisma: mockPrisma }));
+
 const MOCK_TRANSFER_SERVER = vi.hoisted(() => 'https://testanchor.stellar.org/sep24');
 
 vi.mock('@/lib/stellar/sep24', () => ({
@@ -80,10 +85,9 @@ describe('POST /api/payments/sep24', () => {
     const req = new NextRequest('http://localhost:3000/api/payments/sep24', {
       method: 'POST',
       body: JSON.stringify({
-        kind: 'deposit',
-        assetCode: 'USDC',
-        amount: '100',
-        destinationAddress: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+        recipientAddress: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+        amount: 100,
+        description: 'Test deposit',
       }),
     });
     const res = await POST(req);
@@ -128,6 +132,7 @@ describe('POST /api/payments/sep24', () => {
     });
     
     expect(createSep24Transaction).toHaveBeenCalledWith(
+      mockPrisma,
       expect.objectContaining({
         userId: 'user-1',
         anchorId: 'anchor-tx-123',
@@ -154,28 +159,17 @@ describe('GET /api/payments/sep24', () => {
       user: { id: 'user-1' },
     });
 
-    const mockPrisma = {
-      sep24Transaction: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'tx-1',
-            userId: 'user-1',
-            anchorId: 'anchor-tx-1',
-            status: 'completed',
-            statusHistory: [],
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ]),
-        $disconnect: vi.fn(),
+    mockPrisma.sep24Transaction.findMany.mockResolvedValue([
+      {
+        id: 'tx-1',
+        userId: 'user-1',
+        anchorId: 'anchor-tx-1',
+        status: 'completed',
+        statusHistory: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
       },
-    };
-
-    vi.resetAllMocks();
-    
-    vi.doMock('@/lib/prisma', () => ({
-      prisma: mockPrisma,
-    }));
+    ]);
 
     const req = new NextRequest('http://localhost:3000/api/payments/sep24', {
       method: 'GET',
@@ -191,5 +185,8 @@ describe('GET /api/payments/sep24', () => {
       offset: 0,
       count: 1,
     });
+    expect(mockPrisma.sep24Transaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'user-1' }, take: 20, skip: 0 }),
+    );
   });
 });

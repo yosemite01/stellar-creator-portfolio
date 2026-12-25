@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/config'
-import { requireAuth } from '@/server/services/authorization'
+import { prisma } from '@/lib/prisma'
 import { getPlatformAverages } from '@/server/services/platform-averages'
 import {
   computeEarningsMetrics,
@@ -12,8 +12,8 @@ import {
   computePredictiveTrends,
   formatDataForExport,
   dateRangeFromPreset,
-  generateMockBounties,
-  generateMockApplications,
+  type BountyRecord,
+  type ApplicationRecord,
   type DatePreset,
   type DateRange,
   type Granularity,
@@ -35,8 +35,10 @@ export async function GET(req: NextRequest) {
 
   // --- Authentication: extract userId from session -------------------------
   const session = await getServerSession(authOptions)
-  const user = requireAuth({ user: session?.user })
-  const userId = user.id
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  }
 
   // --- Date range -----------------------------------------------------------
   let range: DateRange
@@ -77,9 +79,8 @@ export async function GET(req: NextRequest) {
           ? 'weekly'
           : 'monthly'
 
-  // --- Data (mock fallback) -------------------------------------------------
-  const bounties = generateMockBounties(40, userId)
-  const applications = generateMockApplications(bounties, userId)
+  // --- Data: the caller's bounties and the applications they received ------
+  const { bounties, applications } = await loadCreatorActivity(userId)
 
   // --- Compute metrics ------------------------------------------------------
   const earnings = computeEarningsMetrics(bounties, applications, range)
@@ -131,4 +132,56 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json(payload)
+}
+
+async function loadCreatorActivity(
+  userId: string,
+): Promise<{ bounties: BountyRecord[]; applications: ApplicationRecord[] }> {
+  const rows = await prisma.bounty.findMany({
+    where: { creatorId: userId },
+    select: {
+      id: true,
+      title: true,
+      budget: true,
+      status: true,
+      category: true,
+      createdAt: true,
+      updatedAt: true,
+      creatorId: true,
+      applications: {
+        select: {
+          id: true,
+          bountyId: true,
+          applicantId: true,
+          proposedBudget: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
+    },
+  })
+
+  const bounties: BountyRecord[] = rows.map((b) => ({
+    id: b.id,
+    title: b.title,
+    budget: b.budget,
+    status: b.status.toLowerCase().replace('_', '-') as BountyRecord['status'],
+    category: b.category,
+    createdAt: b.createdAt.toISOString(),
+    updatedAt: b.updatedAt.toISOString(),
+    creatorId: b.creatorId,
+  }))
+  const applications: ApplicationRecord[] = rows.flatMap((b) =>
+    b.applications.map((a) => ({
+      id: a.id,
+      bountyId: a.bountyId,
+      applicantId: a.applicantId,
+      proposedBudget: a.proposedBudget,
+      status: a.status.toLowerCase() as ApplicationRecord['status'],
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+    })),
+  )
+  return { bounties, applications }
 }

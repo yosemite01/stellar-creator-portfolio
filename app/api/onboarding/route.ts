@@ -7,7 +7,10 @@ import { onProfileChanged } from '@/server/services/search';
 
 export async function GET() {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const userRecord = await prisma.user.findUnique({
     where: { id: user.id },
@@ -29,7 +32,10 @@ export async function GET() {
 
 export async function PATCH(req: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const body = await req.json();
   const { step, data, role } = body as {
@@ -70,7 +76,10 @@ export async function PATCH(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const body = await req.json();
   const { role, profile } = body as {

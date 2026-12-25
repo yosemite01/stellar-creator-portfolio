@@ -39,6 +39,7 @@ import {
   context,
   trace,
   SpanStatusCode,
+  INVALID_SPAN_CONTEXT,
   type Span,
   type Tracer,
 } from '@opentelemetry/api';
@@ -395,8 +396,9 @@ export async function withSpan<T>(
   attributes?: Record<string, string | number | boolean>,
 ): Promise<T> {
   if (!tracer) {
-    // Tracing not initialized — execute without span
-    return fn({} as Span);
+    // Tracing not initialized: hand callers a real no-op span so
+    // span.setAttribute()/addEvent() calls do not throw.
+    return fn(trace.wrapSpanContext(INVALID_SPAN_CONTEXT));
   }
 
   const span = tracer.startSpan(name, { attributes });

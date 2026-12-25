@@ -37,7 +37,10 @@ interface NotificationsResponse {
  */
 export async function GET(request: Request) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   const { searchParams } = new URL(request.url);
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '20', 10), 100);
@@ -95,7 +98,10 @@ export async function GET(request: Request) {
  */
 export async function PATCH(request: Request) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   let body: { notificationIds?: string[]; markAll?: boolean };
   try {
@@ -145,7 +151,10 @@ export async function PATCH(request: Request) {
  */
 export async function DELETE(request: Request) {
   const session = await getServerSession();
-  const user = requireAuth({ user: session?.user });
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+  const user = requireAuth({ user: session.user });
 
   let body: { notificationId?: string };
   try {

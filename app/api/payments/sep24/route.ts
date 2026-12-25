@@ -2,11 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { paymentFlowSchema } from '@/lib/payments/payment-flow'
-import {
-  discoverTransferServer,
-  Sep24Error,
-  startInteractiveFlow,
-} from '@/lib/stellar/sep24'
+import { discoverTransferServer, Sep24Error, startInteractiveFlow } from '@/lib/stellar/sep24'
+import { createSep24Transaction } from '@/lib/stellar/sep24-service'
+import { prisma } from '@/lib/prisma'
 
 /**
  * POST /api/payments/sep24 — start a SEP-24 interactive transfer (Issue #1548).
@@ -54,7 +52,9 @@ export async function POST(request: NextRequest) {
   const authToken = await getSep10Token(session.user.id)
   if (!authToken) {
     return NextResponse.json(
-      { error: 'Could not authenticate with the anchor. Reconnect your wallet.' },
+      {
+        error: 'Could not authenticate with the anchor. Reconnect your wallet.',
+      },
       { status: 502 },
     )
   }
@@ -71,26 +71,19 @@ export async function POST(request: NextRequest) {
       amount: String(parsed.data.amount),
     })
 
-    // Persist the transaction for status tracking (Issue #1548)
-    const { prisma: db } = await import('@/lib/prisma')
-    
-    try {
-      await db.sep24Transaction.create({
-        data: {
-          userId: session.user.id,
-          anchorId: interactive.id,
-          transferServer,
-          kind: 'deposit',
-          assetCode: process.env.SEP24_ASSET_CODE ?? 'USDC',
-          amountIn: String(parsed.data.amount),
-          status: 'pending_user_transfer_start',
-          message: 'User needs to send funds to anchor',
-          moreInfoUrl: interactive.url,
-        },
-      })
-    } finally {
-      await db.$disconnect()
-    }
+    // Persist the transaction (with its first status-history entry) for
+    // status tracking and the timeline (Issue #1548).
+    await createSep24Transaction(prisma, {
+      userId: session.user.id,
+      anchorId: interactive.id,
+      transferServer,
+      kind: 'deposit',
+      assetCode: process.env.SEP24_ASSET_CODE ?? 'USDC',
+      amountIn: String(parsed.data.amount),
+      status: 'pending_user_transfer_start',
+      message: 'User needs to send funds to anchor',
+      moreInfoUrl: interactive.url,
+    })
 
     return NextResponse.json({ id: interactive.id, url: interactive.url })
   } catch (err) {
@@ -130,36 +123,30 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url)
-  const limit = parseInt(searchParams.get('limit') ?? '20', 10)
-  const offset = parseInt(searchParams.get('offset') ?? '0', 10)
+  const limit = Math.min(Math.max(parseInt(searchParams.get('limit') ?? '20', 10) || 20, 1), 100)
+  const offset = Math.max(parseInt(searchParams.get('offset') ?? '0', 10) || 0, 0)
 
-  const { prisma: db } = await import('@/lib/prisma')
-
-  try {
-    const transactions = await db.sep24Transaction.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        statusHistory: {
-          orderBy: { createdAt: 'desc' },
-          take: 1, // Latest status only
-        },
+  const transactions = await prisma.sep24Transaction.findMany({
+    where: { userId: session.user.id },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      statusHistory: {
+        orderBy: { createdAt: 'desc' },
+        take: 1, // Latest status only
       },
-      take: limit,
-      skip: offset,
-    })
+    },
+    take: limit,
+    skip: offset,
+  })
 
-    return NextResponse.json({
-      transactions,
-      meta: {
-        limit,
-        offset,
-        count: transactions.length,
-      },
-    })
-  } finally {
-    await db.$disconnect()
-  }
+  return NextResponse.json({
+    transactions,
+    meta: {
+      limit,
+      offset,
+      count: transactions.length,
+    },
+  })
 }
 
 /**

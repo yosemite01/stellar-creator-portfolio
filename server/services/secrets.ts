@@ -30,8 +30,7 @@ export type SecretName = KmsSecretName |
  * to fetch fresh values without restart.
  */
 export async function getSecretValue(name: SecretName): Promise<string> {
-  // Map extended secret names to KMS names where applicable
-  const kmsName = mapToKmsName(name) as KmsSecretName;
+  const kmsName = mapToKmsName(name);
   
   try {
     return await getSecret(kmsName);
@@ -57,30 +56,18 @@ export async function isSecretConfigured(name: SecretName): Promise<boolean> {
  * Invalidate cache for a secret (for runtime rotation).
  */
 export function invalidateSecret(name: SecretName): void {
-  const kmsName = mapToKmsName(name) as KmsSecretName;
+  const kmsName = mapToKmsName(name);
   invalidateKmsSecret(kmsName);
 }
 
 /**
- * Map extended secret names to KMS provider names.
+ * Every secret is looked up under its own name. (An earlier mapping aliased
+ * AWS/SMTP/Redis/Google/Resend names onto STELLAR_ADMIN_SECRET or
+ * WEBHOOK_SECRET, which would have handed the Stellar admin key to SMTP and
+ * AWS clients; it is gone.)
  */
-function mapToKmsName(name: SecretName): string {
-  const mapping: Record<string, string> = {
-    'RESEND_API_KEY': 'WEBHOOK_SECRET', // Reuse webhook secret for email
-    'AWS_ACCESS_KEY_ID': 'STELLAR_ADMIN_SECRET', // Reuse Stellar admin key
-    'AWS_SECRET_ACCESS_KEY': 'STELLAR_ADMIN_SECRET',
-    'AWS_SES_REGION': 'STELLAR_ADMIN_SECRET',
-    'SES_REGION': 'STELLAR_ADMIN_SECRET',
-    'SMTP_HOST': 'STELLAR_ADMIN_SECRET',
-    'SMTP_USER': 'STELLAR_ADMIN_SECRET',
-    'SMTP_PASSWORD': 'STELLAR_ADMIN_SECRET',
-    'REDIS_URL': 'STELLAR_ADMIN_SECRET',
-    'SENTRY_DSN': 'STELLAR_ADMIN_SECRET',
-    'GOOGLE_CLIENT_ID': 'STELLAR_ADMIN_SECRET',
-    'GOOGLE_CLIENT_SECRET': 'STELLAR_ADMIN_SECRET',
-  };
-  
-  return mapping[name] || name;
+function mapToKmsName(name: SecretName): KmsSecretName {
+  return name as KmsSecretName;
 }
 
 // ── Wrapper functions for common secret types ────────────────────────────────

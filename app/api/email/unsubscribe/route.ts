@@ -175,14 +175,18 @@ export async function POST(request: NextRequest) {
       token = queryToken;
       requestedCategories = [];
     } else {
-      const body = contentType.includes('application/json')
+      // Duck-typed rather than `instanceof FormData`: the FormData class the
+      // runtime hands back is not always the global one (undici vs. DOM).
+      const body: { token?: unknown; categories?: unknown } | FormData = contentType.includes('application/json')
         ? await request.json().catch(() => ({}))
         : await request.formData();
-      const formToken = body instanceof FormData ? body.get('token') : body.token;
+      const isForm = typeof (body as FormData).getAll === 'function';
+      const formToken = isForm ? (body as FormData).get('token') : (body as { token?: unknown }).token;
       token = typeof formToken === 'string' ? formToken : null;
 
-      const rawCategories =
-        body instanceof FormData ? body.getAll('categories') : body.categories ?? [];
+      const rawCategories = isForm
+        ? (body as FormData).getAll('categories')
+        : ((body as { categories?: unknown }).categories ?? []);
       requestedCategories = (Array.isArray(rawCategories) ? rawCategories : [rawCategories])
         .map((value) => (typeof value === 'string' ? value : null))
         .filter(isCategoryKey);

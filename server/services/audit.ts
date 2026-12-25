@@ -234,49 +234,6 @@ export function extractTelemetryMeta(
 // ── Hash chain helpers ───────────────────────────────────────────────────────
 
 /**
- * Compute SHA-256 hash of audit entry data for hash-chain integrity.
- * The hash includes all entry fields plus the previous entry's hash.
- */
-export function computeEntryHash(entry: {
-  id: string;
-  userId: string | null;
-  resource: string;
-  action: string;
-  resourceId: string | null;
-  payload: Prisma.JsonValue | null;
-  httpMethod: string | null;
-  requestPath: string | null;
-  status: AuditStatus;
-  errorMessage: string | null;
-  traceId: string;
-  ipHash: string | null;
-  userAgent: string | null;
-  geoCountry: string | null;
-  createdAt: Date | string;
-  prevHash: string | null;
-}): string {
-  const dataStr = JSON.stringify({
-    id: entry.id,
-    userId: entry.userId,
-    resource: entry.resource,
-    action: entry.action,
-    resourceId: entry.resourceId,
-    payload: entry.payload,
-    httpMethod: entry.httpMethod,
-    requestPath: entry.requestPath,
-    status: entry.status,
-    errorMessage: entry.errorMessage,
-    traceId: entry.traceId,
-    ipHash: entry.ipHash,
-    userAgent: entry.userAgent,
-    geoCountry: entry.geoCountry,
-    createdAt: entry.createdAt.toString(),
-    prevHash: entry.prevHash,
-  });
-  return createHash('sha256').update(dataStr).digest('hex');
-}
-
-/**
  * Get the most recent audit log entry (for chaining).
  * Returns null if no entries exist.
  */
@@ -470,20 +427,42 @@ export async function listAuditLogs(q: AuditLogQuery = {}): Promise<AuditLogPage
   return { items, page, pageSize, total, totalPages: Math.max(Math.ceil(total / pageSize), 1) };
 }
 
+interface AuditChainRow {
+  id: string;
+  prevHash: string | null;
+  entryHash: string;
+  isTampered: boolean;
+  redactable: boolean;
+  recomputedHash: string;
+}
+
+/**
+ * Verify the audit hash chain.
+ *
+ * Hashes are written by the database trigger (compute_audit_hash in
+ * prisma/migrations/20261119000000_add_hash_chain_to_audit_log), so they are
+ * recomputed with that same SQL function rather than a JS re-implementation
+ * that could drift from it. Each entry must (1) link to the previous entry's
+ * hash and (2) hash to its stored entryHash. Entries whose userId was erased
+ * (GDPR, see 20261201000002_audit_log_allow_user_erasure) cannot be
+ * recomputed, so only their chain link is checked.
+ */
 export async function verifyAuditChain(): Promise<AuditChainVerification> {
-  const entries = await prisma.auditLog.findMany({
-    orderBy: { createdAt: 'asc', id: 'asc' },
-    select: {
-      id: true,
-      prevHash: true,
-      entryHash: true,
-      isTampered: true,
-      userId: true,
-      resource: true,
-      action: true,
-      createdAt: true,
-    },
-  });
+  const entries = await prisma.$queryRaw<AuditChainRow[]>`
+    SELECT
+      id,
+      "prevHash",
+      "entryHash",
+      "isTampered",
+      ("userId" IS NULL) AS "redactable",
+      compute_audit_hash(
+        id, "userId", resource, action, "resourceId", payload, "httpMethod",
+        "requestPath", status::text, "errorMessage", "traceId", "ipHash",
+        "userAgent", "geoCountry", "createdAt"::timestamptz, COALESCE("prevHash", '')
+      ) AS "recomputedHash"
+    FROM "AuditLog"
+    ORDER BY "createdAt" ASC, id ASC
+  `;
 
   if (entries.length === 0) {
     return { isValid: true, tamperedEntries: [], message: 'No audit entries to verify' };
@@ -493,42 +472,11 @@ export async function verifyAuditChain(): Promise<AuditChainVerification> {
   let prevHash: string | null = null;
 
   for (const entry of entries) {
-    // Check if database marked this entry as tampered
-    if (entry.isTampered) {
-      tamperedEntries.push(entry.id);
-      continue;
-    }
-
-    // Verify hash chain continuity
-    if (entry.prevHash !== prevHash) {
-      tamperedEntries.push(entry.id);
-      continue;
-    }
-
-    // Verify entry hash integrity (recompute and compare)
-    const computedHash = computeEntryHash({
-      id: entry.id,
-      userId: entry.userId,
-      resource: entry.resource,
-      action: entry.action,
-      resourceId: null,
-      payload: null,
-      httpMethod: null,
-      requestPath: null,
-      status: 'SUCCESS', // Default - exact status not in selection
-      errorMessage: null,
-      traceId: '',
-      ipHash: null,
-      userAgent: null,
-      geoCountry: null,
-      createdAt: entry.createdAt,
-      prevHash: entry.prevHash,
-    });
-
-    if (computedHash !== entry.entryHash) {
+    const linkOk = entry.prevHash === prevHash;
+    const hashOk = entry.recomputedHash === entry.entryHash || entry.redactable;
+    if (entry.isTampered || !linkOk || !hashOk) {
       tamperedEntries.push(entry.id);
     }
-
     prevHash = entry.entryHash;
   }
 
@@ -540,7 +488,7 @@ export async function verifyAuditChain(): Promise<AuditChainVerification> {
     };
   }
 
-  return { isValid: true, tamperedEntries: [], message: 'Chain verified successfully' };
+  return { isValid: true, tamperedEntries: [], message: `Chain verified successfully (${entries.length} entries)` };
 }
 
 /**
