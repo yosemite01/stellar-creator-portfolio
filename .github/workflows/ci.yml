@@ -314,9 +314,9 @@ jobs:
       - name: Run Rust API integration tests
         run: |
           cd backend
-          cargo test -p stellar-api --features integration -- --test-output immediate
-        # --test-output immediate prints each test result as it runs, making
-        # failures easy to find in the CI log without scrolling to the summary.
+          cargo test -p stellar-api --features integration
+        # libtest has no `--test-output` flag (it made cargo exit 101 before
+        # running anything); per-test results are printed by default.
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Issue #2585 — All contract crates are covered by cargo test --workspace.
