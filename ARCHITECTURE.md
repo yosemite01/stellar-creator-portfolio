@@ -15,7 +15,7 @@ live in `backend/`. For the box-by-box detail see
 | Background jobs | `server/jobs/` | TypeScript | Audit-log anchoring (and on-chain head verification), IPFS pin health, media transcoding, KYC upload clean-up and re-keying. SEP-24 status is polled per transaction via `POST /api/payments/sep24/[id]/poll` |
 | Realtime | `server/realtime/` | WebSocket | Yjs collaboration (`collab.ts`) and WebRTC signaling (`signaling.ts`), run as separate processes |
 | Stellar access | `server/stellar/` | Stellar SDK | Soroban RPC client, contract calls, TS event indexer |
-| Rust services | `backend/services/` | Actix-web | `api`, `auth`, `indexer` (contract events to Postgres), `notifications`, `discovery`, shared `common` |
+| Rust services | `backend/services/` | Actix-web | `api`, `auth`, `indexer` (contract events to Postgres), `notifications`, `discovery`, shared `common`. Webhooks are owned by the Next.js app |
 | Contracts | `backend/contracts/` | Soroban | `bounty`, `escrow`, `freelancer`, `governance`, `identity`, `referral`, `core`, `insurance`, `oracle`, `stellar_insights`, `ttl`, `upgradeable` |
 | Contract clients | `packages/contracts-ts/` | TypeScript | Generated bindings used by the web app |
 | Mobile | [`mobile/`](mobile/README.md) | Expo SDK 56, expo-router | File-based routes in `mobile/app/` ([guide](mobile/docs/GUIDE.md)); calls the web app's API |
@@ -23,6 +23,11 @@ live in `backend/`. For the box-by-box detail see
 Data stores: PostgreSQL via Prisma (system of record), Redis (cache, rate limits,
 leaderboard), S3 (media, signed URLs), Elasticsearch (search, optional), IPFS (pinned
 portfolio media).
+
+External services: ClamAV `clamd` scans KYC uploads (`CLAMD_HOST`/`CLAMD_PORT`;
+production fails closed with 503 without it), Firebase Cloud Messaging sends mobile
+push via `firebase-admin` (`FIREBASE_PROJECT_ID`/`CLIENT_EMAIL`/`PRIVATE_KEY`;
+without them push reports "not configured"), Stripe and Soroban for payments.
 
 ## Data flow
 

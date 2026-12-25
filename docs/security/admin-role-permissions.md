@@ -100,6 +100,15 @@ await requireStepUpAuthentication(userId, 'PAYOUT_APPROVAL');
 
 This requires users to re-authenticate with their hardware security key before sensitive operations.
 
+Where it is enforced: `POST /api/admin/disputes/[id]/resolve` (`PAYOUT_APPROVAL`),
+role changes (`ROLE_PROMOTION`) and suspensions. The browser side is
+`lib/auth/webauthn-client.ts`; the server side is `lib/auth/step-up.ts` (ES256 only,
+`none` attestation).
+
+Registering keys: admins add a security key at `/admin/security`
+(`/api/admin/webauthn/register`). The first key needs only an admin session; each
+further key needs a `CREDENTIAL_REGISTRATION` step-up with an existing key.
+
 ## Migration from Binary Roles
 
 ### Database Migration
