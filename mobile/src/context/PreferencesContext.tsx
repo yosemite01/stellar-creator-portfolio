@@ -20,25 +20,28 @@ import React, {
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import { ThemeMode } from '../types';
-import { DEFAULT_LOCALE, i18n, SUPPORTED_LOCALES } from '../i18n';
+import type { ThemeMode, UserPreferences } from '../types';
+import { DEFAULT_LOCALE, i18n, SUPPORTED_LOCALES, type AppLocale } from '../i18n';
+
+/** Persisted preferences: the typed user preferences plus the UI locale. */
+export type Preferences = UserPreferences & { locale: AppLocale };
 
 const PREFERENCES_STORAGE_KEY = '@stellar/preferences_v2';
 
 // ─── Default Preferences ──────────────────────────────────────────────────────
 
-const DEFAULT_PREFERENCES = {
+const DEFAULT_PREFERENCES: Preferences = {
   // Appearance
-  themeMode: 'system' as ThemeMode,
+  themeMode: 'system',
   
   // Notifications
   notificationEnabled: true,
-  notificationLevel: 'all' as 'none' | 'critical' | 'important' | 'all',
+  notificationLevel: 'all',
   vibrationEnabled: true,
   soundEnabled: true,
   
   // Data & Storage
-  dataUsageMode: 'standard' as 'standard' | 'low' | 'economy',
+  dataUsageMode: 'standard',
   autoDownloadMedia: true,
   cacheClearOnExit: false,
   
@@ -57,13 +60,13 @@ const DEFAULT_PREFERENCES = {
   
   // User locale (stored separately for legacy reasons but managed here)
   locale: DEFAULT_LOCALE,
-} as const;
+};
 
 // ─── Context Shape ────────────────────────────────────────────────────────────
 
 export interface PreferencesContextValue {
   // State
-  preferences: typeof DEFAULT_PREFERENCES;
+  preferences: Preferences;
   
   // Actions
   setThemeMode: (mode: ThemeMode) => Promise<void>;
@@ -100,7 +103,7 @@ interface PreferencesProviderProps {
 }
 
 export function PreferencesProvider({ children }: PreferencesProviderProps) {
-  const [preferences, setPreferences] = useState<typeof DEFAULT_PREFERENCES>(
+  const [preferences, setPreferences] = useState<Preferences>(
     DEFAULT_PREFERENCES,
   );
   const [isLoaded, setIsLoaded] = useState(false);
@@ -128,7 +131,7 @@ export function PreferencesProvider({ children }: PreferencesProviderProps) {
   };
 
   const savePreferences = useCallback(
-    async (newPreferences: Partial<typeof DEFAULT_PREFERENCES>) => {
+    async (newPreferences: Partial<Preferences>) => {
       try {
         // Trigger haptic feedback
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -348,11 +351,11 @@ export function usePreferences(): PreferencesContextValue {
 
 // ─── Convenience Hooks ────────────────────────────────────────────────────────
 
-export function usePreference<T extends keyof typeof DEFAULT_PREFERENCES>(
+export function usePreference<T extends keyof Preferences>(
   key: T,
 ): [
-  typeof DEFAULT_PREFERENCES[T],
-  (value: typeof DEFAULT_PREFERENCES[T]) => Promise<void>,
+  Preferences[T],
+  (value: Preferences[T]) => Promise<void>,
 ] {
   const { preferences, ...actions } = usePreferences();
   
@@ -375,5 +378,5 @@ export function usePreference<T extends keyof typeof DEFAULT_PREFERENCES>(
     locale: actions.setLocale,
   } as const;
 
-  return [preferences[key], setterMap[key]];
+  return [preferences[key], setterMap[key] as (value: Preferences[T]) => Promise<void>];
 }

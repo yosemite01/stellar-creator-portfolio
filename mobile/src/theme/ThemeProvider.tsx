@@ -21,7 +21,10 @@ import React, {
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LightColors, DarkColors, BrandColors, Shadow, Spacing, Radius, FontSize, FontWeight } from './tokens';
-import { ThemeMode, ThemeColors } from '../types';
+import { ThemeMode } from '../types';
+
+/** Semantic palette shape shared by the light and dark themes. */
+export type ThemeColors = { [K in keyof typeof LightColors]: string };
 
 const THEME_STORAGE_KEY = '@stellar/theme_mode';
 

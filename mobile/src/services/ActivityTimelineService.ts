@@ -5,7 +5,7 @@
  * Provides native 60fps rendering support.
  */
 
-import { ActivityEvent, ActivitySummary, ActivityFilterType } from '../types';
+import type { ActivityEvent, ActivityEventType, ActivitySummary, ActivityFilterType } from '../types';
 import { fetchActivityEvents } from './screenDataApi';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -18,7 +18,7 @@ const CACHE_TTL = 30000; // 30 seconds
 
 export class ActivityTimelineService {
   private events: ActivityEvent[] = [];
-  private cache: Map<string, { data: ActivityEvent[]; timestamp: number }> = new Map();
+  private cache: Map<string, { data: ActivityEvent[] | ActivitySummary; timestamp: number }> = new Map();
   private lastFetch: number = 0;
 
   // ─── Constructor ───────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export class ActivityTimelineService {
     const cached = this.cache.get(cacheKey);
 
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-      return cached.data;
+      return cached.data as ActivityEvent[];
     }
 
     const events = await fetchActivityEvents(limit, offset);

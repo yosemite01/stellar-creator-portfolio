@@ -202,17 +202,17 @@ export const InfiniteScrollList = forwardRef<
     /**
      * Optimized item layout for FlatList
      */
-    const getItemLayout = useCallback(
-      (data: any, index: number) => {
-        if (!itemHeight) {
-          return undefined;
-        }
-        return {
-          length: itemHeight,
-          offset: itemHeight * index,
-          index,
-        };
-      },
+    // FlatList calls getItemLayout for every row once it is set, so only pass
+    // one when a fixed row height is known.
+    const getItemLayout = useMemo(
+      () =>
+        itemHeight
+          ? (_data: ArrayLike<any> | null | undefined, index: number) => ({
+              length: itemHeight,
+              offset: itemHeight * index,
+              index,
+            })
+          : undefined,
       [itemHeight]
     );
 
@@ -225,7 +225,7 @@ export const InfiniteScrollList = forwardRef<
           <View
             key={keyExtractor(item, index)}
             accessible={true}
-            accessibilityRole="listitem"
+            role="listitem"
           >
             {renderItem(item, index)}
           </View>
@@ -327,9 +327,8 @@ export const InfiniteScrollList = forwardRef<
         renderItem={memoizedRenderItem}
         keyExtractor={keyExtractor}
         getItemLayout={getItemLayout}
-        estimatedItemSize={estimatedItemSize}
         ListFooterComponent={renderFooter}
-        ListEmptyComponent={emptyContent}
+        ListEmptyComponent={emptyContent == null ? null : <>{emptyContent}</>}
         onEndReached={handleEndReached}
         onEndReachedThreshold={scrollThreshold}
         onScroll={handleScroll}
@@ -347,7 +346,6 @@ export const InfiniteScrollList = forwardRef<
         updateCellsBatchingPeriod={updateCellsBatchingPeriod}
         removeClippedSubviews={removeClippedSubviews}
         viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs.current}
-        shouldItemUpdate={(prev, next) => prev !== next}
         accessibilityLabel="Scrollable content list"
         {...restProps}
       />

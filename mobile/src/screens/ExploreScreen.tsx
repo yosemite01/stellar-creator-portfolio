@@ -122,7 +122,7 @@ export function ExploreScreen(): React.JSX.Element {
       <View
         style={[
           styles.searchBar,
-          { backgroundColor: colors.card, borderColor: colors.border ?? colors.textSecondary + "33" },
+          { backgroundColor: colors.surface, borderColor: colors.border ?? colors.textSecondary + "33" },
         ]}
         accessibilityRole="search"
       >
@@ -173,7 +173,7 @@ export function ExploreScreen(): React.JSX.Element {
             />
           )}
           scrollEnabled={false}
-          ItemSeparatorComponent={() => <View style={{ height: Spacing[3] }} />}
+          ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
         />
       )}
 
@@ -209,7 +209,7 @@ export function ExploreScreen(): React.JSX.Element {
             />
           )}
           scrollEnabled={false}
-          ItemSeparatorComponent={() => <View style={{ height: Spacing[3] }} />}
+          ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
         />
       )}
     </ScreenLayout>
@@ -224,8 +224,8 @@ const styles = StyleSheet.create({
   searchBar: {
     borderRadius: Radius.lg,
     borderWidth: 1,
-    marginBottom: Spacing[5],
-    paddingHorizontal: Spacing[3],
+    marginBottom: Spacing.lg,
+    paddingHorizontal: Spacing.md,
   },
   searchInput: {
     height: 44,
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: Spacing[3],
+    gap: Spacing.md,
   },
   cardText: {
     flex: 1,
@@ -246,13 +246,13 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: FontSize.base,
     fontWeight: FontWeight.semibold,
-    marginBottom: Spacing[1],
+    marginBottom: Spacing.xs,
   },
   cardMeta: {
     fontSize: FontSize.sm,
   },
   tag: {
-    paddingHorizontal: Spacing[2],
+    paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
     borderRadius: Radius.sm,
     alignSelf: "flex-start",
@@ -266,6 +266,6 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.semibold,
   },
   creatorsHeader: {
-    marginTop: Spacing[6],
+    marginTop: Spacing.xl,
   },
 });

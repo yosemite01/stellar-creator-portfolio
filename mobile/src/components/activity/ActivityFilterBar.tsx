@@ -14,15 +14,15 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ActivityFilterType } from '../types';
-import { useI18n } from '../i18n/I18nProvider';
+import { ActivityFilterType } from '../../types';
+import { useI18n } from '../../i18n/I18nProvider';
 import {
   Colors,
   FontSize,
   FontWeight,
   Radius,
   Spacing,
-} from '../theme/tokens';
+} from '../../theme/tokens';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -31,7 +31,7 @@ export interface ActivityFilterBarProps {
   onFilterChange: (filter: ActivityFilterType) => void;
   showAll?: boolean;
   hideCounts?: boolean;
-  counts?: Record<ActivityFilterType, number>;
+  counts?: Partial<Record<ActivityFilterType, number>>;
 }
 
 // ─── Constants ─────────────────────────────────────────────────────────────────

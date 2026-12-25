@@ -30,8 +30,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme } from "../../src/theme/ThemeProvider";
-import { FontSize, FontWeight, Radius, Spacing } from "../../src/theme/tokens";
+import { useTheme } from "../../theme/ThemeProvider";
+import { FontSize, FontWeight, Radius, Spacing } from "../../theme/tokens";
 
 // ---------------------------------------------------------------------------
 // ScreenLayout
@@ -207,7 +207,7 @@ export function ContentCard({
       style={[
         styles.card,
         padded && styles.cardPadded,
-        { backgroundColor: colors.card, shadowColor: colors.text },
+        { backgroundColor: colors.surface, shadowColor: colors.text },
         style,
       ]}
       testID={testID}
@@ -281,7 +281,7 @@ export function EmptyScreenState({
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
         >
-          <Text style={[styles.emptyActionLabel, { color: colors.primaryForeground ?? "#fff" }]}>
+          <Text style={[styles.emptyActionLabel, { color: colors.textInverse ?? "#fff" }]}>
             {actionLabel}
           </Text>
         </TouchableOpacity>
@@ -334,8 +334,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   padded: {
-    paddingHorizontal: Spacing[4],
-    paddingVertical: Spacing[4],
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.base,
   },
   scrollContent: {
     flexGrow: 1,
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Spacing[3],
+    marginBottom: Spacing.md,
   },
   sectionHeaderText: {
     flex: 1,
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   sectionSubtitle: {
     fontSize: FontSize.sm,
-    marginTop: Spacing[1],
+    marginTop: Spacing.xs,
   },
   card: {
     borderRadius: Radius.lg,
@@ -366,32 +366,32 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardPadded: {
-    padding: Spacing[4],
+    padding: Spacing.base,
   },
   emptyRoot: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: Spacing[8],
+    padding: Spacing['2xl'],
   },
   emptyIcon: {
-    marginBottom: Spacing[4],
+    marginBottom: Spacing.base,
   },
   emptyTitle: {
     fontSize: FontSize.xl,
     fontWeight: FontWeight.semibold,
     textAlign: "center",
-    marginBottom: Spacing[2],
+    marginBottom: Spacing.sm,
   },
   emptyMessage: {
     fontSize: FontSize.base,
     textAlign: "center",
     lineHeight: 22,
-    marginBottom: Spacing[6],
+    marginBottom: Spacing.xl,
   },
   emptyAction: {
-    paddingHorizontal: Spacing[6],
-    paddingVertical: Spacing[3],
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
     borderRadius: Radius.full,
   },
   emptyActionLabel: {
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing[3],
+    gap: Spacing.md,
   },
   loadingMessage: {
     fontSize: FontSize.sm,

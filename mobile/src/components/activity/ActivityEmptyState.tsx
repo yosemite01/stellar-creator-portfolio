@@ -14,14 +14,14 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { useI18n } from '../i18n/I18nProvider';
+import { useI18n } from '../../i18n/I18nProvider';
 import {
   Colors,
   FontSize,
   FontWeight,
   Radius,
   Spacing,
-} from '../theme/tokens';
+} from '../../theme/tokens';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 

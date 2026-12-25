@@ -104,7 +104,7 @@ function buildSections(
 
 export function ActivityScreen({ onOpenBounty, onOpenConversation }: ActivityScreenProps) {
   const { t } = useI18n();
-  const { showError } = useToast();
+  const { showToast } = useToast();
 
   const [events, setEvents]           = useState<ActivityEvent[]>([]);
   const [filter, setFilter]           = useState<ActivityFilterType>('all');
@@ -123,11 +123,11 @@ export function ActivityScreen({ onOpenBounty, onOpenConversation }: ActivityScr
       const data = await activityTimelineService.fetchEvents(50, 0);
       setEvents(data);
     } catch (err) {
-      showError?.('Error', t('common.error'));
+      showToast(t('common.error'), 'error');
     } finally {
       setLoading(false);
     }
-  }, [showError, t]);
+  }, [showToast, t]);
 
   useEffect(() => { loadInitial(); }, [loadInitial]);
 
@@ -141,11 +141,11 @@ export function ActivityScreen({ onOpenBounty, onOpenConversation }: ActivityScr
       setPage(1);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
-      showError?.('Error', t('common.error'));
+      showToast(t('common.error'), 'error');
     } finally {
       setRefreshing(false);
     }
-  }, [refreshing, showError, t]);
+  }, [refreshing, showToast, t]);
 
   // ── Derived data ────────────────────────────────────────────────────────────
 

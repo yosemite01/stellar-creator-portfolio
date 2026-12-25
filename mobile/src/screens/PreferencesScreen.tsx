@@ -44,14 +44,14 @@ interface TogglePreferenceProps {
   label: string;
   description?: string;
   value: boolean;
-  onChange: () => void;
+  onChange: (value: boolean) => void;
 }
 
 interface PickerPreferenceProps {
   label: string;
   description?: string;
   value: string;
-  options: Array<{ value: string; label: string; description?: string }>;
+  options: ReadonlyArray<{ value: string; label: string; description?: string }>;
   onChange: (value: string) => void;
 }
 
@@ -74,8 +74,8 @@ const PreferenceRow = memo(function PreferenceRow({ label, description, value, o
   const handlePress = useCallback(async () => {
     // Haptic feedback
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    onChange();
-  }, [onChange]);
+    onChange(!value);
+  }, [onChange, value]);
 
   return (
     <Animated.View style={{ transform: [{ scale: isPressed ? 0.98 : 1 }] }}>
@@ -308,13 +308,13 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
             options={THEME_OPTIONS}
             onChange={handleThemeChange}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.largerText')}
             description={t('settings.largerTextDescription')}
             value={preferences.largerTextEnabled}
             onChange={setLargerTextEnabled}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.highContrast')}
             description={t('settings.highContrastDescription')}
             value={preferences.highContrastEnabled}
@@ -328,7 +328,7 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
           title={t('settings.notificationsSection')}
           description={t('settings.notificationsSubtitle')}
         >
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.pushNotifications')}
             description={t('settings.pushNotificationsDescription')}
             value={preferences.notificationEnabled}
@@ -343,13 +343,13 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
                 options={NOTIFICATION_LEVEL_OPTIONS}
                 onChange={handleNotificationLevelChange}
               />
-              <TogglePreference
+              <PreferenceRow
                 label={t('settings.vibration')}
                 description={t('settings.vibrationDescription')}
                 value={preferences.vibrationEnabled}
                 onChange={setVibrationEnabled}
               />
-              <TogglePreference
+              <PreferenceRow
                 label={t('settings.sound')}
                 description={t('settings.soundDescription')}
                 value={preferences.soundEnabled}
@@ -365,19 +365,19 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
           title={t('settings.privacySection')}
           description={t('settings.privacySection')}
         >
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.profileVisibility')}
             description={t('settings.profileVisibilityDescription')}
             value={preferences.profileVisibleToPublic}
             onChange={setProfileVisibleToPublic}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.lastSeen')}
             description={t('settings.lastSeenDescription')}
             value={preferences.showLastSeen}
             onChange={setShowLastSeen}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.screenRecording')}
             description={t('settings.screenRecordingDescription')}
             value={!preferences.allowScreenRecording}
@@ -398,13 +398,13 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
             options={DATA_USAGE_OPTIONS}
             onChange={handleDataUsageChange}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.autoDownload')}
             description={t('settings.autoDownloadDescription')}
             value={preferences.autoDownloadMedia}
             onChange={setAutoDownloadMedia}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.clearCache')}
             description={t('settings.clearCacheDescription')}
             value={preferences.cacheClearOnExit}
@@ -418,13 +418,13 @@ export function PreferencesScreen({ onBack }: PreferencesScreenProps) {
           title={t('settings.featuresSection')}
           description={t('settings.featuresSection')}
         >
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.biometricAuth')}
             description={t('settings.biometricAuthDescription')}
             value={preferences.biometricAuthEnabled}
             onChange={setBiometricAuthEnabled}
           />
-          <TogglePreference
+          <PreferenceRow
             label={t('settings.autoDarkSwitch')}
             description={t('settings.autoDarkSwitchDescription')}
             value={preferences.darkModeAutoSwitch}
@@ -560,7 +560,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     position: 'absolute',
     top: 2,
-    transition: 'left 0.2s ease',
   },
   
   // Picker

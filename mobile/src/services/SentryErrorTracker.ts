@@ -7,7 +7,6 @@ import {
   ErrorContext,
   CrashMetrics,
   BreadcrumbData,
-  PerformanceMetrics,
   SentryConfig,
 } from '../types/sentry';
 import { CrashMetricsAggregator, type CrashMetricsSnapshot } from './CrashMetricsAggregator';
@@ -149,30 +148,6 @@ export class SentryErrorTracker {
    */
   public clearBreadcrumbs(): void {
     this.breadcrumbs = [];
-  }
-
-  /**
-   * Capture performance metrics
-   */
-  public capturePerformanceMetrics(metrics: PerformanceMetrics): string {
-    if (!this.isInitialized) {
-      console.warn('[Sentry] Not initialized, cannot capture performance metrics');
-      return '';
-    }
-
-    const errorId = this.generateErrorId();
-
-    if (this.config?.enableDebug) {
-      console.log('[Sentry] Performance metrics:', metrics);
-    }
-
-    this.sendToSentry('performance', {
-      errorId,
-      metrics,
-      timestamp: Date.now(),
-    });
-
-    return errorId;
   }
 
   /**

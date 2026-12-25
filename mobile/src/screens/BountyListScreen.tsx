@@ -28,6 +28,7 @@ import { ProposalModal, BountySummary } from "../components/ProposalModal";
 import { ProposalFields } from "../hooks/useProposalForm";
 import { FontSize, FontWeight, Radius, Spacing } from "../theme/tokens";
 import apiClient, { type Bounty, ApiError, NetworkError } from "../services/ApiClient";
+import { useAuthStore } from "../store/authStore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -227,7 +228,7 @@ export function BountyListScreen({
         Alert.alert(
           "Error Loading Bounties",
           errorMessage,
-          [{ text: "Retry", onPress: () => fetchBounties() }]
+          [{ text: "OK" }]
         );
         
         return [];
@@ -285,11 +286,19 @@ export function BountyListScreen({
   const handleProposalSubmit = useCallback(
     async (bountyId: string, fields: ProposalFields) => {
       try {
+        const freelancer = useAuthStore.getState().user?.id;
+        if (!freelancer) {
+          Alert.alert("Sign in required", "Sign in to submit a proposal.");
+          return;
+        }
+        const portfolio = fields.portfolioUrl.trim();
         await apiClient.applyForBounty(bountyId, {
-          freelancer: "mobile-user", // Replace with actual user ID
-          proposal: fields.proposal,
-          proposedBudget: fields.budget,
-          timeline: fields.timeline,
+          freelancer,
+          proposal: portfolio
+            ? `${fields.coverLetter.trim()}\n\nPortfolio: ${portfolio}`
+            : fields.coverLetter.trim(),
+          proposedBudget: Number(fields.proposedRate),
+          timeline: Number(fields.estimatedDays),
         });
 
         Alert.alert(

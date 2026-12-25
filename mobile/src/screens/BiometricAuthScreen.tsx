@@ -34,7 +34,7 @@ export function BiometricAuthScreen() {
       const support = await getBiometricSupport();
       if (!isMounted) return;
 
-      if (support.supported) {
+      if (support.available) {
         setStatus("available");
         setMethods(support.methods);
         setMessage(
@@ -43,7 +43,7 @@ export function BiometricAuthScreen() {
       } else {
         setStatus("unavailable");
         setMessage(
-          support.reason ??
+          support.error ??
             "Biometric authentication is not available on this device.",
         );
       }

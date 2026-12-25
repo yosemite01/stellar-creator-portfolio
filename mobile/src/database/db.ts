@@ -1,4 +1,4 @@
-import Database from '@nozbe/watermelondb';
+import { Database } from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import { synchronize } from '@nozbe/watermelondb/sync';
 import { schemaMigrations, createTable } from '@nozbe/watermelondb/Schema/migrations';
@@ -163,10 +163,3 @@ export async function getBounties() {
   return await table.query().fetch();
 }
 
-/**
- * Get bounties by status from local database
- */
-export async function getBountiesByStatus(status: string) {
-  const table = db.get('bounties');
-  return await table.query().where('status', status).fetch();
-}

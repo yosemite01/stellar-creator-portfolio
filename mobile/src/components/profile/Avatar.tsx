@@ -159,7 +159,7 @@ export function Avatar({
             },
           ]}
           accessibilityLabel={`Status: ${onlineStatus}`}
-          accessibilityRole="status"
+          accessibilityRole="text"
         />
       )}
     </View>
