@@ -190,14 +190,14 @@ export function CrossChainSwapModal({ open, onClose }: CrossChainSwapModalProps)
               Step {step === 'select' ? 1 : step === 'review' ? 2 : step === 'confirm' ? 3 : 4} of 4
             </p>
           </div>
-          <button
+          <Button
             type="button"
             onClick={onClose}
             aria-label="Close swap modal"
-            className="p-2 rounded-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            variant="ghost" size="icon"
           >
             <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         <div

@@ -5,6 +5,7 @@ import { Attachment, ChatMessage, useMessages } from '@/hooks/useMessages'
 import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
 import { Globe, Loader2, Paperclip, ShieldCheck, ShieldOff, SignalHigh, SignalMedium, SignalZero, Upload, User, X } from 'lucide-react'
+import { Button } from '@/components/ui/button';
 
 // ─── Translation types & service ─────────────────────────────────────────────
 
@@ -211,17 +212,17 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
           <span>{receipt} {msg.readBy?.includes(currentUser) ? 'read' : 'sent'}</span>
         </div>
         {translationLocale !== 'en' && (
-          <button
+          <Button
             onClick={() => toggleTranslation(msg.id, msg.plaintext || '')}
-            className="self-start text-[11px] text-primary underline hover:opacity-80"
+            variant="link" className="h-auto self-start p-0 text-[11px]"
           >
             {translation?.visible ? 'Show original' : 'Translate'}
-          </button>
+          </Button>
         )}
         {currentUser === 'admin' && (
           <div className="flex gap-2 text-xs">
-            <button onClick={() => moderate(msg.id, 'delete', 'Removed by admin')} className="rounded-md bg-destructive/80 px-2 py-1 text-destructive-foreground">Delete</button>
-            <button onClick={() => moderate(msg.id, 'flag', 'Flagged for review')} className="rounded-md bg-yellow-500/20 px-2 py-1 text-yellow-700 dark:text-yellow-300">Flag</button>
+            <Button onClick={() => moderate(msg.id, 'delete', 'Removed by admin')} variant="destructive" size="sm">Delete</Button>
+            <Button onClick={() => moderate(msg.id, 'flag', 'Flagged for review')} variant="secondary" size="sm">Flag</Button>
           </div>
         )}
       </div>
@@ -329,9 +330,9 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
                 <Paperclip className="h-4 w-4" />
                 <span>{file.name}</span>
               </div>
-              <button type="button" aria-label="Remove attachment" onClick={() => setFile(null)} className="text-muted-foreground hover:text-foreground">
+              <Button type="button" aria-label="Remove attachment" onClick={() => setFile(null)} variant="ghost" size="icon-sm">
                 <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           )}
           <textarea
@@ -355,13 +356,13 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
               <span>Attach file</span>
               <input type="file" className="hidden" onChange={handleAttachment} />
             </label>
-            <button
+            <Button
               data-testid="send-button"
               onClick={handleSend}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow hover:opacity-90"
+              
             >
               Send
-            </button>
+            </Button>
           </div>
         </div>
       </section>

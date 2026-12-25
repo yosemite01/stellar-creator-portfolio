@@ -550,14 +550,14 @@ export function CrossChainSwapUI({ sessionId, onStatusChange }: CrossChainSwapUI
                 <span className="text-muted-foreground">Refund Tx</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs">{quote.refundTxId.slice(0, 16)}...</span>
-                  <button
+                  <Button
                     type="button"
                     aria-label="Copy refund transaction ID"
                     onClick={() => void handleCopyRefundTx()}
-                    className="p-1 text-primary hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    variant="ghost" size="icon-sm" className="text-primary"
                   >
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

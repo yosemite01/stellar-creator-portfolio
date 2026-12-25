@@ -176,15 +176,15 @@ export function FundBountyModal({
           <h2 id="fund-modal-title" className="text-lg font-semibold">
             Fund Bounty
           </h2>
-          <button
+          <Button
             type="button"
             onClick={onClose}
             disabled={isBusy}
             aria-label="Close modal"
-            className="text-muted-foreground hover:text-foreground transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            variant="ghost" size="icon-sm"
           >
             <X className="w-5 h-5" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         {liveMessage && <LiveRegion message={liveMessage} role="status" />}

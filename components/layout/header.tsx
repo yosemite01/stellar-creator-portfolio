@@ -146,16 +146,16 @@ export function Header() {
             <div className="hidden md:block">{themeToggle}</div>
 
             {/* Mobile Menu Button */}
-            <button
+            <Button
               ref={menuButtonRef}
-              className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-secondary/40 transition-smooth focus:outline-none focus:ring-2 focus:ring-ring"
+              variant="ghost" size="icon-lg" className="md:hidden"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               aria-label="Toggle menu"
               aria-expanded={isMenuOpen}
               aria-controls={MOBILE_NAV_PANEL_ID}
             >
               {isMenuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-            </button>
+            </Button>
           </div>
         </div>
 

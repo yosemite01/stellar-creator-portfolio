@@ -76,13 +76,13 @@ export function TourTooltip({
             <h3 className="text-sm font-bold text-foreground">{title}</h3>
             <p className="text-xs text-muted-foreground mt-1">{description}</p>
           </div>
-          <button
+          <Button
             onClick={onSkip}
-            className="ml-2 p-1 hover:bg-secondary rounded transition-colors flex-shrink-0"
+            variant="ghost" size="icon-sm" className="ml-2 shrink-0"
             aria-label="Close tour"
           >
             <X size={14} className="text-muted-foreground" />
-          </button>
+          </Button>
         </div>
 
         {/* Step Counter */}

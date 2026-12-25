@@ -26,6 +26,7 @@ import {
   type CenterNotification,
   type NotificationKind,
 } from '@/lib/notifications/normalize';
+import { Button } from '@/components/ui/button';
 
 const KIND_ICON: Record<NotificationKind, React.ReactNode> = {
   application: <UserCheck size={16} className="text-teal-500" aria-hidden="true" />,
@@ -205,23 +206,23 @@ export function NotificationCenter() {
               <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
               <div className="flex items-center gap-1">
                 {unreadCount > 0 && (
-                  <button
+                  <Button
                     type="button"
                     onClick={handleMarkAllAsRead}
-                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary/40 hover:text-foreground"
+                    variant="ghost" size="sm" className="text-muted-foreground"
                   >
-                    <CheckCheck size={14} className="mr-1 inline" aria-hidden="true" />
+                    <CheckCheck size={14} aria-hidden="true" />
                     Mark all read
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button
                   type="button"
                   onClick={() => close()}
-                  className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary/40 hover:text-foreground"
+                  variant="ghost" size="icon-sm" className="text-muted-foreground"
                   aria-label="Close notifications"
                 >
                   <X size={16} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -248,7 +249,7 @@ export function NotificationCenter() {
                 <p className="px-4 py-12 text-center text-sm text-muted-foreground">Sign in to see your notifications.</p>
               ) : groups.length === 0 ? (
                 <div className="px-4 py-12 text-center">
-                  <Bell size={32} className="mx-auto mb-2 text-muted-foreground/40" aria-hidden="true" />
+                  <Bell size={32} className="mx-auto mb-2 text-muted-foreground" aria-hidden="true" />
                   <p className="text-sm text-muted-foreground">
                     {tab === 'unread' ? "You're all caught up" : 'No notifications yet'}
                   </p>
@@ -274,7 +275,7 @@ export function NotificationCenter() {
                                 {n.title}
                               </span>
                               {n.body && <span className="mt-0.5 block text-xs text-muted-foreground line-clamp-2">{n.body}</span>}
-                              <time dateTime={n.createdAt.toISOString()} className="mt-1 block text-[10px] text-muted-foreground/70">
+                              <time dateTime={n.createdAt.toISOString()} className="mt-1 block text-[10px] text-muted-foreground">
                                 {formatRelativeTime(n.createdAt)}
                               </time>
                             </span>

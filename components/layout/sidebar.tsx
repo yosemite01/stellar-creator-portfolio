@@ -7,6 +7,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Menu, X } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 export interface SidebarItem {
   href: string;
@@ -64,16 +65,16 @@ export function ResponsiveSidebar({ title, items }: ResponsiveSidebarProps) {
     <>
       {/* Mobile top bar (hidden from md) */}
       <div className="md:hidden sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-        <button
+        <Button
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Open ${title} menu`}
           aria-expanded={drawerOpen}
           aria-controls={panelId}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          variant="ghost" size="icon-lg"
         >
           <Menu className="h-5 w-5" aria-hidden />
-        </button>
+        </Button>
         <span className="text-sm font-semibold text-foreground">{title}</span>
       </div>
 
@@ -101,14 +102,14 @@ export function ResponsiveSidebar({ title, items }: ResponsiveSidebarProps) {
       >
         <div className="mb-4 flex items-center justify-between px-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
-          <button
+          <Button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close menu"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-secondary md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            variant="ghost" size="icon-lg" className="md:hidden"
           >
             <X className="h-5 w-5" aria-hidden />
-          </button>
+          </Button>
         </div>
         <nav aria-label={title} className="flex flex-col gap-1">
           {items.map(({ href, label, icon: Icon, exact }) => {

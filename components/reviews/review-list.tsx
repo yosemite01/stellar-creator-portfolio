@@ -39,7 +39,7 @@ function ReviewStars({ rating }: { rating: number }) {
         <StarIcon
           key={i}
           className={`w-4 h-4 ${
-            i < rating ? 'text-amber-500 fill-amber-500' : 'text-muted-foreground/30'
+            i < rating ? 'text-amber-500 fill-amber-500' : 'text-muted-foreground'
           }`}
         />
       ))}

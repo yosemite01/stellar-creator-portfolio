@@ -110,15 +110,15 @@ function ApplyModal({ bounty, onClose }: ApplyModalProps) {
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">Apply: {bounty.title}</h2>
-          <button
+          <Button
             type="button"
             aria-label="Close modal"
             disabled={submitting}
             onClick={onClose}
-            className="text-muted-foreground hover:text-foreground p-2 rounded hover:bg-secondary/50 focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+            variant="ghost" size="icon-sm"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         <div

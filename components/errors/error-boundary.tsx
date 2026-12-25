@@ -2,6 +2,7 @@
 
 import React, { ReactNode, ReactElement } from 'react';
 import { errorTracker } from '@/lib/error-tracking';
+import { Button } from '@/components/ui/button';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -53,12 +54,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 Error ID: {errorId}
               </p>
             )}
-            <button
+            <Button
               onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-md transition-colors"
+              variant="destructive"
             >
               Reload Page
-            </button>
+            </Button>
           </div>
         </div>
       );

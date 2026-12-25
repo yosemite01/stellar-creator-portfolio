@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Search, Lock, Unlock, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 // Types for real audit log data
 interface AuditLogEntry {
@@ -217,23 +218,22 @@ export default function AdminAuditPage() {
             </div>
           )}
           
-          <button
+          <Button
             onClick={runVerification}
             disabled={isVerifying}
-            className="p-2 rounded-lg hover:bg-muted transition-colors disabled:opacity-50"
-            title="Verify chain integrity"
+            variant="ghost" size="icon" aria-label="Verify chain integrity"
           >
             <RefreshCw size={18} className={isVerifying ? 'animate-spin' : ''} />
-          </button>
+          </Button>
           
-          <button
+          <Button
             onClick={anchorChain}
             disabled={isAnchoring || !verification?.isValid}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            
           >
             <Lock size={16} />
             {isAnchoring ? 'Anchoring...' : 'Anchor on Stellar'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -381,21 +381,21 @@ export default function AdminAuditPage() {
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>{total} entr{total === 1 ? 'y' : 'ies'}</span>
         <div className="flex items-center gap-2">
-          <button
-            className="px-3 py-1.5 rounded-lg border border-border disabled:opacity-50"
+          <Button
+            variant="outline" size="sm"
             disabled={page <= 1 || isLoading}
             onClick={() => setPage((p) => Math.max(p - 1, 1))}
           >
             Previous
-          </button>
+          </Button>
           <span>Page {page} of {totalPages}</span>
-          <button
-            className="px-3 py-1.5 rounded-lg border border-border disabled:opacity-50"
+          <Button
+            variant="outline" size="sm"
             disabled={page >= totalPages || isLoading}
             onClick={() => setPage((p) => p + 1)}
           >
             Next
-          </button>
+          </Button>
         </div>
       </div>
     </div>

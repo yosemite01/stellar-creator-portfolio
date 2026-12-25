@@ -1,5 +1,7 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+
 export function CardSkeleton() {
   return (
     <div className="bg-card border border-border rounded-lg overflow-hidden animate-shimmer">
@@ -88,9 +90,9 @@ export function FormSkeleton() {
       </div>
       <div className="space-y-2">
         <div className="h-4 bg-muted rounded w-32" />
-        <button className="text-sm font-medium text-muted-foreground">
+        <Button variant="link" className="h-auto p-0 text-muted-foreground">
           Create one
-        </button>
+        </Button>
       </div>
     </div>
   );

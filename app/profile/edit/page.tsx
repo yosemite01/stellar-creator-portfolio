@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { sanitizeRichText } from '@/lib/rich-text/sanitize';
+import { Button } from '@/components/ui/button';
 
 export default function ProfileEditPage() {
   const [bio, setBio] = useState('');
@@ -47,13 +48,13 @@ export default function ProfileEditPage() {
           placeholder="Tell us about yourself..."
         />
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        <button
+        <Button
           type="submit"
           disabled={saving}
-          className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+          
         >
           {saving ? 'Saving...' : 'Save'}
-        </button>
+        </Button>
       </form>
     </main>
   );

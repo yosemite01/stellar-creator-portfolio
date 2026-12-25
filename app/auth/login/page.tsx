@@ -183,16 +183,16 @@ function LoginForm() {
 
               <p className="text-center text-sm text-muted-foreground">
                 {mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}
-                <button
+                <Button
                   type="button"
-                  className="font-medium text-foreground hover:underline"
+                  variant="link" className="h-auto p-0 font-medium text-foreground"
                   onClick={() => {
                     setMode(mode === 'signin' ? 'register' : 'signin');
                     setError(null);
                   }}
                 >
                   {mode === 'signin' ? 'Create one' : 'Sign in'}
-                </button>
+                </Button>
               </p>
             </>
           )}

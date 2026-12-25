@@ -47,7 +47,7 @@ function StarPicker({ value, onChange, error }: StarPickerProps) {
             size={28}
             className={cn(
               'transition-colors',
-              star <= active ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40',
+              star <= active ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground',
             )}
           />
         </button>

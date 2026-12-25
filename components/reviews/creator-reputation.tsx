@@ -44,7 +44,7 @@ function StarRow({ value, max = 5 }: { value: number; max?: number }) {
         <Star
           key={i}
           size={16}
-          className={i < rounded ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground/40'}
+          className={i < rounded ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'}
           aria-hidden
         />
       ))}
