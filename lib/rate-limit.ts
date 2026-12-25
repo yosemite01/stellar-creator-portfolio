@@ -1,3 +1,7 @@
+import { NextResponse } from 'next/server';
+import { getClientIp } from '@/lib/auth/rate-limit';
+import { checkRate } from '@/server/api/rate-limit';
+
 /**
  * Simple in-memory rate limiter for export endpoints.
  * Tracks exports per user per hour: max 3 exports per admin per hour.
@@ -101,4 +105,22 @@ export function checkErrorLogRateLimit(ip: string): boolean {
   }
   entry.count += 1;
   return true;
+}
+
+/**
+ * Per-IP limiter for unauthenticated route handlers. Returns a 429 response
+ * (with Retry-After) when the caller is over `limit` requests per `windowMs`,
+ * or null when the request may proceed.
+ */
+export function rateLimit(
+  req: { headers: Headers },
+  opts: { limit: number; windowMs: number; key: string },
+): NextResponse | null {
+  const ip = getClientIp(req.headers);
+  const result = checkRate(`${opts.key}:${ip}`, opts.limit, Math.ceil(opts.windowMs / 1000));
+  if (result.allowed) return null;
+  return NextResponse.json(
+    { error: 'Too many requests' },
+    { status: 429, headers: { 'Retry-After': String(result.retryAfter) } },
+  );
 }

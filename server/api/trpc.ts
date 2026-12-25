@@ -24,8 +24,7 @@ import {
   rateLimitMiddleware,
   RateLimitExceededError,
 } from '@/server/api/rate-limit';
-import jwt from 'jsonwebtoken';
-import { getJwtSecret } from './jwt-secret';
+import { verifyMobileAccessToken } from '@/lib/auth/mobile-session';
 
 // ─── Context Creation ─────────────────────────────────────────────────────────
 
@@ -52,8 +51,10 @@ export async function createContext(req: NextRequest): Promise<Context> {
   if (authorization?.startsWith('Bearer ')) {
     const token = authorization.slice(7);
     try {
-      const decoded = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload & { userId: string };
-      
+      // Only unrevoked *access* tokens authenticate (a refresh token must not).
+      const decoded = await verifyMobileAccessToken(token);
+      if (!decoded) throw new Error('invalid, revoked or non-access token');
+
       // Fetch user from database
       const dbUser = await prisma.user.findUnique({
         where: { id: decoded.userId },

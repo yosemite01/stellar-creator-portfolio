@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '@/server/api/jwt-secret';
-import { isSessionRevoked } from '@/lib/auth/revocation';
+import { randomUUID } from 'node:crypto';
+import { isTokenRevoked } from '@/lib/auth/revocation';
 
 /** Access tokens are short-lived; the app refreshes them with the refresh token. */
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -19,11 +20,14 @@ export interface MobileSession {
  */
 export async function issueMobileSession(userId: string): Promise<MobileSession> {
   const secret = getJwtSecret();
+  // Each token gets a jti so it can be revoked individually (#1982).
   const accessToken = jwt.sign({ userId, typ: 'access' }, secret, {
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    jwtid: randomUUID(),
   });
   const refreshToken = jwt.sign({ userId, typ: 'refresh' }, secret, {
     expiresIn: REFRESH_TOKEN_TTL_SECONDS,
+    jwtid: randomUUID(),
   });
   return { accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS };
 }
@@ -41,7 +45,7 @@ export async function verifyMobileAccessToken(
       typ?: string;
     };
     if (!payload.userId || payload.typ !== 'access') return null;
-    if (await isSessionRevoked(payload.userId)) return null;
+    if (payload.jti && (await isTokenRevoked(payload.jti))) return null;
     return { userId: payload.userId };
   } catch {
     return null;

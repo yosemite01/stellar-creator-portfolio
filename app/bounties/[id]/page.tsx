@@ -88,7 +88,7 @@ export default async function BountyDetailPage({ params }: Props) {
 
         {bounty.status === 'open' && (
           <div className="my-6">
-            <BountyApplyButton bountyId={bounty.id} />
+            <BountyApplyButton bountyId={bounty.id} bountyTitle={bounty.title} maxBudget={bounty.budget} />
           </div>
         )}
 

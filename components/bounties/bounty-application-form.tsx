@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, CheckCircle, Loader } from 'lucide-react';
 import { z } from 'zod';
+import { applyOptimistically } from '@/lib/bounties/optimistic-apply';
 
 const applicationSchema = z.object({
   proposedBudget: z.number().min(100, 'Budget must be at least $100'),
@@ -60,16 +61,31 @@ export function BountyApplicationForm({
       const validated = applicationSchema.parse(formData);
       setFieldErrors({});
 
-      const response = await fetch('/api/bounties/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bountyId, ...validated }),
+      // Optimistic (#1987): show the confirmation now, roll back on failure.
+      await applyOptimistically({
+        setApplied: setIsSubmitted,
+        onError: (error) =>
+          setApiError(error instanceof Error ? error.message : 'An error occurred'),
+        request: async () => {
+          const response = await fetch(`/api/bounties/${encodeURIComponent(bountyId)}/apply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              // The API has no portfolio field; keep the link with the proposal.
+              proposal: validated.portfolio
+                ? `${validated.proposal}\n\nPortfolio: ${validated.portfolio}`
+                : validated.proposal,
+              proposedBudget: Math.round(validated.proposedBudget),
+              timeline: Math.round(validated.timeline),
+            }),
+          });
+          if (!response.ok) {
+            const body = (await response.json().catch(() => null)) as { error?: string } | null;
+            throw new Error(body?.error ?? 'Failed to submit application');
+          }
+          onSuccess?.();
+        },
       });
-
-      if (!response.ok) throw new Error('Failed to submit application');
-
-      setIsSubmitted(true);
-      onSuccess?.();
     } catch (err) {
       if (err instanceof z.ZodError) {
         // Map zod issues to per-field errors for aria-describedby linkage.

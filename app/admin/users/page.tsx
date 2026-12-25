@@ -106,13 +106,9 @@ export default function AdminUsersPage() {
         const confirm_msg = `Promote ${user.name} to ADMIN? This requires careful consideration.`;
         if (!confirm(confirm_msg)) return;
       }
-      // Step-up verification is required before any role change is applied.
-      const stepUpToken = prompt('Re-enter your password to confirm this role change:');
-      if (!stepUpToken) {
-        notify('Role change cancelled: step-up verification required.');
-        return;
-      }
-      await changeUserRole(user.id, role, stepUpToken);
+      // The server action enforces a fresh WebAuthn step-up (ROLE_PROMOTION)
+      // and rejects the change with an error if there is none.
+      await changeUserRole(user.id, role);
       notify(`${user.name} role updated to ${role}.`);
       await loadUsers();
     } catch (error) {

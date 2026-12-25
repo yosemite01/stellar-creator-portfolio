@@ -120,7 +120,7 @@ describe('tRPC Infrastructure — Issue #1331', () => {
       const mockUser = { id: 'user-123', email: 'test@example.com', name: 'Test User' };
 
       // Mock jwt.verify to return a decoded payload
-      (jwt.verify as any).mockReturnValueOnce({ userId: 'user-123' });
+      (jwt.verify as any).mockReturnValueOnce({ userId: 'user-123', typ: 'access' });
       // Mock prisma.user.findUnique to return the user
       (prisma.user.findUnique as any).mockResolvedValueOnce(mockUser);
 
@@ -132,6 +132,13 @@ describe('tRPC Infrastructure — Issue #1331', () => {
         where: { id: 'user-123' },
         select: { id: true, email: true, name: true },
       });
+    });
+
+    it('does not accept a refresh token as an access token', async () => {
+      (jwt.verify as any).mockReturnValueOnce({ userId: 'user-123', typ: 'refresh' });
+      const req = buildRequest({ authorization: 'Bearer refresh.jwt.token' });
+      const ctx = await createContext(req);
+      expect(ctx.user).toBeUndefined();
     });
 
     it('returns user=undefined when JWT is invalid', async () => {
@@ -146,7 +153,7 @@ describe('tRPC Infrastructure — Issue #1331', () => {
     });
 
     it('returns user=undefined when DB user is not found', async () => {
-      (jwt.verify as any).mockReturnValueOnce({ userId: 'ghost-user' });
+      (jwt.verify as any).mockReturnValueOnce({ userId: 'ghost-user', typ: 'access' });
       (prisma.user.findUnique as any).mockResolvedValueOnce(null);
 
       const req = buildRequest({ authorization: 'Bearer valid.jwt.token' });
@@ -170,7 +177,7 @@ describe('tRPC Infrastructure — Issue #1331', () => {
 
     it('context user is populated for authenticated request', async () => {
       const mockUser = { id: 'user-456', email: 'auth@example.com', name: 'Auth User' };
-      (jwt.verify as any).mockReturnValueOnce({ userId: 'user-456' });
+      (jwt.verify as any).mockReturnValueOnce({ userId: 'user-456', typ: 'access' });
       (prisma.user.findUnique as any).mockResolvedValueOnce(mockUser);
 
       const req = buildRequest({ authorization: 'Bearer good.token' });

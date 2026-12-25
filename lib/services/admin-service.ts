@@ -83,8 +83,8 @@ export interface PlatformStats {
 }
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
-// Platform stats are served from the real database via /api/admin/stats
-// (see lib/services/admin-stats.ts). `mockStats` was removed in #1998.
+// `mockStats` was removed in #1998; admin analytics reads the database directly
+// (app/admin/analytics/page.tsx).
 
 export const mockUsers: AdminUser[] = [
   { id: 'u1', name: 'Alex Chen', email: 'alex@example.com', role: 'CREATOR', status: 'active', joinedAt: '2024-01-15', lastActive: '2026-03-24', bounties: 12, reports: 0 },
