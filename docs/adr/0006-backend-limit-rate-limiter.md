@@ -1,6 +1,6 @@
 # ADR 0006: Remove `backend/limit` (standalone Node rate-limiter inside the Rust backend)
 
-- Status: Proposed
+- Status: Accepted (implemented in the 2026-12 overhaul)
 - Related: #1555, #1556 (unify rate limiting across tRPC, GraphQL and REST), #1511 (unauthenticated `/api/search/vector`)
 
 ## Context

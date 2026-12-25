@@ -25,7 +25,6 @@ backend/
 │   ├── discovery/          # Service discovery
 │   ├── indexer/            # Blockchain event indexer
 │   └── notifications/      # Email & push notification service
-├── limit/                  # API rate-limiting middleware (see backend/limit/README.md)
 ├── migrations/              # SQL migrations
 ├── grafana/                 # Grafana dashboards/provisioning
 ├── tests/                   # Integration tests

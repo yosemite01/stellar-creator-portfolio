@@ -2,8 +2,8 @@
  * Domain Event Listeners — Issue #1335
  *
  * All application-level side-effects wired to domain events.
- * This file is imported once at application startup (e.g. in next.config or
- * a server entry point) to register all handlers.
+ * Imported once at server startup by `instrumentation.ts` (Next.js
+ * `register()` hook) to register all handlers.
  *
  * Listeners:
  *  - Never block the main request path (async, errors are caught internally).

@@ -8,6 +8,7 @@ import { DataLoaderProvider } from '@/components/providers/data-loader-provider'
 import { MotionProvider } from '@/components/providers/motion-provider';
 import { SessionProvider } from '@/components/providers/session-provider';
 import { TRPCProvider } from '@/components/providers/trpc-provider';
+import { ErrorTrackingProvider } from '@/components/providers/error-tracking-provider';
 import { WalletProvider } from '@/components/wallet/wallet-context';
 import { SkipLink } from '@/components/layout/skip-link';
 import './animations.css';
@@ -87,17 +88,19 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange={false}
         >
-          <SessionProvider>
-            <WalletProvider>
-              <TRPCProvider>
-                <DataLoaderProvider>
-                  <MotionProvider>
-                    <LayoutProvider>{children}</LayoutProvider>
-                  </MotionProvider>
-                </DataLoaderProvider>
-              </TRPCProvider>
-            </WalletProvider>
-          </SessionProvider>
+          <ErrorTrackingProvider>
+            <SessionProvider>
+              <WalletProvider>
+                <TRPCProvider>
+                  <DataLoaderProvider>
+                    <MotionProvider>
+                      <LayoutProvider>{children}</LayoutProvider>
+                    </MotionProvider>
+                  </DataLoaderProvider>
+                </TRPCProvider>
+              </WalletProvider>
+            </SessionProvider>
+          </ErrorTrackingProvider>
           {/* @vercel/analytics has no nonce prop; CSP must allow its script origin. */}
           <Analytics />
           <WebVitalsReporter />

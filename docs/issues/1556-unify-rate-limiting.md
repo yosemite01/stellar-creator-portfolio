@@ -11,7 +11,6 @@ Four separate rate-limiter implementations exist today:
 | [`server/graphql/context.ts`](../../server/graphql/context.ts) | Delegates to `server/api/rate-limit.ts` | In-memory | GraphQL context factory |
 | [`lib/rate-limit.ts`](../../lib/rate-limit.ts) | Counter-per-hour | In-memory `Map<string, RateLimitEntry>` | Export endpoints only (max 3 exports/hour per admin) |
 
-There is also a reference to a `backend/limit` module in the issue; the Rust backend in `backend/` has its own limiting outside of the Node/Next.js process.
 
 Key observations:
 - The tRPC and GraphQL paths both ultimately call `server/api/rate-limit.ts`, so they share one in-memory bucket store — but on serverless the process can restart at any time, resetting all counters silently.

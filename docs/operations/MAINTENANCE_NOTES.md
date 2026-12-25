@@ -48,7 +48,7 @@ items below have been implemented here.
   uses) to `simulate-contracts` and `deploy-contracts`.
 - Every workflow now reads Node 22 from `.nvmrc` (see `.github/TOOLCHAIN.md`).
 
-## backend/limit: test scripts fixed (October 2026)
+## backend/limit: test scripts fixed (October 2026) — removed since, see ADR 0006
 
 `npm test` and `npm run test:unit` / `test:integration` / `test:e2e` /
 `test:security` all run, and all 51 cases pass. Before, none could start: the

@@ -16,8 +16,6 @@ jspm_packages/
 !**/.env.example
 backend/services/api/.env
 backend/services/api/.env.*
-backend/limit/.env
-backend/limit/.env.*
 
 # Next.js / TypeScript
 .next/
