@@ -51,15 +51,16 @@ COPY backend/tests     ./tests
 
 # Build and optimize every contract with `stellar contract build` (one
 # package at a time). --locked pins Cargo.lock; output lands in
-# target/wasm32v1-none/release/<package_with_underscores>.wasm.
+# target/wasm32v1-none/release/<package_with_underscores>.wasm. No --out-dir:
+# pointing it at that same directory makes the optimizer read the file it is
+# overwriting ("Failed to read module").
 RUN set -e; for pkg in \
       stellar-bounty-contract stellar-core-contract stellar-escrow-contract \
       stellar-freelancer-contract stellar-governance-contract stellar-identity-contract \
       stellar-insurance-contract oracle stellar-referral-contract stellar_insights; \
     do \
       stellar contract build --locked --optimize \
-        --manifest-path Cargo.toml --package "$pkg" \
-        --out-dir target/wasm32v1-none/release; \
+        --manifest-path Cargo.toml --package "$pkg"; \
     done
 
 # Cargo names each wasm file after its package name (hyphens -> underscores,
