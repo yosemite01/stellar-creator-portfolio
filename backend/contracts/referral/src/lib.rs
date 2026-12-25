@@ -98,7 +98,7 @@ const MAX_REFERRALS_PER_MONTH: u32 = 50;
 const REWARD_PERCENTAGE: u64 = 5; // 5% of platform fee
 /// Default per-referrer, per-period reward cap (token base units) until the
 /// admin sets one with `set_reward_cap`.
-pub const DEFAULT_REWARD_CAP: i128 = 1_000_0000000;
+pub const DEFAULT_REWARD_CAP: i128 = 10_000_000_000; // 1,000 tokens at 7 decimals
 
 fn require_admin(env: &Env, admin: &Address) -> Result<(), ReferralError> {
     admin.require_auth();
@@ -262,7 +262,7 @@ impl ReferralContract {
             .persistent()
             .get(&DataKey::RewardToken)
             .ok_or(ReferralError::NotInitialized)?;
-        soroban_sdk::token::Client::new(&env, &token).transfer(&funder, &env.current_contract_address(), &amount);
+        soroban_sdk::token::Client::new(&env, &token).transfer(&funder, env.current_contract_address(), &amount);
         let available = get_i128(&env, &DataKey::PoolAvailable) + amount;
         env.storage().persistent().set(&DataKey::PoolAvailable, &available);
         env.events().publish((symbol_short!("referral"), symbol_short!("funded")), (funder, amount, available));

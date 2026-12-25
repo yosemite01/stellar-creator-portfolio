@@ -71,9 +71,14 @@ pub struct BusinessMetrics {
     pub freelancers_registered: Option<IntCounter>,
     pub escrows_released: Option<IntCounter>,
     pub escrows_deposits: Option<IntCounterVec>,
+    // Registered so dashboards see the series; nothing records them yet.
+    #[allow(dead_code)]
     pub dispute_resolution_seconds: Option<Histogram>,
+    #[allow(dead_code)]
     pub stellar_rpc_calls: Option<IntCounterVec>,
+    #[allow(dead_code)]
     pub db_query_duration_seconds: Option<Histogram>,
+    #[allow(dead_code)]
     pub api_errors: Option<IntCounterVec>,
 }
 

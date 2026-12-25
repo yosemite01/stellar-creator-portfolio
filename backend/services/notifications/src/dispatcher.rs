@@ -115,6 +115,7 @@ impl NotificationDispatcher {
         }
     }
 
+    #[allow(dead_code)] // preference-aware dispatch (#1758) is exercised by tests; the service binary has no preference store yet
     pub fn is_channel_enabled(
         &self,
         channel: &NotificationChannel,
@@ -128,6 +129,7 @@ impl NotificationDispatcher {
     }
 
     /// Dispatches notification only if permitted by user preferences (#1758).
+    #[allow(dead_code)]
     pub async fn dispatch_with_preferences(
         &self,
         notification: Notification,

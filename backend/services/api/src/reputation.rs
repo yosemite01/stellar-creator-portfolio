@@ -4,6 +4,11 @@
 //! Aggregation computes average rating, totals, per-star counts, and a recent slice.
 //! Includes hooks for real-time reputation updates when reviews are submitted.
 
+// Parts of this module are covered by unit tests but not yet called from a
+// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
+// binary without hiding dead code in test builds.
+#![cfg_attr(not(test), allow(dead_code))]
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -40,14 +45,6 @@ pub struct ReviewAggregation {
     pub average_rating: f64,
     pub star_counts: HashMap<u8, u32>, // star_level -> count
     pub recent_reviews: Vec<Review>,
-}
-
-/// Event for real-time reputation updates
-#[derive(Debug, Serialize, Deserialize)]
-pub struct CreatorReputationPayload {
-    pub creator_address: String,
-    pub new_review: Review,
-    pub updated_aggregation: ReviewAggregation,
 }
 
 // Global in-memory cache for development/testing
@@ -221,7 +218,7 @@ pub async fn recent_reviews(limit: u32, pool: Option<&PgPool>) -> Result<Vec<Rev
             .map_err(format_db_error)
     } else {
         let mut reviews = lock_review_cache(&REVIEW_CACHE).clone();
-        reviews.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        reviews.sort_by_key(|r| std::cmp::Reverse(r.created_at));
         reviews.truncate(limit as usize);
         Ok(reviews)
     }

@@ -11,6 +11,11 @@
 //! - Evaluation: Hit-Rate@K and Mean Reciprocal Rank helpers back the
 //!   offline quality gate ("beats random on fixture data").
 
+// Parts of this module are covered by unit tests but not yet called from a
+// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
+// binary without hiding dead code in test builds.
+#![cfg_attr(not(test), allow(dead_code))]
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -35,6 +40,7 @@ pub struct Item {
 
 /// A user's interaction history used to build their preference profile.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct UserHistory {
     /// User identifier.
     pub user_id: String,
@@ -46,16 +52,6 @@ pub struct UserHistory {
     pub ratings: HashMap<String, f64>,
 }
 
-impl Default for UserHistory {
-    fn default() -> Self {
-        UserHistory {
-            user_id: String::new(),
-            interacted_item_ids: Vec::new(),
-            interacted_skills: Vec::new(),
-            ratings: HashMap::new(),
-        }
-    }
-}
 
 /// A recommendation request: a user, their history, and the candidate pool.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -487,8 +483,7 @@ mod tests {
     #[test]
     fn update_params_replaces_model_state() {
         let model = SimpleMLModel::new(&[]);
-        let mut params = ModelParams::default();
-        params.bias = 5.0;
+        let params = ModelParams { bias: 5.0, ..Default::default() };
         model.update_params(params.clone());
         assert_eq!(model.current_params().bias, 5.0);
         // Saturating bias must push every score to ~1.0.

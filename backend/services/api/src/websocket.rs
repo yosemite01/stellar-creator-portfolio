@@ -71,7 +71,9 @@ pub struct WsHub {
     next_seq: Arc<AtomicU64>,
     dropped_messages: Arc<AtomicUsize>,
     resume_buffer: Arc<Mutex<Vec<SequencedMessage>>>,
+    #[allow(dead_code)] // read by publish(); no server-side publisher is wired yet
     resume_capacity: usize,
+    #[allow(dead_code)]
     outbound_capacity: usize,
 }
 
@@ -104,6 +106,7 @@ impl WsHub {
     /// Publish a message to all local subscribers, assigning the next sequence
     /// number. Returns the sequenced message so callers can forward it to Redis
     /// for cross-instance fanout.
+    #[allow(dead_code)] // hub fanout API; no publisher is wired yet
     pub fn publish(&self, payload: serde_json::Value) -> SequencedMessage {
         let seq = self.next_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let msg = SequencedMessage { seq, payload };
@@ -127,6 +130,7 @@ impl WsHub {
 
     /// Ingest a message received from another instance via Redis pub/sub.
     /// The remote sequence is preserved so resume semantics stay consistent.
+    #[allow(dead_code)] // hub fanout API; no publisher is wired yet
     pub fn ingest_remote(&self, msg: SequencedMessage) {
         self.next_seq.fetch_max(msg.seq, Ordering::SeqCst);
         {
@@ -170,6 +174,7 @@ impl WsHub {
         self.dropped_messages.load(Ordering::Relaxed)
     }
 
+    #[allow(dead_code)] // hub fanout API; no publisher is wired yet
     pub fn outbound_capacity(&self) -> usize {
         self.outbound_capacity
     }

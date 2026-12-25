@@ -9,8 +9,6 @@ use std::str::FromStr;
 use std::time::Duration;
 
 mod alerts;
-mod aggregation;
-mod analytics;
 mod auth;
 mod cqrs_read;
 mod cqrs_write;
@@ -22,16 +20,13 @@ mod event_indexer;
 mod metrics;
 mod ml;
 mod ml_handlers;
-mod muxed;
 mod reputation;
 mod upload;
-mod verification_rewards;
-mod webhooks;
 mod websocket;
 
 // Integration tests — compiled only when `--features integration` is passed.
 // See backend/services/api/src/integration_tests.rs for usage instructions.
-#[cfg(feature = "integration")]
+#[cfg(all(test, feature = "integration"))]
 mod integration_tests;
 
 pub const API_VERSION: &str = "1";
@@ -54,25 +49,6 @@ fn parse_u16_env_with_range(name: &str, default: u16, min: u16, max: u16) -> u16
     let parsed = raw.parse::<u16>().unwrap_or_else(|_| {
         panic!(
             "{} must be a valid unsigned 16-bit integer, got '{}'",
-            name, raw
-        )
-    });
-
-    if !(min..=max).contains(&parsed) {
-        panic!(
-            "{} must be between {} and {} (inclusive), got {}",
-            name, min, max, parsed
-        );
-    }
-
-    parsed
-}
-
-fn parse_u32_env_with_range(name: &str, default: u32, min: u32, max: u32) -> u32 {
-    let raw = std::env::var(name).unwrap_or_else(|_| default.to_string());
-    let parsed = raw.parse::<u32>().unwrap_or_else(|_| {
-        panic!(
-            "{} must be a valid unsigned 32-bit integer, got '{}'",
             name, raw
         )
     });

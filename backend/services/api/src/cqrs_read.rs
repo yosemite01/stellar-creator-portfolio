@@ -8,6 +8,11 @@
 //! Projections are updated by the `EventProjector` which subscribes to the
 //! event log (Kafka topic or in-process channel) and applies each event.
 
+// Parts of this module are covered by unit tests but not yet called from a
+// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
+// binary without hiding dead code in test builds.
+#![cfg_attr(not(test), allow(dead_code))]
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -218,9 +223,6 @@ pub fn project_event(store: &mut ReadStore, event: &DomainEvent) {
             rep.average_rating = (rep.average_rating * n + *rating as f64) / (n + 1.0);
             rep.total_reviews += 1;
         }
-
-        // Variants handled elsewhere or not yet projected.
-        _ => {}
     }
 }
 
@@ -236,7 +238,7 @@ impl ReadStore {
             .values()
             .filter(|b| b.status == "open")
             .collect();
-        result.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        result.sort_by_key(|b| std::cmp::Reverse(b.created_at));
         result
     }
 
@@ -258,7 +260,7 @@ impl ReadStore {
                         || sv.skill_tokens.to_lowercase().contains(&lower))
             })
             .collect();
-        results.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        results.sort_by_key(|b| std::cmp::Reverse(b.created_at));
         results
     }
 
@@ -360,7 +362,7 @@ mod tests {
             occurred_at: 1_600_000_200,
         });
 
-        assert!(store.bounties.get("b-missing").is_none());
+        assert!(!store.bounties.contains_key("b-missing"));
     }
 
     #[test]
@@ -394,7 +396,7 @@ mod tests {
             authorizer_id: "auth-1".to_string(),
             occurred_at: 1_600_000_000,
         });
-        assert!(store.escrows.get("e-missing").is_none());
+        assert!(!store.escrows.contains_key("e-missing"));
     }
 
     #[test]

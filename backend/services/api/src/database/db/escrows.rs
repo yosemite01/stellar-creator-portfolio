@@ -1,3 +1,7 @@
+// Parts of this module are covered by unit tests but not yet called from a
+// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
+// binary without hiding dead code in test builds.
+#![cfg_attr(not(test), allow(dead_code))]
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};

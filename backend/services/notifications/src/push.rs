@@ -13,6 +13,7 @@ impl PushProvider {
     }
 
     /// Create a PushProvider with an explicit app_id (useful for testing).
+    #[allow(dead_code)]
     pub fn with_app_id(app_id: Option<String>) -> Self {
         Self { app_id }
     }
@@ -60,6 +61,7 @@ impl PushProvider {
     }
 
     /// Send a push notification to multiple recipients.
+    #[allow(dead_code)]
     pub async fn send_batch(&self, recipients: &[&str], message: &str) -> Vec<Result<()>> {
         let mut results = Vec::with_capacity(recipients.len());
         for recipient in recipients {

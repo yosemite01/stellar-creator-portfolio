@@ -176,7 +176,7 @@ mod tests {
         };
 
         // Apply once
-        indexer.apply_to_read_store(&[record.clone()], &mut store);
+        indexer.apply_to_read_store(std::slice::from_ref(&record), &mut store);
         assert_eq!(store.bounties.len(), 1);
 
         // Apply again – idempotent, no duplicate

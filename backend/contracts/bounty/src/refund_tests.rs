@@ -15,7 +15,7 @@ struct MockEscrow;
 #[contractimpl]
 impl MockEscrow {
     pub fn deposit(env: Env, bounty_id: u64, payer: Address, _payee: Address, amount: i128, token: Address, _rc: ReleaseCondition) -> u64 {
-        token::Client::new(&env, &token).transfer(&payer, &env.current_contract_address(), &amount);
+        token::Client::new(&env, &token).transfer(&payer, env.current_contract_address(), &amount);
         env.storage().instance().set(&bounty_id, &(payer, token, amount, EscrowStatus::Active));
         bounty_id
     }

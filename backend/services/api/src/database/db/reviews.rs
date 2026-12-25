@@ -1,3 +1,7 @@
+// Parts of this module are covered by unit tests but not yet called from a
+// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
+// binary without hiding dead code in test builds.
+#![cfg_attr(not(test), allow(dead_code))]
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -140,20 +144,6 @@ pub fn paginate_reviews(reviews: Vec<Review>, pagination: &ReviewPagination) -> 
     let offset = pagination.offset.max(0) as usize;
     let limit = pagination.limit.max(0) as usize;
     reviews.into_iter().skip(offset).take(limit).collect()
-}
-
-/// Fetch every review from Postgres, newest first.
-pub async fn fetch_all_reviews_from_db(
-    pool: &sqlx::PgPool,
-) -> Result<Vec<Review>, sqlx::Error> {
-    sqlx::query_as::<_, ReviewRow>(
-        "SELECT id::text, bounty_id, creator_id, rating, title, body, reviewer_name, \
-         to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at \
-         FROM reviews ORDER BY created_at DESC",
-    )
-    .fetch_all(pool)
-    .await
-    .map(|rows| rows.into_iter().map(Review::from).collect())
 }
 
 /// Fetch a creator's reviews from Postgres with rating/date filters and
@@ -365,7 +355,7 @@ mod tests {
         };
         let filtered = filter_reviews(reviews, &filters);
         assert_eq!(filtered.len(), 2);
-        assert!(filtered.iter().all(|r| r.created_at >= "2026-01-12T00:00:00Z".to_string()));
+        assert!(filtered.iter().all(|r| r.created_at.as_str() >= "2026-01-12T00:00:00Z"));
     }
 
     #[test]

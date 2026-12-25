@@ -181,7 +181,8 @@ async fn handle_upload(
         }
     }
 
-    while let Some(item) = payload.next().await {
+    // Only the first multipart field is stored; one file per request.
+    if let Some(item) = payload.next().await {
         let mut field = match item {
             Ok(f) => f,
             Err(e) => {

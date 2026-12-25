@@ -206,7 +206,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["userId"], "test_user");
         assert!(json["recommendations"].is_array());
-        assert!(json["recommendations"].as_array().unwrap().len() > 0);
+        assert!(!json["recommendations"].as_array().unwrap().is_empty());
     }
 
     #[actix_web::test]

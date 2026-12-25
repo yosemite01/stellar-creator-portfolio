@@ -18,6 +18,7 @@ pub struct Notification {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[allow(dead_code)] // used by dispatch_with_preferences (#1758); no preference store yet
 pub struct UserNotificationPreferences {
     pub user_id: String,
     pub email_enabled: bool,
@@ -53,6 +54,7 @@ pub enum NotificationError {
     #[allow(dead_code)] // reserved for future rate-limiting support
     RateLimited,
     #[error("Notification opted out by user preference for channel {channel:?}")]
+    #[allow(dead_code)]
     PreferenceOptOut { channel: NotificationChannel },
     #[error("Invalid recipient: {0}")]
     InvalidRecipient(String),

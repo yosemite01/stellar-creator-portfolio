@@ -229,7 +229,7 @@ impl StellarInsights {
         let token_addr = Self::get_platform_token(&env)?;
         token::Client::new(&env, &token_addr).transfer(
             &challenger,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &deposit,
         );
         Self::adjust_bonds(&env, deposit)?;

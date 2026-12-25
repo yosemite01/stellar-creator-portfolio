@@ -22,8 +22,10 @@ pub struct AccessClaims {
     // Additional claims from NextAuth
     pub id: String,
     pub role: String,
-    pub emailVerified: Option<String>,
-    pub onboardingCompleted: bool,
+    #[serde(rename = "emailVerified")]
+    pub email_verified: Option<String>,
+    #[serde(rename = "onboardingCompleted")]
+    pub onboarding_completed: bool,
 }
 
 pub fn hash_refresh_token(token: &str) -> Vec<u8> {
@@ -37,6 +39,7 @@ pub fn generate_refresh_token() -> String {
 }
 
 /// Sign an access token using RSA private key
+#[allow(clippy::too_many_arguments)]
 pub fn sign_access_token(
     user_id: &str,
     family_id: Uuid,
@@ -57,8 +60,8 @@ pub fn sign_access_token(
         iat: now.timestamp(),
         id: user_id.to_string(),
         role: role.to_string(),
-        emailVerified: email_verified,
-        onboardingCompleted: onboarding_completed,
+        email_verified,
+        onboarding_completed,
     };
     
     let private_key = EncodingKey::from_rsa_pem(private_key_pem.as_bytes())?;
@@ -88,8 +91,8 @@ pub fn sign_access_token_hs256(
         iat: now.timestamp(),
         id: user_id.to_string(),
         role: "user".to_string(),
-        emailVerified: None,
-        onboardingCompleted: false,
+        email_verified: None,
+        onboarding_completed: false,
     };
     encode(&Header::default(), &claims, &EncodingKey::from_secret(secret.as_bytes())?)
 }
@@ -125,7 +128,7 @@ pub async fn verify_access_token_from_jwks(
 ) -> Result<AccessClaims, TokenError> {
     // Fetch JWKS
     let client = reqwest::Client::new();
-    let jwks: JWKS = match client.get(jwks_url).send().await {
+    let jwks: Jwks = match client.get(jwks_url).send().await {
         Ok(resp) => match resp.json().await {
             Ok(jwks) => jwks,
             Err(e) => return Err(TokenError::Jwks(format!("Failed to fetch JWKS: {}", e))),
@@ -169,13 +172,13 @@ pub async fn verify_access_token_from_jwks(
 
 /// JWKS structure
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct JWKS {
-    pub keys: Vec<JWK>,
+pub struct Jwks {
+    pub keys: Vec<Jwk>,
 }
 
 /// JWK structure
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct JWK {
+pub struct Jwk {
     pub kty: String,
     #[serde(rename = "use")]
     pub use_: String,
@@ -189,7 +192,7 @@ pub struct JWK {
 /// Replaces a hand-rolled "PEM" that pasted the modulus after a fixed DER
 /// prefix and ignored the exponent entirely, so it never parsed and JWKS
 /// verification always failed.
-fn jwk_to_decoding_key(jwk: &JWK) -> Result<DecodingKey, TokenError> {
+fn jwk_to_decoding_key(jwk: &Jwk) -> Result<DecodingKey, TokenError> {
     if jwk.kty != "RSA" {
         return Err(TokenError::Jwt(format!("Unsupported key type: {}", jwk.kty)));
     }
@@ -342,7 +345,7 @@ mod tests {
     #[test]
     fn hs256_token_is_rejected_by_rs256_verification() {
         let token = sign_access_token_hs256("u1", Uuid::new_v4(), "secret", Duration::minutes(5)).unwrap();
-        let jwk = JWK {
+        let jwk = Jwk {
             kty: "RSA".into(),
             use_: "sig".into(),
             kid: "k".into(),
@@ -356,7 +359,7 @@ mod tests {
 
     #[test]
     fn non_rsa_jwk_is_rejected() {
-        let jwk = JWK { kty: "EC".into(), use_: "sig".into(), kid: "k".into(), n: String::new(), e: String::new() };
+        let jwk = Jwk { kty: "EC".into(), use_: "sig".into(), kid: "k".into(), n: String::new(), e: String::new() };
         assert!(jwk_to_decoding_key(&jwk).is_err());
     }
 

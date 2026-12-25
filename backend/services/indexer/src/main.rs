@@ -1276,7 +1276,7 @@ async fn main() -> Result<()> {
 /// - Computes and exposes indexing lag.
 /// - Persists the new cursor and ledger hashes so a crash resumes exactly
 ///   where processing stopped, without dropping or duplicating events.
-pub async fn run_indexer_loop(
+pub(crate) async fn run_indexer_loop(
     pool: &PgPool,
     client: &reqwest::Client,
     cfg: &Config,
@@ -1782,7 +1782,7 @@ mod tests {
         let now = 1_000i64;
         let ttl = 30i64;
 
-        let mut try_take = |candidate: &str, lease: &mut Option<(String, i64)>| -> bool {
+        let try_take = |candidate: &str, lease: &mut Option<(String, i64)>| -> bool {
             let (holder, expires_at) = match lease.clone() {
                 Some((h, e)) => (Some(h), Some(e)),
                 None => (None, None),

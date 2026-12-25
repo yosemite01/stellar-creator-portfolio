@@ -719,7 +719,7 @@ fn resolve_fresh(env: &Env) -> Result<(PriceData, bool), OracleError> {
 fn latest_known(env: &Env) -> Option<PriceData> {
     let mut best: Option<PriceData> = last_price(env);
     let mut consider = |p: PriceData| {
-        if best.as_ref().map_or(true, |b| p.timestamp > b.timestamp) {
+        if best.as_ref().is_none_or(|b| p.timestamp > b.timestamp) {
             best = Some(p);
         }
     };
