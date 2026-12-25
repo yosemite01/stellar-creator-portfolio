@@ -20,7 +20,7 @@ there is no separate react-navigation tree.
 | `/biometric-auth` | `app/(app)/biometric-auth.tsx` | Biometric unlock |
 
 The root layout (`app/_layout.tsx`) provides preferences, theme, network/offline
-queue and toasts. The `(app)` layout adds the shared header, WatermelonDB sync
+queue and toasts. The `(app)` layout adds the shared header and the WatermelonDB sync
 status (30 s sync). Home links to every screen above.
 
 Route strings live in `src/constants/routes.ts`; `src/__tests__/routes.test.ts`

@@ -148,8 +148,10 @@ unmatched-route error. But its `onAuthComplete(publicKey)` callback only navigat
 
 The hand-written Signal-protocol layer never compiled against
 `@signalapp/libsignal-client` and was deleted with the dependency. Mobile messaging
-now goes through the web app's `/api/messages`, like the web chat. End-to-end
-encryption would need a fresh design (server-issued sender certificates).
+now goes through the web app's `/api/messages` in the web client's format
+(AES-256-GCM keyed from the thread, so transport obfuscation, not true end-to-end
+encryption; a 200-character preview is stored in clear). Real E2E would need a
+fresh design for both clients.
 
 ## mobile/src/ota/ (removed December 2026)
 
