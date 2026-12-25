@@ -70,8 +70,12 @@ while IFS= read -r line; do
   ARTIFACT_PATH="${line##* }"
 
   # Resolve relative paths (entries may be "artifacts/foo.wasm" or ".next/BUILD_ID")
+  # Bare names ("bounty.wasm", as build-reproducible.sh writes them) live in
+  # the artifacts directory.
   if [[ "$ARTIFACT_PATH" == /* ]]; then
     FULL_PATH="$ARTIFACT_PATH"
+  elif [[ "$ARTIFACT_PATH" != */* ]]; then
+    FULL_PATH="$ARTIFACTS_DIR/$ARTIFACT_PATH"
   else
     FULL_PATH="$REPO_ROOT/$ARTIFACT_PATH"
   fi
