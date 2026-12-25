@@ -74,3 +74,5 @@ One line per half-built feature: kept+wired / deleted, and why.
 - Rust API test-only helpers (reputation scoring and cache, ML evaluation metrics, CQRS command side, mock DB helpers): kept. They are unit-tested but not routed yet, so the modules allow dead code outside `cfg(test)` only. Wiring them into routes is a product decision.
 - WsHub publish/ingest_remote and the unrecorded BusinessMetrics series: kept and marked `allow(dead_code)`. Nothing publishes to the websocket hub yet, so it needs a publisher (for example the event indexer) before it is useful.
 - notifications preference-aware dispatch (#1758): kept and marked `allow(dead_code)`. It is tested, but the service has no preference store yet.
+- UX: /privacy and /terms: kept+wired (footer Legal column). They are generic draft templates, marked on the page as pending legal review. Do not treat them as final terms.
+- UX: raw `<button>`s: 26 action and icon buttons now use components/ui/button. Selectable cards, filter chips, tab pills, list rows and toggles stay raw, because the Button primitive does not cover those patterns.
