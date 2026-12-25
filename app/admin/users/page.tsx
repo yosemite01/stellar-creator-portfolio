@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Search, UserCheck, UserX, Trash2,
+  Search, UserCheck, UserX, Trash2, FlagOff,
 } from 'lucide-react';
 import {
   changeUserRole,
@@ -27,6 +27,8 @@ interface AdminUser {
   email: string;
   role: string;
   status: string;
+  /** Moderation removed content they own; kept off the leaderboard. */
+  flagged: boolean;
   joinedAt: string;
   bounties: number;
 }
@@ -89,6 +91,25 @@ export default function AdminUsersPage() {
       await loadUsers();
     } catch (error) {
       notify(`Error: ${error instanceof Error ? error.message : 'Failed to activate user'}`);
+    }
+  }
+
+  async function handleUnflagUser(user: AdminUser) {
+    if (!confirm(`Clear the moderation flag on ${user.name}? They will appear on the leaderboard again.`)) return;
+    try {
+      await performStepUp('ACCOUNT_SUSPENSION');
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}/unflag`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? 'Failed to clear flag');
+      }
+      notify(`${user.name} unflagged.`);
+      await loadUsers();
+    } catch (error) {
+      notify(`Error: ${error instanceof Error ? error.message : 'Failed to clear flag'}`);
     }
   }
 
@@ -272,7 +293,14 @@ export default function AdminUsersPage() {
                         </select>
                       </td>
                       <td className="px-4 py-3">
-                        <StatusBadge status={user.status} />
+                        <div className="flex items-center gap-1.5">
+                          <StatusBadge status={user.status} />
+                          {user.flagged && (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-600" title="Moderation removed content this user owns; hidden from the leaderboard">
+                              Flagged
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
                         {new Date(user.joinedAt).toLocaleDateString()}
@@ -287,6 +315,11 @@ export default function AdminUsersPage() {
                           ) : (
                             <Button size="sm" variant="ghost" onClick={() => handleSuspendUser(user)} aria-label={`Suspend ${user.name}`}>
                               <UserX size={14} />
+                            </Button>
+                          )}
+                          {user.flagged && (
+                            <Button size="sm" variant="ghost" onClick={() => handleUnflagUser(user)} aria-label={`Clear flag on ${user.name}`}>
+                              <FlagOff size={14} />
                             </Button>
                           )}
                           <Button size="sm" variant="ghost" onClick={() => handleDeleteUser(user)} aria-label={`Delete ${user.name}`}>

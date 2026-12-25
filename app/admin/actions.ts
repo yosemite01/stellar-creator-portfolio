@@ -213,6 +213,7 @@ export async function getUsersSummary(
       role: true,
       createdAt: true,
       suspendedAt: true,
+      flaggedAt: true,
       creatorProfile: {
         select: {
           completedProjects: true,
@@ -250,6 +251,7 @@ export async function getUsersSummary(
     email: user.email || '',
     role: user.role,
     status: user.suspendedAt ? 'suspended' : 'active',
+    flagged: user.flaggedAt !== null,
     joinedAt: user.createdAt.toISOString().split('T')[0],
     bounties: user.creatorProfile?.completedProjects || 0,
     reports: reportMap.get(user.id) ?? 0,
