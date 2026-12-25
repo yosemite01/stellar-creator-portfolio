@@ -35,6 +35,9 @@ concurrency:
   group: ota-release-${{ github.event_name == 'release' && 'production' || 'staging' }}
   cancel-in-progress: false   # never cancel a release mid-flight
 
+permissions:
+  contents: read
+
 jobs:
   build-and-publish:
     name: Build → Diff → Encrypt → Publish

@@ -23,6 +23,9 @@ env:
   MAINNET_RPC_URL_SECONDARY: https://mainnet.stellar.validationcloud.io/v1/soroban/rpc
   MAINNET_PASSPHRASE: "Public Global Stellar Network ; September 2015"
 
+permissions:
+  contents: read
+
 jobs:
   validate-release:
     name: Validate Release Tag

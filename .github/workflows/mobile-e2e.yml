@@ -34,6 +34,9 @@ concurrency:
   group: mobile-e2e-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   android:
     name: Android emulator

@@ -21,6 +21,9 @@ concurrency:
   group: nightly-tier-upgrade
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   tier-upgrade:
     name: Upgrade creator verification tiers
