@@ -36,6 +36,7 @@ describe('moderation (Postgres)', () => {
       data: { creatorId: owner.id, title: 'Send 10 XLM to unlock', description: 'd', budget: 1, deadline: new Date(Date.now() + 86_400_000) },
     });
     const thread = await db.thread.create({ data: {} }).catch(() => null);
+    let messageId: string | null = null;
 
     await createReport(db, r1, { targetType: 'bounty', targetId: bounty.id, reason: 'scam' });
     await createReport(db, r2, { targetType: 'bounty', targetId: bounty.id, reason: 'spam' });
@@ -49,6 +50,7 @@ describe('moderation (Postgres)', () => {
       });
       await expect(createReport(db, outsider, { targetType: 'message', targetId: msg.id, reason: 'spam' })).rejects.toMatchObject({ status: 403 });
       await createReport(db, r1, { targetType: 'message', targetId: msg.id, reason: 'spam' });
+      messageId = msg.id;
     }
 
     const queue = await getModerationQueue(db, { status: 'open' });
@@ -70,5 +72,12 @@ describe('moderation (Postgres)', () => {
     expect(closed.items.find((i) => i.targetId === bounty.id)?.reports[0]).toMatchObject({ action: 'suspend_owner' });
     const audit = await db.auditLog.findFirst({ where: { resource: 'moderation', resourceId: `bounty:${bounty.id}` } });
     expect(audit?.entryHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // Removing reported content flags its owner (leaderboard anti-gaming).
+    if (messageId) {
+      expect((await db.user.findUnique({ where: { id: owner.id } }))?.flaggedAt).toBeNull();
+      await resolveReports(db, admin, { targetType: 'message', targetId: messageId, action: 'remove', note: 'spam' });
+      expect((await db.user.findUnique({ where: { id: owner.id } }))?.flaggedAt).not.toBeNull();
+    }
   });
 });

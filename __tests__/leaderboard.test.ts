@@ -21,11 +21,11 @@ function makeDb(rows: unknown[] = []) {
 describe('leaderboard anti-gaming and caching (#1991)', () => {
   beforeEach(() => mockRevalidateTag.mockReset());
 
-  it('excludes suspended accounts in the query', async () => {
+  it('excludes suspended and flagged accounts in the query', async () => {
     const { db, findMany } = makeDb();
     await getLeaderboard(db);
     const where = findMany.mock.calls[0][0].where;
-    expect(where.user).toMatchObject({ is: { suspendedAt: null } });
+    expect(where.user).toMatchObject({ is: { suspendedAt: null, flaggedAt: null } });
     expect(where.tier).toEqual({ not: 'new' });
   });
 

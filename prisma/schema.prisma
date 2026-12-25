@@ -67,6 +67,9 @@ model User {
   /// Set while an admin suspension is in force; null for active accounts.
   suspendedAt         DateTime? @db.Timestamptz
   suspensionReason    String?
+  /// Set when moderation removes content this user owns (a confirmed
+  /// violation). Flagged accounts are kept off the public leaderboard.
+  flaggedAt           DateTime? @db.Timestamptz
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   
@@ -115,6 +118,7 @@ model User {
 
   @@index([email])
   @@index([suspendedAt])
+  @@index([flaggedAt])
 }
 
 model VerificationToken {

@@ -208,6 +208,14 @@ export async function resolveReports(
         });
       }
     }
+    // Removal confirms a violation: flag the owner so they drop off the
+    // public leaderboard. The first flag time is kept.
+    if (action === 'remove' && target?.ownerId) {
+      await tx.user.updateMany({
+        where: { id: target.ownerId, flaggedAt: null },
+        data: { flaggedAt: new Date() },
+      });
+    }
     if (action === 'suspend_owner' && target) {
       const owner = await tx.user.findUnique({ where: { id: target.ownerId }, select: { role: true } });
       if (owner?.role === 'ADMIN') throw new HttpError(400, 'Admins cannot be suspended from the moderation queue');

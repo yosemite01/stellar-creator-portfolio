@@ -200,7 +200,7 @@ export async function refreshAllReputations(db: Db, batchSize = 100) {
 /**
  * Highest-scoring creators from the stored snapshots.
  *
- * Anti-gaming: suspended accounts are excluded. Ties are broken
+ * Anti-gaming: suspended and flagged accounts are excluded. Ties are broken
  * deterministically by completed bounties, then review count, then userId so
  * the ordering is stable across requests and cache entries.
  *
@@ -219,11 +219,12 @@ export async function getLeaderboard(
       const rows = await db.creatorReputation.findMany({
         where: {
           tier: { not: 'new' },
-          // `User` has no `flaggedAt` column (it was never migrated), so the
-          // anti-gaming filter is suspension; to-one relation filters need `is`.
+          // Anti-gaming: suspended and moderation-flagged accounts are
+          // excluded. To-one relation filters need `is`.
           user: {
             is: {
               suspendedAt: null,
+              flaggedAt: null,
               creatorProfile: discipline ? { is: { discipline } } : { isNot: null },
             },
           },
