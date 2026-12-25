@@ -1,3 +1,0 @@
-// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
-
-exports[`pdf-receipt matches the receipt snapshot 1`] = `"<deterministic-pdf-base64>"`;

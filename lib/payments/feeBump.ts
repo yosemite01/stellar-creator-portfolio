@@ -262,8 +262,8 @@ export async function sponsorTransaction(
   }
 
   return {
-    hash: body.hash ?? feeBump.hash().toString('hex'),
-    innerHash: feeBump.innerTransaction.hash().toString('hex'),
+    hash: body.hash ?? Buffer.from(feeBump.hash()).toString('hex'),
+    innerHash: Buffer.from(feeBump.innerTransaction.hash()).toString('hex'),
     ledger: Number(body.ledger ?? 0),
     feeCharged: body.fee_charged ?? feeBump.fee,
   };

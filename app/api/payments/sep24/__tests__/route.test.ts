@@ -11,6 +11,23 @@ vi.mock('@/lib/stellar/sep24-service', () => ({
   createSep24Transaction: vi.fn(),
 }));
 
+const MOCK_TRANSFER_SERVER = vi.hoisted(() => 'https://testanchor.stellar.org/sep24');
+
+vi.mock('@/lib/stellar/sep24', () => ({
+  discoverTransferServer: vi.fn().mockResolvedValue(MOCK_TRANSFER_SERVER),
+  startInteractiveFlow: vi.fn().mockResolvedValue({
+    id: 'anchor-tx-123',
+    url: 'https://anchor.example.com/interactive?tx=123',
+    type: 'interactive_customer_info_needed',
+  }),
+  Sep24Error: class Sep24Error extends Error {
+    constructor(message: string, status?: number) {
+      super(message);
+      this.name = 'Sep24Error';
+    }
+  },
+}));
+
 import { getServerSession } from 'next-auth';
 
 describe('POST /api/payments/sep24', () => {
@@ -82,22 +99,7 @@ describe('POST /api/payments/sep24', () => {
     process.env.SEP24_ANCHOR_DOMAIN = 'testanchor.stellar.org';
     process.env.SEP24_AUTH_TOKEN = 'mock-jwt';
 
-    const mockTransferServer = 'https://testanchor.stellar.org/sep24';
     
-    vi.mock('@/lib/stellar/sep24', () => ({
-      discoverTransferServer: vi.fn().mockResolvedValue(mockTransferServer),
-      startInteractiveFlow: vi.fn().mockResolvedValue({
-        id: 'anchor-tx-123',
-        url: 'https://anchor.example.com/interactive?tx=123',
-        type: 'interactive_customer_info_needed',
-      }),
-      Sep24Error: class Sep24Error extends Error {
-        constructor(message: string, status?: number) {
-          super(message);
-          this.name = 'Sep24Error';
-        }
-      },
-    }));
 
     (createSep24Transaction as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: 'db-tx-456',
@@ -129,7 +131,7 @@ describe('POST /api/payments/sep24', () => {
       expect.objectContaining({
         userId: 'user-1',
         anchorId: 'anchor-tx-123',
-        transferServer: mockTransferServer,
+        transferServer: MOCK_TRANSFER_SERVER,
         kind: 'deposit',
         assetCode: 'USDC',
       }),

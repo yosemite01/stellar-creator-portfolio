@@ -1,50 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { formatReceiptDate, generatePdfReceipt, type PdfReceiptInput } from '@/lib/payouts/pdf-receipt';
+import {
+  generateReceiptPdf,
+  signReceipt,
+  verifyReceiptSignature,
+} from '@/lib/payouts/pdf-receipt';
+import type { PayoutReceipt } from '@/lib/payouts/types';
 
-const baseInput: PdfReceiptInput = {
-  receiptId: 'rcpt_0001',
-  issuedAt: new Date('2024-01-15T12:34:56.000Z'),
-  payerName: 'Alice Payer',
-  payeeName: 'Bob Payee',
+const receipt: PayoutReceipt = {
+  receiptNumber: 'RCPT-0001',
+  payoutId: 'payout_1',
+  issuedAt: '2024-01-15T12:34:56.000Z',
+  freelancer: { userId: 'u_free', name: 'Bob Payee', stellarAddress: 'GABC' },
+  client: { userId: 'u_client', name: 'Alice Payer' },
+  bounty: { id: 'b_1', title: 'Design work' },
+  payoutType: 'on-chain',
   currency: 'USDC',
-  lineItems: [
-    { description: 'Design work', quantity: 2, unitAmount: 50, amount: 100 },
-    { description: 'Review', quantity: 1, unitAmount: 25, amount: 25 },
-  ],
-  subtotal: 125,
-  fees: 1.5,
-  total: 126.5,
-  txHash: '0xabc123def4567890abc123def4567890abc123def4567890abc123def4567890',
-  network: 'Stellar Testnet',
-  memo: 'Invoice #42',
+  feeBreakdown: {
+    grossAmount: 125,
+    platformFeeRate: 0.1,
+    platformFeeAmount: 12.5,
+    netPayoutAmount: 112.5,
+    currency: 'USDC',
+  },
+  stellarTxHash: 'abc123def4567890abc123def4567890abc123def4567890abc123def4567890',
+  status: 'completed',
+  notes: '',
 };
 
-describe('pdf-receipt', () => {
-  it('formats dates deterministically in UTC', () => {
-    expect(formatReceiptDate('2024-01-15T12:34:56.000Z')).toBe('2024-01-15 12:34:56 UTC');
-    expect(formatReceiptDate(new Date('2024-01-15T12:34:56.000Z'))).toBe('2024-01-15 12:34:56 UTC');
+const text = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1');
+
+describe('pdf-receipt (#1964)', () => {
+  it('produces identical bytes for identical input', () => {
+    expect(Buffer.from(generateReceiptPdf(receipt)).equals(Buffer.from(generateReceiptPdf(receipt)))).toBe(true);
   });
 
-  it('throws on invalid dates', () => {
-    expect(() => formatReceiptDate('not-a-date')).toThrow(/Invalid receipt date/);
+  it('formats the issue date in UTC without milliseconds', () => {
+    expect(text(generateReceiptPdf(receipt))).toContain('Issue Date: 2024-01-15T12:34:56Z');
   });
 
-  it('produces deterministic output for identical input', async () => {
-    const first = await generatePdfReceipt(baseInput);
-    const second = await generatePdfReceipt(baseInput);
-    expect(first.equals(second)).toBe(true);
+  it('includes the transaction hash and the fee breakdown', () => {
+    const pdf = text(generateReceiptPdf(receipt));
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdf).toContain(receipt.stellarTxHash);
+    expect(pdf).toContain('Platform Fee Deducted: -12.50 USDC');
   });
 
-  it('matches the receipt snapshot', async () => {
-    const pdf = await generatePdfReceipt(baseInput);
-    expect(pdf.toString('base64')).toMatchSnapshot();
-  });
-
-  it('includes transaction hash and fees in the rendered text', async () => {
-    const pdf = await generatePdfReceipt(baseInput);
-    const text = pdf.toString('latin1');
-    expect(text).toContain(baseInput.txHash);
-    expect(text).toContain('Fees');
-    expect(text).toContain('1.50 USDC');
+  it('embeds a signature that verifies and rejects tampering', () => {
+    const signature = signReceipt(receipt);
+    expect(text(generateReceiptPdf(receipt))).toContain(signature);
+    expect(verifyReceiptSignature(receipt, signature)).toBe(true);
+    expect(
+      verifyReceiptSignature(
+        { ...receipt, feeBreakdown: { ...receipt.feeBreakdown, netPayoutAmount: 999 } },
+        signature,
+      ),
+    ).toBe(false);
   });
 });

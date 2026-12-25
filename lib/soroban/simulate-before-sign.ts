@@ -135,7 +135,7 @@ function buildSimulationEnvelope(
   });
 
   const scArgs = params.args.map((arg) => {
-    if (arg instanceof StellarSdk.xdr.ScVal) return arg;
+    if (StellarSdk.xdr.ScVal.is(arg)) return arg;
     return StellarSdk.nativeToScVal(arg);
   });
 

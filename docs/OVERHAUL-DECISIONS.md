@@ -40,3 +40,8 @@ One line per half-built feature: kept+wired / deleted, and why.
 - Mobile multi-sig approvals (/multisig): deleted. The tasks were hard-coded locally and approvals never reached a backend.
 - Mobile Maestro payment-complete flow: deleted, and removed from mobile-e2e.yml. It targeted a payment-complete route that never existed.
 - Mobile E2E messaging (src/messaging, @signalapp/libsignal-client): kept, unresolved. It accounts for all 23 remaining tsc errors (API drift). libsignal-client is a Node native addon, and the backend has no /api/users/:id/key-bundle endpoint, so sending a message cannot succeed in the app. Replacing it, for example by sending plaintext via POST /api/messages, changes the privacy model. That is a product decision.
+- Payments idempotency and SEP-24 form schema (#1962): #2053 replaced the Redis-backed `getCachedResponse`/`cacheResponse` (used by /api/payments) and the `paymentFlowSchema` (used by the SEP-24 form and route) with an unused in-memory `withIdempotency`/`runPaymentFlow`. Restored both. `generateIdempotencyKey` (#2000) moved to the client-safe `lib/payments/idempotency-key.ts` so the escrow button no longer bundles Redis.
+- /api/payments: unauthenticated or forbidden callers now get 401/403. Before, `requireAuth` threw an unhandled 500.
+- Sponsor policy and fee-bump (#1961): kept. Ported to stellar-sdk 17 XDR (`func.type`/`invokeContract`, `Buffer.from(hash())`). Renamed the test reset helper to `resetSponsorPolicy`, the name its tests import.
+- PDF receipts (#1964): kept. Rewrote the test against the real `generateReceiptPdf`/`signReceipt` and removed the placeholder snapshot.
+- Channel-account tests: ported from jest to vitest.

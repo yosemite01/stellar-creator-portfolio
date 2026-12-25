@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { LiveRegion } from '@/lib/accessibility';
 import { releaseEscrow, ApiClientError } from '@/lib/api-client';
-import { generateIdempotencyKey } from '@/lib/payments/idempotency';
+import { generateIdempotencyKey } from '@/lib/payments/idempotency-key';
 import { getExplorerTxUrl, type StellarNetwork } from '@/lib/stellar/explorer';
 import { CheckCircle, Loader2, ExternalLink } from 'lucide-react';
 

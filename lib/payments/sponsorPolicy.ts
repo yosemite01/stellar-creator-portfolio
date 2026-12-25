@@ -109,8 +109,8 @@ export function assertAllowedOperations(tx: Transaction): void {
   for (const op of tx.operations) {
     if (op.type === 'invokeHostFunction') {
       // Only calls into our own contracts; wasm uploads and contract creation are never sponsored.
-      if (op.func.switch().name === 'hostFunctionTypeInvokeContract') {
-        const target = Address.fromScAddress(op.func.invokeContract().contractAddress()).toString();
+      if (op.func.type === 'hostFunctionTypeInvokeContract') {
+        const target = Address.fromScAddress(op.func.invokeContract.contractAddress).toString();
         if (contracts.has(target)) continue;
       }
       throw new SponsorError('Contract call is not eligible for sponsorship', 403);
@@ -225,17 +225,17 @@ export async function authorizeSponsorship(
   assertAllowedOperations(inner);
   await assertFeeAccountFunded();
   // Charge the most the platform can be billed for this envelope.
-  reserveSponsorBudget(userId, inner.hash().toString('hex'), BigInt(feeBump.fee));
+  reserveSponsorBudget(userId, Buffer.from(inner.hash()).toString('hex'), BigInt(feeBump.fee));
 }
 
 /** The failover relay follows the same operation and budget rules as the primary. */
 export function authorizeFallback(userId: string, inner: Transaction): void {
   assertAllowedOperations(inner);
-  reserveSponsorBudget(userId, inner.hash().toString('hex'), BigInt(inner.fee));
+  reserveSponsorBudget(userId, Buffer.from(inner.hash()).toString('hex'), BigInt(inner.fee));
 }
 
 /** Test helper: reset usage and the cached fee account balance. */
-export function resetSponsorPolicyForTests(): void {
+export function resetSponsorPolicy(): void {
   usage.clear();
   balanceCache = null;
 }

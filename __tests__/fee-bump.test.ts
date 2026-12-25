@@ -64,7 +64,7 @@ describe('buildFeeBump', () => {
     expect(bump.feeSource).toBe(feeKp.publicKey());
     // The platform signature must be present on the outer envelope.
     const hash = bump.hash();
-    const verified = bump.signatures.some((sig) => feeKp.verify(hash, sig.signature()));
+    const verified = bump.signatures.some((sig) => feeKp.verify(Buffer.from(hash), Buffer.from(sig.signature.toBytes())));
     expect(verified).toBe(true);
   });
 

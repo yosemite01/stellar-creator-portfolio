@@ -1,16 +1,17 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ChannelAccountPool, BalanceAlert } from '../lib/soroban/channel-accounts';
 import { Keypair } from '@stellar/stellar-sdk';
 
 // Mock Horizon server
-jest.mock('@stellar/stellar-sdk', () => {
-  const actual = jest.requireActual('@stellar/stellar-sdk');
+vi.mock('@stellar/stellar-sdk', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@stellar/stellar-sdk')>();
   return {
     ...actual,
     Horizon: {
-      Server: jest.fn().mockImplementation(() => ({
-        loadAccount: jest.fn(),
-        submitTransaction: jest.fn(),
-      })),
+      // Vitest 4 needs a constructible implementation (not an arrow fn).
+      Server: vi.fn().mockImplementation(function () {
+        return { loadAccount: vi.fn(), submitTransaction: vi.fn() };
+      }),
     },
   };
 });
@@ -38,9 +39,9 @@ describe('ChannelAccountPool', () => {
     pool.onAlert((a) => alerts.push(a));
 
     // Mock fetchBalance to return low balance
-    jest.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
+    vi.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
     // Mock sendPayment via private method access
-    (pool as any).sendPayment = jest.fn().mockResolvedValue(undefined);
+    (pool as any).sendPayment = vi.fn().mockResolvedValue(undefined);
 
     await pool.monitorAndTopUp();
 
@@ -54,8 +55,8 @@ describe('ChannelAccountPool', () => {
     const pool = new ChannelAccountPool(baseConfig);
     pool.addAccount(channelKeypair.secret());
 
-    jest.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
-    const sendPaymentSpy = jest.fn().mockResolvedValue(undefined);
+    vi.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
+    const sendPaymentSpy = vi.fn().mockResolvedValue(undefined);
     (pool as any).sendPayment = sendPaymentSpy;
 
     const results = await pool.monitorAndTopUp();
@@ -73,8 +74,8 @@ describe('ChannelAccountPool', () => {
     });
     pool.addAccount(channelKeypair.secret());
 
-    jest.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
-    const sendPaymentSpy = jest.fn().mockResolvedValue(undefined);
+    vi.spyOn(pool, 'fetchBalance').mockResolvedValue(500_000);
+    const sendPaymentSpy = vi.fn().mockResolvedValue(undefined);
     (pool as any).sendPayment = sendPaymentSpy;
 
     const results = await pool.monitorAndTopUp();
@@ -86,8 +87,8 @@ describe('ChannelAccountPool', () => {
     const pool = new ChannelAccountPool(baseConfig);
     pool.addAccount(channelKeypair.secret());
 
-    jest.spyOn(pool, 'fetchBalance').mockResolvedValue(2_000_000);
-    const sendPaymentSpy = jest.fn().mockResolvedValue(undefined);
+    vi.spyOn(pool, 'fetchBalance').mockResolvedValue(2_000_000);
+    const sendPaymentSpy = vi.fn().mockResolvedValue(undefined);
     (pool as any).sendPayment = sendPaymentSpy;
 
     const results = await pool.monitorAndTopUp();

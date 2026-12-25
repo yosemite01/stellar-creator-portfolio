@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { requireAuth, requireRole, requireOwnerOrAdmin } from '@/server/services/authorization'
+import {
+  requireAuth,
+  requireRole,
+  requireOwnerOrAdmin,
+  NotAuthenticatedError,
+  ForbiddenError,
+} from '@/server/services/authorization'
 import { getStripe, isStripeConfigured } from '@/lib/payments/stripe'
 import {
   createEscrow,
@@ -17,7 +23,7 @@ import { getCachedResponse, cacheResponse } from '@/lib/payments/idempotency'
 
 export const runtime = 'nodejs'
 
-export async function GET() {
+async function handleGet() {
   const session = await getServerSession(authOptions)
   const user = requireAuth({ user: session?.user })
 
@@ -28,7 +34,7 @@ export async function GET() {
   })
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const session = await getServerSession(authOptions)
   const user = requireAuth({ user: session?.user })
 
@@ -221,3 +227,23 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ error: 'Unsupported' }, { status: 400 })
 }
+
+/** Map authorization failures to 401/403 instead of an unhandled 500. */
+function withAuthErrors<A extends unknown[]>(handler: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      return await handler(...args)
+    } catch (err) {
+      if (err instanceof NotAuthenticatedError) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+      if (err instanceof ForbiddenError) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      }
+      throw err
+    }
+  }
+}
+
+export const GET = withAuthErrors(handleGet)
+export const POST = withAuthErrors(handlePost)
