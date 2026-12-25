@@ -1,5 +1,3 @@
-'use client';
-
 import Link from 'next/link';
 
 export function Footer() {
@@ -8,7 +6,7 @@ export function Footer() {
   return (
     <footer className="border-t border-border/40 bg-background/50 backdrop-blur-sm">
       <div className="page-container py-12 sm:py-16">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-8">
           {/* Brand */}
           <div className="sm:col-span-2 lg:col-span-1">
             <div className="flex items-center gap-2 mb-4">
@@ -33,7 +31,7 @@ export function Footer() {
           {/* Navigation */}
           <div>
             <h3 className="font-semibold text-foreground mb-4 text-sm uppercase tracking-wide">Platform</h3>
-            <nav className="space-y-3">
+            <nav aria-label="Platform" className="space-y-3">
               <Link href="/" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
                 Home
               </Link>
@@ -52,9 +50,22 @@ export function Footer() {
           {/* Company */}
           <div>
             <h3 className="font-semibold text-foreground mb-4 text-sm uppercase tracking-wide">Company</h3>
-            <nav className="space-y-3">
+            <nav aria-label="Company" className="space-y-3">
               <Link href="/about" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
                 About Us
+              </Link>
+            </nav>
+          </div>
+
+          {/* Legal */}
+          <div>
+            <h3 className="font-semibold text-foreground mb-4 text-sm uppercase tracking-wide">Legal</h3>
+            <nav aria-label="Legal" className="space-y-3">
+              <Link href="/privacy" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="block text-sm text-muted-foreground hover:text-primary transition-colors">
+                Terms of Service
               </Link>
             </nav>
           </div>
