@@ -48,6 +48,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm run lint
+
       # #1587 — TypeScript type errors fail CI loudly with a clear message.
       - name: Typecheck (tsc --noEmit)
         run: |
@@ -56,9 +59,6 @@ jobs:
           echo "::endgroup::"
         # Explicit failure message so reviewers immediately know what failed.
         # The step name already says "Typecheck" so the annotation is clear.
-
-      - name: Lint
-        run: pnpm run lint
       - name: i18n key parity (web + mobile locales)
         run: pnpm run i18n:check
       - name: Route auth declarations
