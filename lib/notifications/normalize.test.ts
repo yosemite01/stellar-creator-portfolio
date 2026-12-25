@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupByDay, inferKind, normalizeList, normalizeNotification, safeHref, upsertNotification } from './normalize';
+import { groupByDay, inferKind, normalizeList, normalizeNotification, safeHref } from './normalize';
 
 describe('normalizeNotification', () => {
   it('reads the REST shape and derives a link from the bounty', () => {
@@ -69,12 +69,6 @@ describe('list helpers', () => {
     expect(normalizeList('nope')).toEqual([]);
   });
 
-  it('upserts by id', () => {
-    const [a] = normalizeList([{ id: 'a', title: 'x', createdAt: 1, read: false }]);
-    const out = upsertNotification([a], { ...a, read: true });
-    expect(out).toHaveLength(1);
-    expect(out[0].read).toBe(true);
-  });
 
   it('groups by day', () => {
     const now = new Date('2026-01-10T12:00:00');

@@ -2,16 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const push = vi.fn();
-let socket: { onMessage?: (m: { type: string; data: unknown }) => void; isConnected: boolean } = { isConnected: false };
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-vi.mock('@/hooks/useWebSocket', () => ({
-  useWebSocket: (opts: { onMessage: (m: { type: string; data: unknown }) => void }) => {
-    socket.onMessage = opts.onMessage;
-    return { isConnected: socket.isConnected };
-  },
-}));
 
-import { NotificationCenter } from './notification-center';
+import { NotificationCenter, POLL_MS } from './notification-center';
 
 const now = new Date();
 const api = {
@@ -24,7 +17,6 @@ const api = {
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   push.mockReset();
-  socket = { isConnected: false };
   fetchMock = vi.fn(async (url: string) => {
     if (url.startsWith('/api/notifications?')) return new Response(JSON.stringify(api), { status: 200 });
     return new Response('{}', { status: 200 });
@@ -73,15 +65,20 @@ describe('NotificationCenter', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('adds realtime notifications and ignores malformed ones', async () => {
-    const { panel } = await openPanel();
-    act(() => {
-      socket.onMessage?.({ type: 'notification:created', data: { id: 'n3', title: 'Dispute opened', body: '', read: false, createdAt: new Date().toISOString() } });
-      socket.onMessage?.({ type: 'notification:created', data: { id: 'bad', title: 'no date' } });
-    });
-    expect(within(panel).getByText('Dispute opened')).toBeInTheDocument();
-    expect(within(panel).queryByText('no date')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Notifications (2 unread)' })).toBeInTheDocument();
+  it('polls for new notifications while visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<NotificationCenter />);
+      await screen.findByRole('button', { name: 'Notifications (1 unread)' });
+      const calls = () => fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/notifications?')).length;
+      const before = calls();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      expect(calls()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks signed-out users to sign in', async () => {

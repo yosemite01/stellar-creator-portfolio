@@ -87,10 +87,6 @@ export function normalizeList(payload: unknown): CenterNotification[] {
 }
 
 /** Insert or replace by id, keeping newest first. */
-export function upsertNotification(list: CenterNotification[], n: CenterNotification): CenterNotification[] {
-  return [n, ...list.filter((x) => x.id !== n.id)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-}
-
 export type DayGroup = 'Today' | 'Yesterday' | 'Earlier';
 
 export function groupByDay(list: CenterNotification[], now = new Date()): [DayGroup, CenterNotification[]][] {

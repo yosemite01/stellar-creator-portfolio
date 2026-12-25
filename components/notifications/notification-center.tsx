@@ -16,13 +16,10 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { useWebSocket } from '@/hooks/useWebSocket';
 import { formatDate } from '@/lib/utils';
 import {
   groupByDay,
   normalizeList,
-  normalizeNotification,
-  upsertNotification,
   type CenterNotification,
   type NotificationKind,
 } from '@/lib/notifications/normalize';
@@ -38,7 +35,10 @@ const KIND_ICON: Record<NotificationKind, React.ReactNode> = {
   info: <Info size={16} className="text-muted-foreground" aria-hidden="true" />,
 };
 
-/** Poll as a fallback when the realtime socket isn't connected. */
+/**
+ * Polling is the delivery path: there is no realtime notification endpoint.
+ * The list refreshes on this interval while the tab is visible, and on open.
+ */
 export const POLL_MS = 60_000;
 
 export function formatRelativeTime(date: Date, now = Date.now()): string {
@@ -76,7 +76,6 @@ export function NotificationCenter() {
   const [notifications, setNotifications] = useState<CenterNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
-  const [wsUrl, setWsUrl] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(true);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -93,27 +92,16 @@ export function NotificationCenter() {
 
   useEffect(() => {
     void refresh();
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    setWsUrl(`${protocol}//${window.location.host}/api/ws`);
   }, [refresh]);
 
-  const { isConnected } = useWebSocket({
-    url: wsUrl ?? '',
-    onMessage: (message) => {
-      if (message.type !== 'notification:created') return;
-      const n = normalizeNotification(message.data);
-      if (n) setNotifications((prev) => upsertNotification(prev, n));
-    },
-  });
-
-  // Fallback polling while the socket is down and the tab is visible.
+  // Poll while signed in and the tab is visible.
   useEffect(() => {
-    if (isConnected || !signedIn) return;
+    if (!signedIn) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [isConnected, signedIn, refresh]);
+  }, [signedIn, refresh]);
 
   // Refresh when opening so the list is current.
   useEffect(() => {
@@ -239,9 +227,6 @@ export function NotificationCenter() {
                   {t === 'all' ? 'All' : `Unread${unreadCount ? ` (${unreadCount})` : ''}`}
                 </button>
               ))}
-              <span className="ml-auto self-center text-[10px] text-muted-foreground" title={isConnected ? 'Live updates on' : 'Checking every minute'}>
-                {isConnected ? '● Live' : '○ Polling'}
-              </span>
             </div>
 
             <div className="max-h-[min(420px,60vh)] overflow-y-auto">
