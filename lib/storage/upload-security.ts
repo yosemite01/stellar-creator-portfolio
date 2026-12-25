@@ -3,7 +3,7 @@
  *
  * Features:
  * - Quarantine bucket for initial uploads
- * - Malware scanning (ClamAV/ Lambda)
+ * - Malware scanning with clamd (CLAMD_HOST); fails closed in production
  * - Image re-encoding with metadata stripping
  * - Retention policy with scheduled deletion
  * - Access logging for audit trail
@@ -19,6 +19,8 @@
  */
 
 import { uploadObject as putObject, getObject, deleteObject } from './s3';
+import { clamdOptionsFromEnv, scanWithClamd } from './clamd';
+import { inspectUpload } from './upload-validation';
 import { prisma } from '@/lib/prisma';
 import { randomUUID } from 'crypto';
 import { createHash } from 'crypto';
@@ -28,7 +30,6 @@ const QUARANTINE_PREFIX = 'kyc/quarantine/';
 const FINAL_PREFIX = 'kyc/documents/';
 const MAX_FILE_SIZE_MB = parseInt(process.env.MAX_KYC_UPLOAD_MB || '10', 10);
 const RETENTION_DAYS = parseInt(process.env.KYC_RETENTION_DAYS || '90', 10);
-const SCANNER_ENDPOINT = process.env.KYC_SCANNER_ENDPOINT || '';
 
 /**
  * Upload metadata for audit logging
@@ -265,59 +266,83 @@ export async function scheduleDeletion(
 }
 
 /**
- * Scan uploaded file for malware
- * (Simulated - integrate with ClamAV or Lambda)
+ * Scan bytes for malware. Uses clamd when CLAMD_HOST is set. Without a
+ * scanner, production fails closed (status 'error'); development and tests
+ * skip the scan and say so in `scanner`.
  */
-export async function scanFile(
-  key: string,
-  userId: string,
-  uploadId: string,
+export async function scanForMalware(
+  bytes: Uint8Array,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<ScanResult> {
-  // In production, this would:
-  // 1. Download file from quarantine
-  // 2. Run ClamAV scan
-  // 3. Return result
-
-  // Until a real scanner is wired up, only development may treat a file as
-  // clean without scanning it. In production with no KYC_SCANNER_ENDPOINT
-  // configured, the scan fails closed.
-  const scannerMissing = !SCANNER_ENDPOINT && process.env.NODE_ENV === 'production';
-  const result: ScanResult = scannerMissing
-    ? {
-        status: 'error',
-        scanner: 'none',
-        scanTimestamp: new Date(),
-        details: 'KYC_SCANNER_ENDPOINT is not configured; refusing to mark the file clean',
-      }
-    : {
-        status: 'clean',
-        scanner: 'clamav-simulated',
-        scanTimestamp: new Date(),
-        details: 'Scan completed (simulated)',
-      };
-
-  // Log scan result
-  await prisma.auditLog.create({
-    data: {
-      userId,
-      resource: 'kyc_upload',
-      action: 'scan_completed',
-      resourceId: uploadId,
-      payload: {
-        scanStatus: result.status,
-        scanner: result.scanner,
-        scanTimestamp: result.scanTimestamp.toISOString(),
-        details: result.details,
-      },
-      httpMethod: 'POST',
-      requestPath: '/api/kyc/scan',
-      status: result.status === 'clean' ? 'SUCCESS' : 'FAILURE',
-    },
-  });
-
-  return result;
+  const scanTimestamp = new Date();
+  const clamd = clamdOptionsFromEnv(env);
+  if (clamd) {
+    const verdict = await scanWithClamd(bytes, clamd);
+    if (verdict.status === 'clean') return { status: 'clean', scanner: 'clamd', scanTimestamp };
+    if (verdict.status === 'malware') {
+      return { status: 'malware', scanner: 'clamd', scanTimestamp, details: verdict.signature };
+    }
+    return { status: 'error', scanner: 'clamd', scanTimestamp, details: verdict.details };
+  }
+  if (env.NODE_ENV === 'production') {
+    return {
+      status: 'error',
+      scanner: 'none',
+      scanTimestamp,
+      details: 'CLAMD_HOST is not configured; refusing to accept unscanned uploads',
+    };
+  }
+  return { status: 'clean', scanner: 'none (scan skipped outside production)', scanTimestamp };
 }
 
+export type StoreKycDocumentResult =
+  | { ok: true; key: string; uploadId: string; scanner: string }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Full KYC document pipeline: content checks and re-encoding
+ * (inspectUpload), malware scan, quarantine upload, promotion to the final
+ * prefix, and scheduled deletion at the retention date.
+ */
+export async function storeKycDocument(input: {
+  userId: string;
+  bytes: Uint8Array;
+  contentType: string;
+  clientIp: string;
+  userAgent: string;
+  expiresAt: Date;
+}): Promise<StoreKycDocumentResult> {
+  const check = await inspectUpload(input.bytes, input.contentType);
+  if (!check.ok) return { ok: false, status: check.status, error: check.error };
+
+  const scan = await scanForMalware(check.body);
+  if (scan.status === 'malware') {
+    return { ok: false, status: 422, error: 'Document rejected by malware scan' };
+  }
+  if (scan.status !== 'clean') {
+    console.error(`[kyc-upload] scan unavailable: ${(scan.details ?? '').replace(/[\r\n]/g, ' ')}`);
+    return { ok: false, status: 503, error: 'Document scanning is unavailable, please try again later' };
+  }
+
+  const extension = check.type.split('/')[1] ?? 'bin';
+  const uploaded = await uploadToQuarantine(
+    check.body,
+    input.userId,
+    `document.${extension}`,
+    check.type,
+    input.clientIp,
+    input.userAgent,
+  );
+  const promoted = await promoteUpload(
+    uploaded.quarantineKey,
+    input.userId,
+    uploaded.uploadId,
+    `document.${extension}`,
+  );
+  await deleteFile(uploaded.quarantineKey);
+  await scheduleDeletion(uploaded.uploadId, input.userId, input.expiresAt);
+  return { ok: true, key: promoted.finalKey, uploadId: uploaded.uploadId, scanner: scan.scanner };
+}
 /**
  * Delete file from S3
  */

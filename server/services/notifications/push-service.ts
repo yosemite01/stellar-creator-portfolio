@@ -45,91 +45,144 @@ interface NotificationQueue {
   status: 'pending' | 'sent' | 'failed' | 'cancelled';
 }
 
-class FirebaseProvider implements PushProvider {
-  private admin: any;
-  private projectId: string;
+/** The slice of firebase-admin's Messaging API this provider uses. */
+export interface FcmMessaging {
+  sendEachForMulticast(message: Record<string, unknown> & { tokens: string[] }): Promise<{
+    successCount: number;
+    failureCount: number;
+    responses: Array<{ success: boolean; messageId?: string; error?: { code?: string; message?: string } }>;
+  }>;
+}
 
-  constructor(serviceAccountPath?: string) {
-    // Initialize Firebase Admin SDK
-    // In production: const admin = require('firebase-admin');
-    this.projectId = process.env.FIREBASE_PROJECT_ID || '';
+export interface FirebaseProviderOptions {
+  /** Inject a Messaging instance (tests). Defaults to firebase-admin from FIREBASE_* env. */
+  messaging?: FcmMessaging | null;
+  /** Device tokens for a user. Defaults to PushDeviceToken rows for android/ios. */
+  tokensForUser?: (userId: string) => Promise<string[]>;
+  /** Called with tokens FCM reports as no longer registered. */
+  pruneTokens?: (userId: string, tokens: string[]) => Promise<void>;
+}
+
+/** FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY, or null. */
+export function firebaseCredentialsFromEnv(env: NodeJS.ProcessEnv = process.env) {
+  const projectId = env.FIREBASE_PROJECT_ID?.trim();
+  const clientEmail = env.FIREBASE_CLIENT_EMAIL?.trim();
+  const privateKey = env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  if (!projectId || !clientEmail || !privateKey) return null;
+  return { projectId, clientEmail, privateKey };
+}
+
+async function loadFirebaseMessaging(): Promise<FcmMessaging | null> {
+  const creds = firebaseCredentialsFromEnv();
+  if (!creds) return null;
+  const { initializeApp, getApps, cert } = await import('firebase-admin/app');
+  const { getMessaging } = await import('firebase-admin/messaging');
+  const app = getApps().find((a) => a.name === 'push-service') ?? initializeApp({ credential: cert(creds) }, 'push-service');
+  return getMessaging(app) as unknown as FcmMessaging;
+}
+
+const UNREGISTERED_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+export class FirebaseProvider implements PushProvider {
+  private messagingPromise: Promise<FcmMessaging | null> | null;
+  private warnedUnconfigured = false;
+
+  constructor(private readonly options: FirebaseProviderOptions = {}) {
+    this.messagingPromise = options.messaging !== undefined ? Promise.resolve(options.messaging) : null;
+  }
+
+  private messaging(): Promise<FcmMessaging | null> {
+    this.messagingPromise ??= loadFirebaseMessaging().catch((err) => {
+      console.error(`[push] firebase-admin init failed: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    });
+    return this.messagingPromise;
+  }
+
+  private async tokensForUser(userId: string): Promise<string[]> {
+    if (this.options.tokensForUser) return this.options.tokensForUser(userId);
+    const { prisma } = await import('@/lib/prisma');
+    const rows = await prisma.pushDeviceToken.findMany({
+      where: { userId, platform: { in: ['android', 'ios'] } },
+      select: { token: true },
+    });
+    return rows.map((r) => r.token);
+  }
+
+  private async pruneTokens(userId: string, tokens: string[]): Promise<void> {
+    if (tokens.length === 0) return;
+    if (this.options.pruneTokens) return this.options.pruneTokens(userId, tokens);
+    const { prisma } = await import('@/lib/prisma');
+    await prisma.pushDeviceToken.deleteMany({ where: { userId, token: { in: tokens } } });
   }
 
   async send(data: PushPayload): Promise<PushResponse> {
     const results: Record<string, ChannelResult> = {};
-    let hasSuccess = false;
 
     if (data.channels.includes('firebase')) {
-      try {
-        const message = {
-          notification: {
-            title: data.title,
-            body: data.body,
-          },
-          data: data.data,
-          android: {
-            priority: data.priority || 'high',
-            ttl: data.ttl || 3600,
-            notification: {
-              sound: 'default',
-              channelId: 'notifications',
-            },
-          },
-          apns: {
-            headers: {
-              'apns-priority': data.priority === 'high' ? '10' : '5',
-            },
-            payload: {
-              aps: {
-                alert: {
-                  title: data.title,
-                  body: data.body,
-                },
-                sound: 'default',
-                badge: 1,
-              },
-            },
-          },
-          webpush: {
-            notification: {
-              title: data.title,
-              body: data.body,
-              icon: '/icon-192x192.png',
-              badge: '/badge-72x72.png',
-            },
-            fcmOptions: {
-              link: '/notifications',
-            },
-          },
-        };
-
-        // Simulated Firebase send (replace with actual admin.messaging().sendToDevice())
-        const messageId = `firebase_${Date.now()}_${Math.random()}`;
-        results['firebase'] = { delivered: true, messageId };
-        hasSuccess = true;
-      } catch (error) {
-        results['firebase'] = {
-          delivered: false,
-          error: error instanceof Error ? error.message : 'Firebase send failed',
-        };
-      }
+      results['firebase'] = await this.sendFcm(data);
     }
 
     return {
-      success: hasSuccess,
-      messageId: `msg_${Date.now()}`,
+      success: results['firebase']?.delivered ?? false,
+      messageId: results['firebase']?.messageId ?? `msg_${Date.now()}`,
       channels: results,
       timestamp: new Date(),
     };
   }
 
-  async isHealthy(): Promise<boolean> {
-    try {
-      // Check Firebase connectivity
-      return true;
-    } catch {
-      return false;
+  private async sendFcm(data: PushPayload): Promise<ChannelResult> {
+    const messaging = await this.messaging();
+    if (!messaging) {
+      if (!this.warnedUnconfigured) {
+        this.warnedUnconfigured = true;
+        console.warn('[push] Firebase is not configured (FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY); skipping FCM sends');
+      }
+      return { delivered: false, error: 'Firebase not configured' };
     }
+
+    try {
+      const tokens = await this.tokensForUser(data.userId);
+      if (tokens.length === 0) return { delivered: false, error: 'No registered devices' };
+
+      const response = await messaging.sendEachForMulticast({
+        tokens,
+        notification: { title: data.title, body: data.body },
+        data: data.data,
+        android: {
+          priority: data.priority === 'high' ? 'high' : 'normal',
+          ttl: (data.ttl || 3600) * 1000,
+          notification: { sound: 'default', channelId: 'notifications' },
+        },
+        apns: {
+          headers: { 'apns-priority': data.priority === 'high' ? '10' : '5' },
+          payload: { aps: { alert: { title: data.title, body: data.body }, sound: 'default', badge: 1 } },
+        },
+      });
+
+      const stale = response.responses
+        .map((r, i) => (!r.success && r.error?.code && UNREGISTERED_CODES.has(r.error.code) ? tokens[i] : null))
+        .filter((t): t is string => t !== null);
+      await this.pruneTokens(data.userId, stale);
+
+      if (response.successCount === 0) {
+        const firstError = response.responses.find((r) => !r.success)?.error?.message;
+        return { delivered: false, error: firstError ?? 'FCM rejected every device' };
+      }
+      return {
+        delivered: true,
+        messageId: response.responses.find((r) => r.success)?.messageId,
+      };
+    } catch (error) {
+      return { delivered: false, error: error instanceof Error ? error.message : 'Firebase send failed' };
+    }
+  }
+
+  async isHealthy(): Promise<boolean> {
+    return (await this.messaging()) !== null;
   }
 }
 
@@ -249,9 +302,9 @@ export class PushNotificationService {
   private maxQueueSize: number;
   private processInterval: number;
 
-  constructor() {
-    this.providers = new Map([
-      ['firebase', new FirebaseProvider()],
+  constructor(options: { firebase?: PushProvider } = {}) {
+    this.providers = new Map<string, PushProvider>([
+      ['firebase', options.firebase ?? new FirebaseProvider()],
       ['onesignal', new OneSignalProvider()],
       ['browser', new BrowserPushProvider()],
     ]);

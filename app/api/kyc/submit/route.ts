@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { encryptFieldsWithEnvelope } from '@/lib/kyc-envelope-encryption';
 import { KYCDocumentType } from '@/lib/generated/prisma/client';
 import { z } from 'zod';
+import { getClientIp } from '@/lib/auth/rate-limit';
+import { storeKycDocument } from '@/lib/storage/upload-security';
 
 /**
  * POST /api/kyc/submit
@@ -23,7 +25,9 @@ import { z } from 'zod';
  *   documentType: "PASSPORT" | "DRIVER_LICENSE" | "NATIONAL_ID"
  *   name, dateOfBirth, idNumber: strings extracted client-side by OCR
  *   country: ISO-3166 alpha-2 country code
- *   documentImage: optional base64-encoded document image
+ *   documentImage: optional base64-encoded document image. It is content-checked,
+ *     re-encoded (metadata stripped), malware-scanned (clamd) and stored under
+ *     kyc/documents/ before the submission is saved.
  */
 
 const MAX_DOCUMENT_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -120,7 +124,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { documentType, name, dateOfBirth, idNumber } = parsed.data;
+  const { documentType, name, dateOfBirth, idNumber, documentImage } = parsed.data;
 
   const existing = await prisma.kYCSubmission.findUnique({
     where: { userId: session.user.id },
@@ -135,6 +139,23 @@ export async function POST(req: NextRequest) {
   // Encrypt PII fields with envelope encryption
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+  let documentImageKey: string | undefined;
+  if (documentImage) {
+    const base64 = documentImage.data.replace(/^data:[^;]+;base64,/, '');
+    const stored = await storeKycDocument({
+      userId,
+      bytes: new Uint8Array(Buffer.from(base64, 'base64')),
+      contentType: documentImage.mimeType,
+      clientIp: getClientIp(req.headers),
+      userAgent: req.headers.get('user-agent') ?? '',
+      expiresAt,
+    });
+    if (!stored.ok) {
+      return NextResponse.json({ error: stored.error }, { status: stored.status });
+    }
+    documentImageKey = stored.key;
+  }
 
   const encryptedFields = await encryptFieldsWithEnvelope(
     {
@@ -156,6 +177,7 @@ export async function POST(req: NextRequest) {
       encryptedDOB: encryptedFields.dateOfBirth!,
       encryptedIdNumber: encryptedFields.idNumber!,
       status: 'PENDING',
+      documentImageKey,
       // Key metadata for envelope encryption
       keyId: 'default', // Will be updated by background job
       keyVersion: 'v1',
@@ -168,6 +190,7 @@ export async function POST(req: NextRequest) {
       encryptedDOB: encryptedFields.dateOfBirth!,
       encryptedIdNumber: encryptedFields.idNumber!,
       status: 'PENDING',
+      ...(documentImageKey ? { documentImageKey } : {}),
       adminReviewedBy: null,
       adminReviewedAt: null,
       rejectionReason: null,

@@ -7,7 +7,7 @@ vi.setConfig({ testTimeout: 30000 });
  * Unit tests, integration tests, and performance tests
  */
 
-import { PushNotificationService } from '@/server/services/notifications/push-service';
+import { FirebaseProvider, PushNotificationService } from '@/server/services/notifications/push-service';
 import {
   validateNotificationPayload,
   sanitizeContent,
@@ -21,7 +21,18 @@ describe('PushNotificationService', () => {
   let service: PushNotificationService;
 
   beforeEach(() => {
-    service = new PushNotificationService();
+    // Fake FCM: every device accepts, so delivery paths can be exercised.
+    const firebase = new FirebaseProvider({
+      messaging: {
+        sendEachForMulticast: vi.fn(async ({ tokens }: { tokens: string[] }) => ({
+          successCount: tokens.length,
+          failureCount: 0,
+          responses: tokens.map((_, i) => ({ success: true, messageId: `fcm-${i}` })),
+        })),
+      },
+      tokensForUser: async () => ['device-token'],
+    });
+    service = new PushNotificationService({ firebase });
   });
 
   afterEach(() => {
