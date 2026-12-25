@@ -135,7 +135,7 @@ Mapped to OWASP Top 10:2025, OWASP ASVS 5.0 and OWASP API Security Top 10.
 | Supply chain (A03) | CodeQL (TypeScript, Rust), Snyk, PR malware guard | `.github/workflows/codeql.yml`, `snyk.yml`, `pr-malware-guard.yml` |
 | Supply chain (A03) | Dependency review on PRs (blocks high-severity / malware advisories) | `.github/workflows/dependency-review.yml` |
 | Supply chain (A03) | OpenSSF Scorecard (weekly) | `.github/workflows/scorecard.yml` |
-| Misconfiguration (A02) | Nonce-based CSP with `strict-dynamic` (report-only unless `CSP_ENFORCE=true`) | `proxy.ts` |
+| Misconfiguration (A02) | Nonce-based CSP with `strict-dynamic` (enforced on preview/staging, report-only in production until `CSP_ENFORCE=true`; see docs/security/csp-policy.md) | `proxy.ts` |
 | Misconfiguration (A02) | HSTS, `X-Frame-Options: DENY`, nosniff, Permissions-Policy, COOP, no `X-Powered-By`, no public source maps | `next.config.mjs` |
 | Misconfiguration (A02) | API secure headers (nosniff, DENY framing, HSTS, `default-src 'none'` CSP) | `backend/services/api/src/main.rs` (`security_headers`) |
 | Resource abuse (API4) | Redis-backed per-IP rate limit on the API (`RATE_LIMIT_MAX_REQUESTS` per `RATE_LIMIT_WINDOW_SECS`, default 300/60s; keyed on the proxy-appended `X-Forwarded-For` entry so clients cannot spoof it) | `backend/services/api/src/custom_middleware/rate_limit.rs` |

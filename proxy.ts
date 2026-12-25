@@ -12,11 +12,20 @@ const ONBOARDING_PATH = '/onboarding';
 // ── CSP Configuration ────────────────────────────────────────────────────────
 
 /**
- * Environment variable to enable full CSP enforcement.
- * When false (default), uses report-only mode to collect violations.
- * When true, blocks violations and enforces policy strictly.
+ * Staged CSP rollout (see docs/security/csp-policy.md, "Staged rollout"):
+ * - CSP_ENFORCE=true: enforce, which blocks violations.
+ * - CSP_ENFORCE=false: report-only, which only collects violations.
+ * - CSP_ENFORCE unset: enforce on preview and staging deployments
+ *   (VERCEL_ENV=preview or APP_ENV=staging), report-only everywhere else,
+ *   production included.
  */
-const CSP_ENFORCE = process.env.CSP_ENFORCE === 'true';
+function resolveCspEnforce(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.CSP_ENFORCE === 'true') return true;
+  if (env.CSP_ENFORCE === 'false') return false;
+  return env.VERCEL_ENV === 'preview' || env.APP_ENV === 'staging';
+}
+
+const CSP_ENFORCE = resolveCspEnforce();
 
 /**
  * Build Content Security Policy with per-request nonce.
@@ -98,9 +107,7 @@ function next(req: NextRequest): NextResponse {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   
-  // Set CSP header on response
-  // Use report-only in development/reporting mode
-  // Use enforce in production when CSP_ENFORCE=true
+  // Enforce or report-only, depending on the staged rollout (resolveCspEnforce).
   response.headers.set(
     CSP_ENFORCE ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only',
     csp,

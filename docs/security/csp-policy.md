@@ -47,8 +47,33 @@ report-uri /api/csp-report;  // Only when CSP_ENFORCE is not 'true'
 
 ### Report-Only Mode
 
-- Default: `Content-Security-Policy-Report-Only` header (reports only), with `report-uri /api/csp-report`
-- Enable enforcement: `CSP_ENFORCE=true` environment variable. This sends the `Content-Security-Policy` header instead and omits `report-uri`, so browsers stop sending violation reports to `/api/csp-report` in this mode.
+- Report-only sends the `Content-Security-Policy-Report-Only` header, with `report-uri /api/csp-report`.
+- Enforce sends the `Content-Security-Policy` header instead and omits `report-uri`, so browsers stop sending violation reports to `/api/csp-report` in this mode.
+
+### Staged rollout
+
+`proxy.ts` (`resolveCspEnforce`) picks the mode for each deployment:
+
+| Deployment | `CSP_ENFORCE` | Mode |
+|------------|---------------|------|
+| Vercel preview (`VERCEL_ENV=preview`) or staging (`APP_ENV=staging`) | unset | **enforce** |
+| Production, local dev, and anything else | unset | report-only |
+| Any | `true` | enforce |
+| Any | `false` | report-only (the kill switch, e.g. to turn preview enforcement off) |
+
+Breakage therefore shows up on preview and staging deployments first, while
+production keeps collecting reports without blocking anything.
+
+**Turning on enforcement in production** (a deliberate step, not done yet):
+
+1. Check that preview and staging have run in enforce mode with no broken
+   pages, and that `GET /api/csp-report?action=stats` shows no unexplained
+   production violations for at least a week.
+2. In Vercel, go to Project → Settings → Environment Variables and add
+   `CSP_ENFORCE=true` for the **Production** environment only. For the Helm
+   chart, set it under `env` in `helm/charts/next-app/values.yaml`.
+3. Redeploy production. `proxy.ts` reads the value when it starts.
+4. To roll back, set `CSP_ENFORCE=false` (or delete the variable) and redeploy.
 
 ## Report Aggregation
 
@@ -145,7 +170,7 @@ test('CSP violations should be zero on page crawl', async ({ page }) => {
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CSP_ENFORCE` | Send an enforcing `Content-Security-Policy` header instead of report-only (and omit `report-uri`) | `false` |
+| `CSP_ENFORCE` | `true` enforces and `false` forces report-only. When unset, preview and staging enforce and production stays report-only (see "Staged rollout") | unset |
 | `NEXTAUTH_SECRET` | Used by `proxy.ts` to read the auth token (`getToken`), not for the CSP nonce | Required |
 
 ## Features

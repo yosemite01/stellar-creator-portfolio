@@ -18,3 +18,9 @@ One line per half-built feature: kept+wired / deleted, and why.
 - Mobile keyboard avoidance (useKeyboardAvoidance.ts, a .ts file containing JSX): deleted. No screen used it.
 - Mobile ffmpeg trimming, Yjs canvas, AR, DID, OCR-KYC, tipping, telemetry, geofencing, OTA, app-icon, rating, share, focus timer: deleted. All were unreachable from any route.
 - Mobile audio (expo-av) / QR scanner (expo-barcode-scanner): kept, ported to expo-audio and expo-camera. Both old packages are gone in Expo SDK 56.
+- Platform/CI: GitHub Actions pinned to commit SHAs (tag in comment) and Docker base images pinned to digests. Kept: Dependabot/Renovate bumps both.
+- Platform/CI: Node unified on 22 LTS (.nvmrc + node-version-file, engines >=22.19.0), pnpm 10.33.0 / npm 10.9 via packageManager. Kept: one toolchain across SI, SCP and SGW (.github/TOOLCHAIN.md).
+- Platform/CI: least-privilege `permissions:` (write scopes moved to the jobs that use them) and `${{ github.workflow }}-PR` concurrency (cancel-in-progress only for pull_request). Kept. Job names unchanged.
+- Platform/CI: Renovate (#2071) is the only update tool. There is no dependabot.yml, so nothing double-runs. renovate.json now pins Docker digests and holds Node majors.
+- Platform/CI: shared .github/actions/setup-stellar-cli (stellar-cli 30.1.0 via cargo install --locked, plus libdbus-1-dev/libudev-dev/pkg-config, cached per version). It replaces the tarball and unversioned `--features opt` installs.
+- CSP: staged rollout kept and wired. Enforced on Vercel preview/APP_ENV=staging, report-only in production; CSP_ENFORCE=true|false overrides. Production NOT flipped (docs/security/csp-policy.md "Staged rollout").
