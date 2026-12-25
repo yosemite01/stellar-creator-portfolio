@@ -31,11 +31,13 @@ function openWithShortcut() {
   });
 }
 
+// The dialog is code-split (next/dynamic), so its first appearance waits on a
+// chunk import; allow for a slow first load.
 describe('CommandPalette', () => {
   it('opens with Ctrl+K and shows default pages and actions', async () => {
     render(<CommandPalette />);
     openWithShortcut();
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Toggle dark mode')).toBeInTheDocument();
     expect(screen.getByText('Bounties')).toBeInTheDocument();
   });
@@ -45,13 +47,13 @@ describe('CommandPalette', () => {
     act(() => {
       window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
     });
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('searches lazily loaded creators and navigates on select', async () => {
     render(<CommandPalette />);
     openWithShortcut();
-    const input = await screen.findByRole('combobox');
+    const input = await screen.findByRole('combobox', {}, { timeout: 5000 });
     fireEvent.change(input, { target: { value: 'alex' } });
     const option = await screen.findByText('Alex Chen');
     fireEvent.click(option);
@@ -62,14 +64,14 @@ describe('CommandPalette', () => {
   it('finds bounties by skill keyword', async () => {
     render(<CommandPalette />);
     openWithShortcut();
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'markdown' } });
+    fireEvent.change(await screen.findByRole('combobox', {}, { timeout: 5000 }), { target: { value: 'markdown' } });
     expect(await screen.findByText('Technical Documentation for API')).toBeInTheDocument();
   });
 
   it('shows an empty state for no matches', async () => {
     render(<CommandPalette />);
     openWithShortcut();
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'zzqqxx' } });
+    fireEvent.change(await screen.findByRole('combobox', {}, { timeout: 5000 }), { target: { value: 'zzqqxx' } });
     expect(await screen.findByText(/No results for/)).toBeInTheDocument();
   });
 

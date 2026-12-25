@@ -1,18 +1,12 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { HydrationSafe } from '@/lib/hydration/hydration-safe';
+import { SwapLauncher } from '@/components/payments/swap-launcher';
 
-const SwapLauncher = dynamic(
-  () => import('@/components/payments/swap-launcher').then((m) => m.SwapLauncher),
-  { ssr: false, loading: () => null },
-);
-
-/** Defers client-only swap UI hydration so RSC shell streams first. */
+/**
+ * Header entry point for the swap UI. The button renders with the page (so the
+ * header does not shift after hydration); the modal itself is loaded on first
+ * click inside SwapLauncher.
+ */
 export function DeferredSwapLauncher() {
-  return (
-    <HydrationSafe fallback={null}>
-      <SwapLauncher />
-    </HydrationSafe>
-  );
+  return <SwapLauncher />;
 }

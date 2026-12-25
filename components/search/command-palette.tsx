@@ -1,37 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTheme } from 'next-themes';
-import {
-  Briefcase,
-  Clock,
-  FileText,
-  Moon,
-  Search,
-  User,
-  Wallet,
-  Zap,
-} from 'lucide-react';
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from '@/components/ui/command';
+import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Search } from 'lucide-react';
 import { Kbd } from '@/components/ui/kbd';
 import { Button } from '@/components/ui/button';
-import {
-  groupPaletteItems,
-  pushRecent,
-  rankPaletteItems,
-  readRecent,
-  type PaletteGroup,
-  type PaletteItem,
-} from '@/lib/search/palette';
+import type { PaletteItem } from '@/lib/search/palette';
 
 export const PAGE_ITEMS: PaletteItem[] = [
   { id: 'page:home', group: 'Pages', title: 'Home', href: '/' },
@@ -61,38 +35,10 @@ export const OPEN_WALLET_EVENT = 'tamgora:open-wallet';
 /** Custom event any component can dispatch to open the palette. */
 export const OPEN_PALETTE_EVENT = 'tamgora:open-palette';
 
-const GROUP_ICON: Record<PaletteGroup, typeof User> = {
-  Recent: Clock,
-  Actions: Zap,
-  Pages: FileText,
-  Creators: User,
-  Bounties: Briefcase,
-};
-
-/** Load creators and bounties lazily so the seed data stays out of the header chunk. */
-async function loadDataItems(): Promise<PaletteItem[]> {
-  const { creators, bounties, formatBudget } = await import('@/lib/services/creators-data');
-  return [
-    ...creators.map<PaletteItem>((c) => ({
-      id: `creator:${c.id}`,
-      group: 'Creators',
-      title: c.name,
-      subtitle: `${c.title} · ${c.discipline}`,
-      keywords: c.skills,
-      href: `/creators/${c.id}`,
-    })),
-    ...bounties
-      .filter((b) => b.status !== 'cancelled')
-      .map<PaletteItem>((b) => ({
-        id: `bounty:${b.id}`,
-        group: 'Bounties',
-        title: b.title,
-        subtitle: `${formatBudget(b.budget, b.currency)} · ${b.category}`,
-        keywords: [...b.tags, ...b.requiredSkills],
-        href: `/bounties/${b.id}`,
-      })),
-  ];
-}
+const CommandPaletteDialog = dynamic(
+  () => import('./command-palette-dialog').then((m) => m.CommandPaletteDialog),
+  { ssr: false },
+);
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -100,16 +46,15 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function CommandPalette() {
-  const router = useRouter();
-  const { resolvedTheme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
+  // The dialog chunk is only requested the first time the palette opens.
+  const [requested, setRequested] = useState(false);
   const [query, setQuery] = useState('');
-  const [dataItems, setDataItems] = useState<PaletteItem[]>([]);
-  const [recentIds, setRecentIds] = useState<string[]>([]);
 
   // Every open starts from an empty query.
   const setOpenFresh = useCallback((next: boolean | ((o: boolean) => boolean)) => {
     setQuery('');
+    setRequested(true);
     setOpen(next);
   }, []);
 
@@ -132,51 +77,6 @@ export function CommandPalette() {
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     };
   }, [setOpenFresh]);
-
-  useEffect(() => {
-    if (!open) return;
-    setRecentIds(readRecent(typeof window !== 'undefined' ? window.localStorage : undefined));
-    if (dataItems.length === 0) {
-      let cancelled = false;
-      loadDataItems().then((items) => {
-        if (!cancelled) setDataItems(items);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [open, dataItems.length]);
-
-  const allItems = useMemo(() => [...ACTION_ITEMS, ...PAGE_ITEMS, ...dataItems], [dataItems]);
-
-  const visible = useMemo(() => {
-    if (query.trim()) return rankPaletteItems(allItems, query);
-    const byId = new Map(allItems.map((i) => [i.id, i]));
-    const recent = recentIds
-      .map((id) => byId.get(id))
-      .filter((i): i is PaletteItem => Boolean(i))
-      .map((i) => ({ ...i, group: 'Recent' as const, score: 0 }));
-    const recentSet = new Set(recentIds);
-    const defaults = [...ACTION_ITEMS, ...PAGE_ITEMS.slice(0, 6)].filter((i) => !recentSet.has(i.id));
-    return [...recent, ...rankPaletteItems(defaults, '')];
-  }, [allItems, query, recentIds]);
-
-  const groups = groupPaletteItems(visible);
-
-  const run = useCallback(
-    (item: PaletteItem) => {
-      setRecentIds(pushRecent(window.localStorage, item.id));
-      setOpen(false);
-      if (item.id === 'action:theme') {
-        setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
-      } else if (item.id === 'action:wallet') {
-        window.dispatchEvent(new CustomEvent(OPEN_WALLET_EVENT));
-      } else if (item.href) {
-        router.push(item.href);
-      }
-    },
-    [router, resolvedTheme, setTheme],
-  );
 
   return (
     <>
@@ -206,60 +106,15 @@ export function CommandPalette() {
         <Search className="h-5 w-5" aria-hidden="true" />
       </Button>
 
-      <CommandDialog
-        open={open}
-        onOpenChange={setOpenFresh}
-        title="Search Tamgora"
-        description="Jump to creators, bounties, pages and actions"
-        shouldFilter={false}
-      >
-        <CommandInput
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search creators, bounties, pages…"
-          aria-label="Search creators, bounties, pages and actions"
+      {requested && (
+        <CommandPaletteDialog
+          open={open}
+          setOpen={setOpen}
+          onOpenChange={setOpenFresh}
+          query={query}
+          setQuery={setQuery}
         />
-        {/* Ranking is ours (rankPaletteItems); cmdk only handles keyboard nav. */}
-        <CommandList className="max-h-[min(420px,60vh)]">
-          <CommandEmpty>No results for “{query}”.</CommandEmpty>
-          {groups.map(([group, items], gi) => {
-            const Icon = GROUP_ICON[group];
-            return (
-              <div key={group}>
-                {gi > 0 && <CommandSeparator />}
-                <CommandGroup heading={group}>
-                  {items.map((item) => (
-                    <CommandItem
-                      key={`${group}:${item.id}`}
-                      value={`${group}:${item.id}`}
-                      onSelect={() => run(item)}
-                    >
-                      {item.id === 'action:theme' ? (
-                        <Moon aria-hidden="true" />
-                      ) : item.id === 'action:wallet' ? (
-                        <Wallet aria-hidden="true" />
-                      ) : (
-                        <Icon aria-hidden="true" />
-                      )}
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate">{item.title}</span>
-                        {item.subtitle && (
-                          <span className="truncate text-xs text-muted-foreground">{item.subtitle}</span>
-                        )}
-                      </div>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </div>
-            );
-          })}
-        </CommandList>
-        <div className="hidden sm:flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
-          <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate</span>
-          <span><Kbd>↵</Kbd> open</span>
-          <span><Kbd>esc</Kbd> close</span>
-        </div>
-      </CommandDialog>
+      )}
     </>
   );
 }
