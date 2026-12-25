@@ -10,9 +10,16 @@ import { Button } from '@/components/ui/button';
 import { DeferredSwapLauncher } from '@/components/streaming/deferred-swap-launcher';
 import { NotificationCenter } from '@/components/notifications/notification-center';
 import { ConnectWalletButton, formatAccount } from '@/components/wallet/connect-wallet-button';
-import { WalletConnectModal } from '@/components/wallet/wallet-connect-modal';
+import dynamic from 'next/dynamic';
 import { useWallet } from '@/components/wallet/wallet-context';
 import { CommandPalette, OPEN_WALLET_EVENT } from '@/components/search/command-palette';
+
+// The wallet modal (and its wallet-option code) is only fetched once a visitor
+// opens it; it renders nothing while closed, so mounting it lazily is equivalent.
+const WalletConnectModal = dynamic(
+  () => import('@/components/wallet/wallet-connect-modal').then((m) => m.WalletConnectModal),
+  { ssr: false },
+);
 
 export function Header() {
   const { theme, setTheme } = useTheme();
@@ -166,19 +173,21 @@ export function Header() {
       themeToggleSlot={themeToggle}
     />
 
-    <WalletConnectModal
-      open={isWalletModalOpen}
-      onClose={() => setIsWalletModalOpen(false)}
-      address={address}
-      network={network}
-      expectedNetwork={expectedNetwork}
-      walletType={walletType}
-      isConnected={isConnected}
-      isLoading={isLoading}
-      error={error}
-      onConnect={connect}
-      onDisconnect={disconnect}
-    />
+    {isWalletModalOpen && (
+      <WalletConnectModal
+        open={isWalletModalOpen}
+        onClose={() => setIsWalletModalOpen(false)}
+        address={address}
+        network={network}
+        expectedNetwork={expectedNetwork}
+        walletType={walletType}
+        isConnected={isConnected}
+        isLoading={isLoading}
+        error={error}
+        onConnect={connect}
+        onDisconnect={disconnect}
+      />
+    )}
     </>
   );
 }

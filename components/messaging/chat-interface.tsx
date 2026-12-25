@@ -329,8 +329,8 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
                 <Paperclip className="h-4 w-4" />
                 <span>{file.name}</span>
               </div>
-              <button onClick={() => setFile(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="h-4 w-4" />
+              <button type="button" aria-label="Remove attachment" onClick={() => setFile(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}

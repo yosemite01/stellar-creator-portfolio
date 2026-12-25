@@ -77,8 +77,9 @@ export function ComparisonBar() {
               variant="ghost"
               onClick={clearComparison}
               className="h-8 w-8 p-0"
+              aria-label="Clear comparison"
             >
-              <X size={16} />
+              <X size={16} aria-hidden="true" />
             </Button>
           </div>
         </div>

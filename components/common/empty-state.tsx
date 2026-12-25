@@ -30,9 +30,9 @@ export function EmptyState({ icon: Icon, title, description, action, className }
       {action && (
         <EmptyContent>
           {action.href ? (
-            <Link href={action.href}>
-              <Button variant="outline">{action.label}</Button>
-            </Link>
+            <Button variant="outline" asChild>
+              <Link href={action.href}>{action.label}</Link>
+            </Button>
           ) : (
             <Button variant="outline" onClick={action.onClick}>
               {action.label}

@@ -117,10 +117,12 @@ export function ReviewFilters({
             <Badge variant="outline" className="flex items-center gap-1">
               Min Rating: {filters.minRating}★
               <button
+                type="button"
+                aria-label="Remove minimum rating filter"
                 onClick={() => clearFilter('minRating')}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             </Badge>
           )}
@@ -128,10 +130,12 @@ export function ReviewFilters({
             <Badge variant="outline" className="flex items-center gap-1">
               Max Rating: {filters.maxRating}★
               <button
+                type="button"
+                aria-label="Remove maximum rating filter"
                 onClick={() => clearFilter('maxRating')}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             </Badge>
           )}
@@ -139,10 +143,12 @@ export function ReviewFilters({
             <Badge variant="outline" className="flex items-center gap-1">
               From: {filters.dateFrom}
               <button
+                type="button"
+                aria-label="Remove start date filter"
                 onClick={() => clearFilter('dateFrom')}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             </Badge>
           )}
@@ -150,10 +156,12 @@ export function ReviewFilters({
             <Badge variant="outline" className="flex items-center gap-1">
               To: {filters.dateTo}
               <button
+                type="button"
+                aria-label="Remove end date filter"
                 onClick={() => clearFilter('dateTo')}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             </Badge>
           )}
@@ -161,10 +169,12 @@ export function ReviewFilters({
             <Badge variant="outline" className="flex items-center gap-1">
               Verified Only
               <button
+                type="button"
+                aria-label="Remove verified-only filter"
                 onClick={() => clearFilter('verifiedOnly')}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             </Badge>
           )}
