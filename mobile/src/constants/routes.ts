@@ -24,8 +24,6 @@ export const ROUTES = {
   APP: {
     /** Authenticated home screen. */
     HOME: '/(app)/home',
-    /** Mobile background audio playback screen. */
-    AUDIO: '/(app)/audio',
     /** Biometric authentication screen. */
     BIOMETRIC: '/(app)/biometric-auth',
     /** Comprehensive preferences screen. */

@@ -25,7 +25,7 @@ describe('ROUTES', () => {
 
   it('declares the expected app routes', () => {
     expect(Object.keys(ROUTES.APP).sort()).toEqual([
-      'ACTIVITY', 'AUDIO', 'BIOMETRIC', 'BOUNTIES', 'BOUNTY', 'CREATOR', 'CREATORS', 'EXPLORE',
+      'ACTIVITY', 'BIOMETRIC', 'BOUNTIES', 'BOUNTY', 'CREATOR', 'CREATORS', 'EXPLORE',
       'HOME', 'MESSAGES', 'PREFERENCES', 'PROFILE',
     ]);
     expect(ROUTES.APP.HOME).toBe('/(app)/home');

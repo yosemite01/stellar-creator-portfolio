@@ -10,19 +10,18 @@ there is no separate react-navigation tree.
 | --- | --- | --- |
 | `/` | `app/index.tsx` | Redirects to sign-in or home |
 | `/login`, `/register` | `app/(auth)/` | Wallet / account sign-in and sign-up |
-| `/home` | `app/(app)/home.tsx` | Home; links to Activity and Profile |
+| `/home` | `app/(app)/home.tsx` | Home: open bounties and featured creators from the API; links to every screen |
 | `/activity` | `app/(app)/activity.tsx` | Activity timeline; events open `/bounty?id=` |
 | `/profile` | `app/(app)/profile.tsx` | Own profile |
 | `/bounties`, `/bounty?id=` | `app/(app)/bounties.tsx`, `bounty.tsx` | Bounty list and details |
 | `/creators`, `/creator`, `/explore` | `app/(app)/` | Creator directory, creator profile, explore |
 | `/messages` | `app/(app)/messages.tsx` | Messaging over the web app's `/api/messages` (AES-GCM, same format as the web client) |
 | `/preferences` | `app/(app)/preferences.tsx` | Theme, language, notification preferences |
-| `/audio` | `app/(app)/audio.tsx` | Audio playback; `MiniPlayer` persists across `(app)` screens |
 | `/biometric-auth` | `app/(app)/biometric-auth.tsx` | Biometric unlock |
 
 The root layout (`app/_layout.tsx`) provides preferences, theme, network/offline
 queue and toasts. The `(app)` layout adds the shared header, WatermelonDB sync
-status (30 s sync) and the mini player. Home links to every screen above.
+status (30 s sync). Home links to every screen above.
 
 Route strings live in `src/constants/routes.ts`; `src/__tests__/routes.test.ts`
 fails if a route has no matching file under `app/`.

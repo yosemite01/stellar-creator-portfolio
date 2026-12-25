@@ -13,7 +13,6 @@ import { Stack } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
 import { GlobalHeader, SyncStatusIndicator } from '../../src/components';
 import { useSyncScheduler } from '../../utils/SyncScheduler';
-import { MiniPlayer } from '../../src/components/MiniPlayer';
 
 /**
  * Stack navigator for authenticated routes, using the global header with sync indicator.
@@ -44,8 +43,6 @@ export default function AppLayout(): React.JSX.Element {
           ),
         }}
       />
-      {/* Persistent audio controls; renders nothing until a track is loaded. */}
-      <MiniPlayer />
     </View>
   );
 }

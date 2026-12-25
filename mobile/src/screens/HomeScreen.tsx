@@ -14,153 +14,25 @@ import { useRouter } from "expo-router";
 import { useTheme } from "../theme/ThemeProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useOfflineData } from "../hooks/useOfflineData";
-import {
-  PortfolioSummary,
-  ProjectBountyItem,
-  HomeData,
-} from "../types";
+import type { CreatorSummary, HomeData, ProjectBountyItem } from "../types";
+import { fetchHomeData } from "../services/homeData";
 import { ROUTES } from "../constants/routes";
 import { MetricCard } from "../components/dashboard/MetricCard";
-import { PortfolioCard } from "../components/home/PortfolioCard";
+import { CreatorCard } from "../components/home/CreatorCard";
 import { ProjectBountyList } from "../components/home/ProjectBountyList";
 import { ActionButton } from "../components/buttons/ActionButton";
 import { FontSize, FontWeight, Radius, Spacing } from "../theme/tokens";
 import { trigger } from "../haptics/HapticEngine";
 
-const buildHomeData = (): HomeData => ({
-  trendingPortfolios: [
-    {
-      id: "p1",
-      title: "Aurora NFT Launch",
-      subtitle: "Fast-growing digital art portfolio with design-first UX.",
-      creator: "Luna Arts",
-      value: "14.8k",
-      followers: 28,
-      change: 18,
-      tags: ["NFT", "Art", "Brand"],
-    },
-    {
-      id: "p2",
-      title: "Crypto Creator Growth",
-      subtitle: "High-conversion crypto campaigns optimized for creators.",
-      creator: "Stellar Labs",
-      value: "9.7k",
-      followers: 16,
-      change: 23,
-      tags: ["Crypto", "Growth", "Marketing"],
-    },
-    {
-      id: "p3",
-      title: "Product Launch Suite",
-      subtitle: "Bounty-backed launch systems for early-stage founders.",
-      creator: "LaunchPad",
-      value: "12.4k",
-      followers: 21,
-      change: 12,
-      tags: ["Launch", "Product", "Bounty"],
-    },
-  ],
-  quickMetrics: [
-    {
-      id: "m1",
-      label: "Trending Portfolios",
-      value: 14,
-      previousValue: 9,
-      unit: "",
-      trend: "up",
-      trendPct: 55.6,
-    },
-    {
-      id: "m2",
-      label: "Active Bounties",
-      value: 7,
-      previousValue: 5,
-      unit: "",
-      trend: "up",
-      trendPct: 40.0,
-    },
-    {
-      id: "m3",
-      label: "Portfolio Views",
-      value: 32,
-      previousValue: 21,
-      unit: "k",
-      trend: "up",
-      trendPct: 52.4,
-    },
-    {
-      id: "m4",
-      label: "Conversion Rate",
-      value: 4.8,
-      previousValue: 4.1,
-      unit: "%",
-      trend: "up",
-      trendPct: 17.1,
-    },
-  ],
-  projectBountyItems: [
-    {
-      id: "j1",
-      kind: "project",
-      title: "Creator Marketplace Redesign",
-      subtitle: "Refine onboarding and highlight creator stories.",
-      reward: "850 XLM",
-      due: "3 days left",
-      status: "Live",
-      tags: ["Web", "Design"],
-    },
-    {
-      id: "j2",
-      kind: "bounty",
-      title: "Brand identity for DeFi product",
-      subtitle: "Design visual system for token launch campaign.",
-      reward: "450 XLM",
-      due: "1 day left",
-      status: "Closing",
-      tags: ["Brand", "Finance"],
-    },
-    {
-      id: "j3",
-      kind: "project",
-      title: "Mobile campaign for creator growth",
-      subtitle: "Launch mobile-first acquisition funnel.",
-      reward: "1,200 XLM",
-      due: "6 days left",
-      status: "Live",
-      tags: ["Mobile", "Growth"],
-    },
-    {
-      id: "j4",
-      kind: "bounty",
-      title: "Illustration suite for influencer pack",
-      subtitle: "Create assets for social push and creator events.",
-      reward: "380 XLM",
-      due: "2 days left",
-      status: "Live",
-      tags: ["Illustration", "Social"],
-    },
-  ],
-});
-
-async function fetchHomeData(): Promise<HomeData> {
-  await new Promise((resolve) => setTimeout(resolve, 520));
-  return buildHomeData();
-}
-
 export function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
   const router = useRouter();
-  const { data, isLoading, isStale, cachedAt, refetch } =
+  const { data, isLoading, error, isStale, cachedAt, refetch } =
     useOfflineData<HomeData>("home-screen-data", fetchHomeData, {
       ttlMs: 5 * 60 * 1000,
     });
   const [refreshing, setRefreshing] = useState(false);
-
-  const handleNavigateToAudio = useCallback(
-    () => router.push(ROUTES.APP.AUDIO),
-    [router],
-  );
 
 
   const handleNavigateToBiometric = useCallback(
@@ -186,24 +58,26 @@ export function HomeScreen() {
     }
   }, [refetch]);
 
-  const onPortfolioPress = useCallback((portfolio: PortfolioSummary) => {
-    Haptics.selectionAsync();
-    // Placeholder for deeper portfolio details.
-  }, []);
-
-  const onItemSelect = useCallback((item: ProjectBountyItem) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // Placeholder for project / bounty detail navigation.
-  }, []);
-
-  const trendingPortfolios = useMemo(
-    () =>
-      [...(data?.trendingPortfolios ?? [])].sort((a, b) => b.change - a.change),
-    [data],
+  const onCreatorPress = useCallback(
+    (creator: CreatorSummary) => {
+      void Haptics.selectionAsync();
+      router.push({ pathname: ROUTES.APP.CREATOR, params: { id: creator.id } });
+    },
+    [router],
   );
 
+  const onItemSelect = useCallback(
+    (item: ProjectBountyItem) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      router.push({ pathname: ROUTES.APP.BOUNTY, params: { id: item.id } });
+    },
+    [router],
+  );
+
+  const featuredCreators = data?.featuredCreators ?? [];
+
   const trendingSection = useMemo(() => {
-    if (trendingPortfolios.length === 0) return null;
+    if (featuredCreators.length === 0) return null;
 
     return (
       <View style={styles.section}>
@@ -222,17 +96,17 @@ export function HomeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.horizontalList}
         >
-          {trendingPortfolios.map((item) => (
-            <PortfolioCard
+          {featuredCreators.map((item) => (
+            <CreatorCard
               key={item.id}
-              portfolio={item}
-              onPress={() => onPortfolioPress(item)}
+              creator={item}
+              onPress={() => onCreatorPress(item)}
             />
           ))}
         </ScrollView>
       </View>
     );
-  }, [trendingPortfolios, colors.text, colors.textSecondary, onPortfolioPress, t]);
+  }, [featuredCreators, colors.text, colors.textSecondary, onCreatorPress, t]);
 
   const metricsSection = useMemo(() => {
     if (!data) return null;
@@ -294,13 +168,6 @@ export function HomeScreen() {
             />
           </View>
           <View style={styles.featureActions}>
-            <ActionButton
-              title={t("home.audio")}
-              onPress={handleNavigateToAudio}
-              variant="secondary"
-              style={styles.featureButton}
-              accessibilityLabel="Open audio playback screen"
-            />
           </View>
           <View style={styles.featureActions}>
             <ActionButton
@@ -373,15 +240,37 @@ export function HomeScreen() {
               {t("home.loadingAnalytics")}
             </Text>
           </View>
+        ) : error && !data ? (
+          <View style={styles.loadingWrapper} accessibilityRole="alert">
+            <Text style={[styles.loadingText, { color: colors.error }]}>
+              {t("home.loadError")}
+            </Text>
+            <ActionButton
+              title={t("home.retry")}
+              onPress={handleRefresh}
+              variant="secondary"
+              accessibilityLabel="Retry loading home"
+            />
+          </View>
+        ) : data &&
+          data.projectBountyItems.length === 0 &&
+          data.featuredCreators.length === 0 ? (
+          <View style={styles.loadingWrapper}>
+            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+              {t("home.empty")}
+            </Text>
+          </View>
         ) : (
           <>
             {metricsSection}
             {trendingSection}
-            <ProjectBountyList
-              items={data?.projectBountyItems ?? []}
-              title={t("home.projectBountyFeed")}
-              onSelect={onItemSelect}
-            />
+            {data && data.projectBountyItems.length > 0 && (
+              <ProjectBountyList
+                items={data.projectBountyItems}
+                title={t("home.projectBountyFeed")}
+                onSelect={onItemSelect}
+              />
+            )}
           </>
         )}
       </ScrollView>

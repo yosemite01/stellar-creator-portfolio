@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { PortfolioSummary } from "../../types";
+import type { CreatorSummary } from "../../types";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
   FontSize,
@@ -10,15 +10,16 @@ import {
   Spacing,
 } from "../../theme/tokens";
 
-interface PortfolioCardProps {
-  portfolio: PortfolioSummary;
+interface CreatorCardProps {
+  creator: CreatorSummary;
   onPress: () => void;
 }
 
-export const PortfolioCard = React.memo(function PortfolioCard({
-  portfolio,
+/** Featured creator tile on Home (data from `GET /api/creators`). */
+export const CreatorCard = React.memo(function CreatorCard({
+  creator,
   onPress,
-}: PortfolioCardProps) {
+}: CreatorCardProps) {
   const { colors } = useTheme();
 
   return (
@@ -34,20 +35,14 @@ export const PortfolioCard = React.memo(function PortfolioCard({
         Shadow.sm,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`Open portfolio ${portfolio.title}`}
+      accessibilityLabel={`Open creator ${creator.name}`}
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          {portfolio.title}
+          {creator.name}
         </Text>
-        <Text
-          style={[
-            styles.score,
-            { color: portfolio.change < 0 ? colors.error : colors.success },
-          ]}
-        >
-          {portfolio.change > 0 ? "+" : ""}
-          {portfolio.change}%
+        <Text style={[styles.score, { color: colors.success }]}>
+          ★ {creator.rating.toFixed(1)}
         </Text>
       </View>
 
@@ -55,34 +50,28 @@ export const PortfolioCard = React.memo(function PortfolioCard({
         style={[styles.subtitle, { color: colors.textSecondary }]}
         numberOfLines={2}
       >
-        {portfolio.subtitle}
+        {creator.headline}
       </Text>
 
-      <Text style={[styles.creator, { color: colors.textTertiary }]}>
-        by {portfolio.creator}
-      </Text>
+      {creator.discipline ? (
+        <Text style={[styles.creator, { color: colors.textTertiary }]}>
+          {creator.discipline}
+        </Text>
+      ) : null}
 
       <View style={styles.statsRow}>
         <View style={styles.metricGroup}>
           <Text style={[styles.metricValue, { color: colors.text }]}>
-            {portfolio.value}
+            {creator.completedProjects}
           </Text>
           <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-            Assets
-          </Text>
-        </View>
-        <View style={styles.metricGroup}>
-          <Text style={[styles.metricValue, { color: colors.text }]}>
-            {portfolio.followers}k
-          </Text>
-          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-            Followers
+            Projects
           </Text>
         </View>
       </View>
 
       <View style={styles.tagRow}>
-        {portfolio.tags.map((tag) => (
+        {creator.tags.map((tag) => (
           <View
             key={tag}
             style={[styles.tag, { backgroundColor: colors.primaryLight }]}

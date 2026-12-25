@@ -105,14 +105,14 @@ export type SettingsStackParamList = {
 
 // ─── Home Screen ──────────────────────────────────────────────────────────────
 
-export interface PortfolioSummary {
+/** A creator shown on Home, from `GET /api/creators`. */
+export interface CreatorSummary {
   id: string;
-  title: string;
-  subtitle: string;
-  creator: string;
-  value: string;
-  followers: number;
-  change: number;
+  name: string;
+  headline: string;
+  discipline: string;
+  rating: number;
+  completedProjects: number;
   tags: string[];
 }
 
@@ -120,10 +120,11 @@ export interface MetricCard {
   id: string;
   label: string;
   value: number;
-  previousValue: number;
   unit: string;
-  trend: 'up' | 'down' | 'flat';
-  trendPct: number;
+  /** Period-over-period change; omitted when the API has no history for it. */
+  previousValue?: number;
+  trend?: 'up' | 'down' | 'flat';
+  trendPct?: number;
 }
 
 export interface ProjectBountyItem {
@@ -138,7 +139,7 @@ export interface ProjectBountyItem {
 }
 
 export interface HomeData {
-  trendingPortfolios: PortfolioSummary[];
+  featuredCreators: CreatorSummary[];
   quickMetrics: MetricCard[];
   projectBountyItems: ProjectBountyItem[];
 }

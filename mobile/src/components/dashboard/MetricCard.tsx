@@ -58,7 +58,11 @@ export function MetricCard({ metric, style }: MetricCardProps) {
         style,
       ]}
       accessible
-      accessibilityLabel={`${metric.label}: ${formatValue(metric.value)} ${metric.unit}, ${metric.trend} ${Math.abs(metric.trendPct).toFixed(1)}%`}
+      accessibilityLabel={`${metric.label}: ${formatValue(metric.value)} ${metric.unit}${
+        metric.trend && metric.trendPct != null
+          ? `, ${metric.trend} ${Math.abs(metric.trendPct).toFixed(1)}%`
+          : ''
+      }`}
     >
       <Text style={[styles.label, { color: colors.textSecondary }]} numberOfLines={1}>
         {metric.label}
@@ -76,15 +80,17 @@ export function MetricCard({ metric, style }: MetricCardProps) {
         <Text style={[styles.unit, { color: colors.textTertiary }]}>{metric.unit}</Text>
       </View>
 
-      <View style={styles.trendRow}>
-        <Text style={[styles.trendIcon, { color: trendColor }]}>{trendIcon}</Text>
-        <Text style={[styles.trendPct, { color: trendColor }]}>
-          {Math.abs(metric.trendPct).toFixed(1)}%
-        </Text>
-        <Text style={[styles.trendLabel, { color: colors.textTertiary }]}>
-          {' '}vs last period
-        </Text>
-      </View>
+      {metric.trend && metric.trendPct != null && (
+        <View style={styles.trendRow}>
+          <Text style={[styles.trendIcon, { color: trendColor }]}>{trendIcon}</Text>
+          <Text style={[styles.trendPct, { color: trendColor }]}>
+            {Math.abs(metric.trendPct).toFixed(1)}%
+          </Text>
+          <Text style={[styles.trendLabel, { color: colors.textTertiary }]}>
+            {' '}vs last period
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
