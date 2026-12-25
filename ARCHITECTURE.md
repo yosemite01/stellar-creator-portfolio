@@ -84,6 +84,5 @@ flowchart LR
 - Contracts: `deploy-contracts.yml` (testnet) and `deploy-mainnet.yml` (tagged
   release, simulate then deploy; stellar-cli 30.1.0 via `.github/actions/setup-stellar-cli`); see
   [backend/docs/contracts/deploy-and-upgrade.md](backend/docs/contracts/deploy-and-upgrade.md).
-- Mobile: EAS builds. `ota-release.yml` still builds bsdiff patches for the custom
-  OTA client that was removed from the app, so nothing consumes them.
+- Mobile: EAS builds. (The bsdiff OTA workflow was removed with the custom OTA client.)
 - Toolchain versions (Node 22, pnpm 10.33.0, stellar-cli 30.1.0): [.github/TOOLCHAIN.md](.github/TOOLCHAIN.md).

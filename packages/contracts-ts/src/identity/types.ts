@@ -1,16 +1,16 @@
-import { Buffer } from 'buffer';
+import {Address} from '@stellar/stellar-sdk';
 
     /**
  * Typed errors for the KYC issuer registry (#1717). Surface on-chain as
  * `Error(Contract, #n)`; never renumber, only append.
  */
 export const KycError = {
-  101 : { message: 'NotInitialized' },
-  102 : { message: 'Unauthorized' },
-  103 : { message: 'IssuerNotFound' },
-  104 : { message: 'IssuerRevoked' },
-  105 : { message: 'InvalidTtl' },
-  106 : { message: 'AttestationNotFound' }
+  101 : { message: "NotInitialized" },
+  102 : { message: "Unauthorized" },
+  103 : { message: "IssuerNotFound" },
+  104 : { message: "IssuerRevoked" },
+  105 : { message: "InvalidTtl" },
+  106 : { message: "AttestationNotFound" }
 }
 
 /**
@@ -50,9 +50,9 @@ export interface KycIssuer {
  * Struct: SocialProof
  */
 export interface SocialProof {
-  domain_hash: Buffer;
+  domain_hash: Uint8Array;
   owner: string;
-  proof: Buffer;
+  proof: Uint8Array;
   submitted_at: bigint;
   verified: boolean;
 }
@@ -62,7 +62,7 @@ export interface SocialProof {
  */
 export interface KycCommitment {
   attested_at: bigint;
-  commitment: Buffer;
+  commitment: Uint8Array;
   expires_at: bigint;
 }
 
@@ -77,7 +77,7 @@ export interface KycAttestation {
   /**
    * `sha256([level as u8] || salt)`; see [`kyc_commitment`].
    */
-  commitment: Buffer;
+  commitment: Uint8Array;
   expires_at: bigint;
   issued_at: bigint;
   issuer_id: number;
@@ -92,10 +92,10 @@ export interface KycAttestation {
  * NONE=0  VERIFIED=1  TRUSTED=2  ELITE=3
  */
  export type VerificationTier =
-  { tag: 'None'; values: void } |
-  { tag: 'Verified'; values: void } |
-  { tag: 'Trusted'; values: void } |
-  { tag: 'Elite'; values: void };
+  { tag: "None"; values: void } |
+  { tag: "Verified"; values: void } |
+  { tag: "Trusted"; values: void } |
+  { tag: "Elite"; values: void };
 
 /**
  * Errors raised by the shared upgrade/admin helpers.
@@ -107,27 +107,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: 'Unauthorized' },
+  900 : { message: "Unauthorized" },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: 'NoPendingUpgrade' },
+  901 : { message: "NoPendingUpgrade" },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: 'TimelockNotElapsed' },
+  902 : { message: "TimelockNotElapsed" },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: 'NoPendingAdmin' },
+  903 : { message: "NoPendingAdmin" },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: 'NotPendingAdmin' },
+  904 : { message: "NotPendingAdmin" },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: 'SameAdmin' }
+  905 : { message: "SameAdmin" }
 }
 
 /**
@@ -136,7 +136,7 @@ export const UpgradeError = {
 export interface PendingUpgrade {
   executable_at: bigint;
   proposed_at: bigint;
-  wasm_hash: Buffer;
+  wasm_hash: Uint8Array;
 }
     
     

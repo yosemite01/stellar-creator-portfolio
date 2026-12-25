@@ -238,6 +238,9 @@ fn link_escrow_binds_a_direct_deposit() {
     let other =
         w.escrow.deposit(&id, &w.creator, &w.creator, &BUDGET, &w.token, &ReleaseCondition::OnCompletion);
     assert!(w.bounty.try_link_escrow(&id, &other).is_err());
+    // The unlinked second deposit is still the creator's to refund; do so,
+    // so the escrow contract's balance reflects only the linked escrow.
+    w.escrow.refund_escrow(&w.creator, &other);
 
     w.bounty.cancel_bounty(&id);
     assert_consistent(&w, id, "cancel_bounty");

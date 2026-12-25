@@ -352,7 +352,20 @@ impl BountyContract {
         deadline: u64,
     ) -> u64 {
         creator.require_auth();
+        Self::create_bounty_unchecked(env, creator, title, description, budget, deadline)
+    }
 
+    /// `create_bounty` without the auth check, for callers that already
+    /// required the creator's auth in this frame (soroban-sdk 30 rejects a
+    /// second `require_auth` for the same address in one frame).
+    fn create_bounty_unchecked(
+        env: Env,
+        creator: Address,
+        title: String,
+        description: String,
+        budget: i128,
+        deadline: u64,
+    ) -> u64 {
         let bounty_counter_key = Symbol::new(&env, "bounty_counter");
         let mut counter: u64 = env
             .storage()
@@ -403,7 +416,7 @@ impl BountyContract {
 
         let escrow_contract = Self::get_escrow_contract(&env)?;
 
-        let bounty_id = Self::create_bounty(
+        let bounty_id = Self::create_bounty_unchecked(
             env.clone(),
             creator.clone(),
             title,

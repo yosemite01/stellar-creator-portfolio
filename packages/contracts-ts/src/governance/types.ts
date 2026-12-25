@@ -1,4 +1,4 @@
-import { Buffer } from 'buffer';
+import {Address} from '@stellar/stellar-sdk';
 
     /**
  * Proposal
@@ -85,27 +85,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: 'Unauthorized' },
+  900 : { message: "Unauthorized" },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: 'NoPendingUpgrade' },
+  901 : { message: "NoPendingUpgrade" },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: 'TimelockNotElapsed' },
+  902 : { message: "TimelockNotElapsed" },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: 'NoPendingAdmin' },
+  903 : { message: "NoPendingAdmin" },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: 'NotPendingAdmin' },
+  904 : { message: "NotPendingAdmin" },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: 'SameAdmin' }
+  905 : { message: "SameAdmin" }
 }
 
 /**
@@ -114,7 +114,7 @@ export const UpgradeError = {
 export interface PendingUpgrade {
   executable_at: bigint;
   proposed_at: bigint;
-  wasm_hash: Buffer;
+  wasm_hash: Uint8Array;
 }
     
     

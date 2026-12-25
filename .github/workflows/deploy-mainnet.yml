@@ -81,20 +81,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
       - name: Build reproducible contracts & verify hashes
         run: ./scripts/verify.sh
 
       - name: Install Stellar CLI
         uses: ./.github/actions/setup-stellar-cli
 
+      # soroban-sdk 30 refuses a plain `cargo build` for wasm; build through
+      # stellar-cli, one package at a time.
       - name: Build contracts
-        run: cd backend && cargo build --release --target wasm32v1-none \
-          --package stellar-bounty-contract \
-          --package stellar-escrow-contract \
-          --package stellar-freelancer-contract \
-          --package stellar-governance-contract \
-          --package oracle \
-          --package stellar-identity-contract
+        run: |
+          cd backend
+          for pkg in stellar-bounty-contract stellar-escrow-contract stellar-freelancer-contract \
+                     stellar-governance-contract oracle stellar-identity-contract; do
+            stellar contract build --locked --package "$pkg"
+          done
 
       - name: Run contract unit tests
         run: cd backend && cargo test --all-features
@@ -160,6 +165,10 @@ jobs:
       identity_contract_id: ${{ steps.deploy.outputs.identity_contract_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
 
       - name: Build reproducible contracts & verify hashes
         run: ./scripts/verify.sh

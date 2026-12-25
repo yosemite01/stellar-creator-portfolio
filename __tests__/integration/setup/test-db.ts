@@ -6,20 +6,20 @@ const baseDatabaseUrl =
   process.env.TEST_DATABASE_URL ||
   'postgresql://postgres:postgres@localhost:5433/test_db';
 
-const workerId = process.env.VITEST_POOL_ID || '1';
-const schemaName = `worker_${workerId}`;
+// global-setup.ts runs `prisma migrate deploy` against the public schema and
+// suites run one file at a time, so every suite uses that migrated schema. A
+// per-worker schema would be empty: nothing migrates it.
+const schemaName = 'public';
 
 let testPrisma: PrismaClient | null = null;
 
+/** Checks the test database is reachable; returns the schema in use. */
 export async function initTestSchema(): Promise<string> {
   const client = new Client({ connectionString: baseDatabaseUrl });
   try {
     await client.connect();
-    await client.query(`CREATE SCHEMA IF NOT EXISTS "${schemaName}"`);
+    await client.query('SELECT 1');
     return schemaName;
-  } catch (err: any) {
-    console.warn(`[test-db] Schema creation skipped (${err.message})`);
-    return 'public';
   } finally {
     try {
       await client.end();
@@ -31,10 +31,9 @@ export async function initTestSchema(): Promise<string> {
 
 export function getTestPrismaClient(): PrismaClient {
   if (!testPrisma) {
-    // Prisma 7: connect through the pg driver adapter and pass the
-    // per-worker schema to the adapter (it replaces the `?schema=` param).
+    // Prisma 7: connect through the pg driver adapter.
     testPrisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: baseDatabaseUrl }, { schema: schemaName }),
+      adapter: new PrismaPg({ connectionString: baseDatabaseUrl }),
     });
   }
   return testPrisma;
@@ -43,7 +42,7 @@ export function getTestPrismaClient(): PrismaClient {
 export async function truncateAllTables(prisma: PrismaClient) {
   try {
     const tablenames = await prisma.$queryRaw<Array<{ tablename: string }>>`
-      SELECT tablename FROM pg_tables WHERE schemaname = ${schemaName} OR schemaname = 'public';
+      SELECT tablename FROM pg_tables WHERE schemaname = ${schemaName};
     `;
 
     const tables = tablenames

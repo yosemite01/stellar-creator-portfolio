@@ -4,8 +4,10 @@
 # byte-for-byte identical regardless of where this runs (CI or local).
 #
 # Pinned versions — bump deliberately and re-verify hashes.
-# soroban-sdk 29 needs Rust >= 1.91, stellar-cli >= 25.2 and the wasm32v1-none
-# target. Updating
+# soroban-sdk 30 needs Rust >= 1.91, the wasm32v1-none target and
+# stellar-cli >= 30: its build script refuses a plain `cargo build` for wasm
+# and requires `stellar contract build` (which shakes the contract spec).
+# Updating
 # requires a hash re-baseline (scripts/verify.sh --update-baseline) and a
 # deliberate PR review.
 #
@@ -32,12 +34,12 @@ RUN rustup target add wasm32v1-none && \
 
 # Pin stellar-cli to a specific version so the WASM optimizer it applies is
 # reproducible.  Update this alongside Cargo.toml MSRV bumps.
-# stellar-cli 28 has no "opt" feature (wasm optimize is built in) and needs
-# a C/C++ toolchain, dbus/udev headers and pkg-config to compile.
+# Must match .github/actions/setup-stellar-cli and deploy-contracts.yml.
+# It needs a C/C++ toolchain, dbus/udev headers and pkg-config to compile.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends build-essential pkg-config libdbus-1-dev libudev-dev libssl-dev && \
     rm -rf /var/lib/apt/lists/* && \
-    cargo install --locked stellar-cli@28.1.0
+    cargo install --locked stellar-cli@30.1.0
 
 WORKDIR /build
 
@@ -47,29 +49,17 @@ COPY backend/contracts ./contracts
 COPY backend/services  ./services
 COPY backend/tests     ./tests
 
-# Build all contracts in release mode.
-# The --locked flag ensures the exact versions from Cargo.lock are used.
-RUN cargo build --release --locked --target wasm32v1-none \
-        --package stellar-bounty-contract \
-        --package stellar-core-contract \
-        --package stellar-escrow-contract \
-        --package stellar-freelancer-contract \
-        --package stellar-governance-contract \
-        --package stellar-identity-contract \
-        --package stellar-insurance-contract \
-        --package oracle \
-        --package stellar-referral-contract \
-        --package stellar_insights
-
-# Optimize with stellar-cli wasm optimize for smaller, deterministic output.
-RUN for pkg in \
-      stellar_bounty_contract stellar_core_contract stellar_escrow_contract \
-      stellar_freelancer_contract stellar_governance_contract stellar_identity_contract \
-      stellar_insurance_contract oracle stellar_referral_contract stellar_insights; \
+# Build and optimize every contract with `stellar contract build` (one
+# package at a time). --locked pins Cargo.lock; output lands in
+# target/wasm32v1-none/release/<package_with_underscores>.wasm.
+RUN set -e; for pkg in \
+      stellar-bounty-contract stellar-core-contract stellar-escrow-contract \
+      stellar-freelancer-contract stellar-governance-contract stellar-identity-contract \
+      stellar-insurance-contract oracle stellar-referral-contract stellar_insights; \
     do \
-      stellar contract optimize \
-        --wasm "target/wasm32v1-none/release/${pkg}.wasm" \
-        --wasm-out "target/wasm32v1-none/release/${pkg}.wasm" 2>/dev/null || true; \
+      stellar contract build --locked --optimize \
+        --manifest-path Cargo.toml --package "$pkg" \
+        --out-dir target/wasm32v1-none/release; \
     done
 
 # Cargo names each wasm file after its package name (hyphens -> underscores,
@@ -111,5 +101,5 @@ COPY --from=builder \
     /build/target/wasm32v1-none/release/referral.wasm \
     /build/target/wasm32v1-none/release/stellar_insights.wasm \
     /build/wasm-attestation.json \
-    /wasm-hashes.sha256 \
+    /build/wasm-hashes.sha256 \
     /

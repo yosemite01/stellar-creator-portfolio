@@ -4,7 +4,7 @@
 # Builds all Soroban contracts inside the pinned Docker environment and copies
 # the WASM artifacts + their SHA-256 hashes to ./artifacts/.
 #
-# The Docker image pins Rust 1.89.0 and stellar-cli 20.3.1 so outputs are
+# The Docker image pins Rust 1.94.1 and stellar-cli 30.1.0 so outputs are
 # byte-for-byte identical regardless of where this runs (CI or local).
 # Bump those pins deliberately and re-baseline with scripts/verify.sh --update-baseline.
 #
@@ -66,7 +66,7 @@ fi
 
 # Pinned tool versions — must match Dockerfile.contracts.
 RUST_VERSION="1.94.1"
-STELLAR_CLI_VERSION="28.1.0"
+STELLAR_CLI_VERSION="30.1.0"
 
 echo "🔨 Building reproducible contracts…"
 echo "   Rust version        : $RUST_VERSION  (pinned)"

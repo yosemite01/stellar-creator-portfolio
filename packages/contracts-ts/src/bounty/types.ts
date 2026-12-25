@@ -1,4 +1,4 @@
-import { Buffer } from 'buffer';
+import {Address} from '@stellar/stellar-sdk';
 
     /**
  * Bounty Struct
@@ -25,68 +25,68 @@ export interface Bounty {
  * only append new ones. See backend/docs/contracts/deploy-and-upgrade.md for the full table.
  */
 export const BountyError = {
-  1 : { message: 'DeadlineNotPassed' },
-  2 : { message: 'AlreadyProcessed' },
-  3 : { message: 'InsufficientBalance' },
+  1 : { message: "DeadlineNotPassed" },
+  2 : { message: "AlreadyProcessed" },
+  3 : { message: "InsufficientBalance" },
   /**
    * Bounty budget exceeds the multi-sig threshold and no signer set is configured.
    */
-  4 : { message: 'MultisigNotConfigured' },
+  4 : { message: "MultisigNotConfigured" },
   /**
    * Fewer signers authorised than the required minimum (M-of-N not satisfied).
    */
-  5 : { message: 'InsufficientSigners' },
+  5 : { message: "InsufficientSigners" },
   /**
    * Constructor found an admin already stored (cannot happen on a fresh deploy).
    */
-  6 : { message: 'AlreadyInitialized' },
+  6 : { message: "AlreadyInitialized" },
   /**
    * An admin-gated method found no stored admin (legacy deploy not yet migrated).
    */
-  7 : { message: 'AdminNotSet' },
+  7 : { message: "AdminNotSet" },
   /**
    * Caller is not the stored contract admin.
    */
-  8 : { message: 'Unauthorized' },
+  8 : { message: "Unauthorized" },
   /**
    * `create_and_fund_bounty` called before `set_escrow_contract`.
    */
-  9 : { message: 'EscrowContractNotSet' },
-  10 : { message: 'BountyNotFound' },
-  11 : { message: 'ApplicationNotFound' },
+  9 : { message: "EscrowContractNotSet" },
+  10 : { message: "BountyNotFound" },
+  11 : { message: "ApplicationNotFound" },
   /**
    * The application belongs to a different bounty.
    */
-  12 : { message: 'ApplicationMismatch' },
+  12 : { message: "ApplicationMismatch" },
   /**
    * The bounty is not in the status this transition requires.
    */
-  13 : { message: 'InvalidStatus' },
+  13 : { message: "InvalidStatus" },
   /**
    * Only the selected freelancer may submit completion.
    */
-  14 : { message: 'NotSelectedFreelancer' },
+  14 : { message: "NotSelectedFreelancer" },
   /**
    * `required` is 0 or exceeds the signer count, or threshold <= 0.
    */
-  15 : { message: 'InvalidMultisigConfig' },
+  15 : { message: "InvalidMultisigConfig" },
   /**
    * An approver is not in the configured multi-sig signer set.
    */
-  16 : { message: 'ApproverNotSigner' },
+  16 : { message: "ApproverNotSigner" },
   /**
    * The same approver appears more than once.
    */
-  17 : { message: 'DuplicateApprover' },
+  17 : { message: "DuplicateApprover" },
   /**
    * #1714: the bounty already has an escrow linked.
    */
-  18 : { message: 'EscrowAlreadyLinked' },
+  18 : { message: "EscrowAlreadyLinked" },
   /**
    * #1714: `check_and_expire_bounty` was given an escrow contract other
    * than the one registered via `set_escrow_contract`.
    */
-  19 : { message: 'EscrowContractMismatch' }
+  19 : { message: "EscrowContractMismatch" }
 }
 
 /**
@@ -143,27 +143,27 @@ export const UpgradeError = {
   /**
    * Caller is not the stored admin.
    */
-  900 : { message: 'Unauthorized' },
+  900 : { message: "Unauthorized" },
   /**
    * `execute_upgrade` / `cancel_upgrade` called with nothing pending.
    */
-  901 : { message: 'NoPendingUpgrade' },
+  901 : { message: "NoPendingUpgrade" },
   /**
    * `execute_upgrade` called before `executable_at`.
    */
-  902 : { message: 'TimelockNotElapsed' },
+  902 : { message: "TimelockNotElapsed" },
   /**
    * `accept_admin` / `cancel_admin_transfer` called with nothing pending.
    */
-  903 : { message: 'NoPendingAdmin' },
+  903 : { message: "NoPendingAdmin" },
   /**
    * `accept_admin` signed by an address other than the nominee.
    */
-  904 : { message: 'NotPendingAdmin' },
+  904 : { message: "NotPendingAdmin" },
   /**
    * `propose_admin` nominated the current admin.
    */
-  905 : { message: 'SameAdmin' }
+  905 : { message: "SameAdmin" }
 }
 
 /**
@@ -172,7 +172,7 @@ export const UpgradeError = {
 export interface PendingUpgrade {
   executable_at: bigint;
   proposed_at: bigint;
-  wasm_hash: Buffer;
+  wasm_hash: Uint8Array;
 }
     
     

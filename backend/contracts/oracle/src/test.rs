@@ -273,15 +273,17 @@ fn median_of_three_ignores_outlier() {
     let (env, client, admin, oracle) = setup();
     ready(&env, &client, &admin, &oracle);
     let reps = with_reporters(&env, &client, &admin, 3);
-    client.set_quorum(&admin, &3);
+    client.set_quorum(&admin, &2);
 
     client.submit_report(&reps[0], &100_000);
     client.submit_report(&reps[1], &101_000);
     client.submit_report(&reps[2], &9_000_000); // manipulated outlier
 
+    // The outlier is outside the deviation band around the median, so the
+    // price is the median of the two inliers and it counts two sources.
     let p = client.get_price();
-    assert_eq!(p.price_micro_usd, 101_000);
-    assert_eq!(p.sources, 3);
+    assert_eq!(p.price_micro_usd, 100_500);
+    assert_eq!(p.sources, 2);
 }
 
 #[test]
@@ -290,10 +292,12 @@ fn median_of_even_count_averages_middle_pair() {
     ready(&env, &client, &admin, &oracle);
     let reps = with_reporters(&env, &client, &admin, 4);
     client.set_quorum(&admin, &2);
+    // Wide band so every report is an inlier and only the median rule applies.
+    client.set_max_deviation_bps(&admin, &10_000);
     client.submit_report(&reps[0], &100);
     client.submit_report(&reps[1], &300);
     client.submit_report(&reps[2], &200);
-    client.submit_report(&reps[3], &1_000);
+    client.submit_report(&reps[3], &400);
     assert_eq!(client.get_price().price_micro_usd, 250);
 }
 

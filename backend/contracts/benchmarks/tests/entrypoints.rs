@@ -56,6 +56,8 @@ fn escrow_scenarios(out: &mut BTreeMap<&'static str, Cost>) {
     let payee = Address::generate(&env);
     StellarAssetClient::new(&env, &token).mint(&payer, &10_000);
     let escrow = EscrowContractClient::new(&env, &env.register(EscrowContract, (admin.clone(),)));
+    // Deposits are limited to allowlisted tokens.
+    escrow.allow_token(&admin, &token);
 
     let mut id = 0;
     out.insert(

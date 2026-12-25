@@ -1175,6 +1175,7 @@ mod tests {
         let c = setup();
         let initial_pool = c.client.get_pool_balance(&c.token);
         let mut total_paid: i128 = 0;
+        let mut premiums: i128 = 0;
 
         // Deterministic pseudo-random fuzz sequence of claim amounts and coverages
         let cases: [(u64, i128, i128); 6] = [
@@ -1188,7 +1189,9 @@ mod tests {
 
         for (escrow_id, coverage, claim_amt) in cases {
             StellarAssetClient::new(&c.env, &c.token).mint(&c.payer, &coverage);
+            let before = c.client.get_pool_balance(&c.token);
             let pid = c.client.buy_policy(&c.payer, &escrow_id, &c.token, &coverage);
+            premiums += c.client.get_pool_balance(&c.token) - before;
             resolve(&c, escrow_id, coverage * 2, claim_amt);
 
             let claim_res = c.client.try_submit_claim(&c.payer, &pid, &claim_amt, &ev(&c));
@@ -1205,12 +1208,14 @@ mod tests {
             let available = c.client.get_available_balance(&c.token);
 
             // Solvency invariants: reserved never exceeds pool, available == pool - reserved,
-            // and cumulative payouts never exceed total funded pool.
+            // and cumulative payouts never exceed what was ever funded
+            // (the initial pool plus every premium collected).
             assert!(pool >= 0);
             assert!(reserved >= 0);
             assert!(reserved <= pool);
             assert_eq!(available, pool - reserved);
-            assert!(total_paid <= initial_pool + pool);
+            assert!(total_paid <= initial_pool + premiums);
+            assert_eq!(pool, initial_pool + premiums - total_paid);
         }
     }
 }
