@@ -10,7 +10,7 @@
  *  - parseKycAttestation (identity-contract): expiry logic.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // Stub heavy dependencies before any service import resolves them
 vi.mock('@/lib/generated/prisma/client', () => ({ Prisma: {} }))
@@ -144,7 +144,6 @@ describe('reconcileSubmission', () => {
   })
 
   it('corrects DB when attested but flag is false (db-marked-verified)', async () => {
-    const deps = makeDeps({ isAttested: vi.fn().mockResolvedValue(true) })
     // Status is PENDING so it should NOT be attested — but the row says not on-chain.
     // Chain says attested=true, row.verifiedOnChain=false => drift => db-marked-verified.
     const row: KycRow = { id: 's3', status: 'APPROVED', verifiedOnChain: false, walletAddress: 'GWALLET' }

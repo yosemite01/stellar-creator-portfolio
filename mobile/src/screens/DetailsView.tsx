@@ -19,7 +19,6 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
-  FlatList,
   Image,
   Pressable,
   RefreshControl,

@@ -1,4 +1,4 @@
-import { Keypair, TransactionBuilder, Networks, BASE_FEE, Operation, Asset, Horizon } from '@stellar/stellar-sdk';
+import { Keypair, TransactionBuilder, BASE_FEE, Operation, Asset, Horizon } from '@stellar/stellar-sdk';
 
 /**
  * Channel account pool for Soroban transaction submission.

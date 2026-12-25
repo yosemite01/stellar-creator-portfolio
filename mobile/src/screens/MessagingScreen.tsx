@@ -36,7 +36,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { randomUUID } from 'expo-crypto';
 import { trigger as triggerHaptic } from '../haptics/HapticEngine';
 import { useTheme } from '../theme/ThemeProvider';

@@ -3,7 +3,6 @@
  * Uses @y/websocket-server's setupWSConnection to handle all Yjs protocol messages.
  */
 import { type NextRequest, NextResponse } from 'next/server'
-import { WebSocket } from 'ws'
 import { getServerSession } from '@/lib/auth/auth'
 
 export const runtime = 'nodejs'

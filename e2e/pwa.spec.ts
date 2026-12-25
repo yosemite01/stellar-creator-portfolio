@@ -137,9 +137,6 @@ test.describe('PWA - Complete User Experience', () => {
 
       // Should show offline status
       await page.waitForTimeout(500);
-      const networkStatus = page.locator('[class*="network-status"]');
-      const offlineStatus = networkStatus.filter({ hasText: 'offline' });
-
       // Check if offline indicator appears
       const indicators = await page.locator('[class*="offline"]').count();
       expect(indicators).toBeGreaterThanOrEqual(0);
@@ -227,8 +224,6 @@ test.describe('PWA - Complete User Experience', () => {
 
     test('should update cache in background', async () => {
       await page.goto('http://localhost:3000');
-      const initialTime = Date.now();
-
       await page.waitForTimeout(2000);
 
       // Cache should be updated in background

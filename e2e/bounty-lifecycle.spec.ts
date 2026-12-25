@@ -1,4 +1,4 @@
-import { test as base, expect, Page, BrowserContext } from '@playwright/test';
+import { test as base, expect, Page } from '@playwright/test';
 
 /**
  * E2E Test: Bounty Lifecycle (Issue #1579)

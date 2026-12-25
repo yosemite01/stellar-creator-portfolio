@@ -2,7 +2,7 @@
  * Secrets Service Tests
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   getSecretValue,
   isSecretConfigured,

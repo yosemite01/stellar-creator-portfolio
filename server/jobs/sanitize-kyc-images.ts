@@ -18,10 +18,8 @@
 import { prisma } from '@/lib/prisma';
 import { getObject, uploadObject, deleteObject } from '@/lib/storage/s3';
 import { inspectUpload } from '@/lib/storage/upload-validation';
-import { randomUUID } from 'crypto';
 
 const BATCH_SIZE = parseInt(process.env.KYC_SANITIZE_BATCH_SIZE || '100', 10);
-const MAX_IMAGE_PIXELS = 40000000; // 40MP
 
 async function sanitizeBatch(batchSize: number, cursor?: string) {
   console.log(`Starting sanitization job: batchSize=${batchSize}`);

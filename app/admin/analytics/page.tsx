@@ -22,7 +22,6 @@ const SITE_ID = process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN || 'example.com';
 const API_KEY = process.env.PLAUSIBLE_API_KEY;
 const ADMIN_TOKEN = process.env.ADMIN_DASHBOARD_TOKEN;
 
-const heatmapTrackedPages = ['/', '/creators', '/bounties', '/search'];
 
 async function fetchAggregate(): Promise<Aggregate> {
   if (!API_KEY) {

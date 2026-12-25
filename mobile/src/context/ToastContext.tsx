@@ -3,7 +3,7 @@
  * Manages global toast notification state and lifecycle
  */
 
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { ToastContextType, ToastMessage, ToastType } from '../types/toast';
 
 export const ToastContext = createContext<ToastContextType | undefined>(undefined);

@@ -8,7 +8,7 @@
  * - offline: orange dot (no network)
  */
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   ActivityIndicator,
   Text,

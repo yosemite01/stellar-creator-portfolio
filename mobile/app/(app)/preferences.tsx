@@ -16,7 +16,6 @@
  *  - Dark mode support
  */
 
-import { Stack } from 'expo-router';
 import { PreferencesScreen } from '../../src/screens/PreferencesScreen';
 
 export default function PreferencesRoute() {

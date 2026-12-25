@@ -189,9 +189,6 @@ test.describe('Wallet Authentication - Albedo', () => {
   })
 
   test('should persist user session after page reload', async () => {
-    // Get initial URL
-    const initialUrl = page.url()
-
     // Simulate user being logged in by setting auth cookie/localStorage
     await page.evaluate(() => {
       // This simulates a logged-in state
@@ -226,9 +223,6 @@ test.describe('Wallet Authentication - Additional Scenarios', () => {
     })
 
     await page.reload({ waitUntil: 'networkidle' })
-
-    // Look for wallet address display (usually in user menu or profile)
-    const walletDisplay = page.locator('.wallet-address, [data-testid="wallet-address"], .user-address')
 
     // Address should either be visible or retrievable from localStorage
     const addressInStorage = await page.evaluate(() => localStorage.getItem('user_wallet'))

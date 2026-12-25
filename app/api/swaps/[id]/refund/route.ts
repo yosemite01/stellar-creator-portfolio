@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import {
-  validateQuote,
-  updateSwapSession,
-  resumeSwapSession,
   requestRefund,
-  confirmRefund,
 } from '@/lib/swap/cross-chain-service'
 
 /**
@@ -116,4 +112,3 @@ async function sha256(input: string): Promise<string> {
 }
 
 // Zod import
-import { z } from 'zod'

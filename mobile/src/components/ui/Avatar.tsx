@@ -2,9 +2,9 @@
  * Avatar — circular image with initials fallback.
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Image, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { Colors, FontSize, FontWeight } from '../../theme/tokens';
+import { Colors, FontWeight } from '../../theme/tokens';
 
 interface AvatarProps {
   uri?: string;

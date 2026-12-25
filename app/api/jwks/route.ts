@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { exportJWK, getKeyId } from '@/lib/auth/keys';
+import { exportJWK } from '@/lib/auth/keys';
 
 /**
  * JWKS endpoint for token verification

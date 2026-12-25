@@ -1,6 +1,6 @@
 import { FeeBreakdown, PayoutRecord, PayoutReceipt, PayoutType, PayoutCurrency, PayoutStatus } from './types';
 import { generateReceiptPdf, signReceipt, verifyReceiptSignature } from './pdf-receipt';
-import { recordMovement, recordBalancedMovements } from './ledger';
+import { recordBalancedMovements } from './ledger';
 
 const DEFAULT_PLATFORM_FEE_RATE = 0.10; // 10% platform fee
 

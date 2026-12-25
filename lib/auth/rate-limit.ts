@@ -24,10 +24,6 @@ interface Bucket {
 
 const WINDOW_MS = 15 * 60 * 1000;
 
-// Generous IP limit for shared IPs; strict email limit.
-const IP_LIMIT = 30;
-const EMAIL_LIMIT = 5;
-
 // Registration is a bot target: throttle per IP more tightly than login.
 const REGISTER_IP_LIMIT = 10;
 const REGISTER_EMAIL_LIMIT = 3;

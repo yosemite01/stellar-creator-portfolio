@@ -7,17 +7,13 @@
  * and Rust to ensure identical behavior across languages.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   computeFee,
   computeNet,
   computePlatformFeeWithCap,
   calculateFees,
   assertValidFeeBps,
-  PLATFORM_FEE_BPS,
-  PLATFORM_FEE_CAP,
-  MAX_FEE_BPS,
-  DEFAULT_MAX_FEE_TOLERANCE_BPS,
   computeMaxFee,
   buildDepositWithMaxFeeArgs,
 } from '@/lib/fee-calculator';

@@ -4,8 +4,7 @@
  * Implements least-privilege access control across admin functions.
  */
 
-import { prisma } from '@/lib/prisma';
-import { getAdminSession, canAccess, hasPermission, AdminRole, AdminAction, requireStepUpAuthentication } from '@/lib/auth/admin-auth';
+import { getAdminSession, canAccess, hasPermission, AdminAction, requireStepUpAuthentication } from '@/lib/auth/admin-auth';
 
 // ── Action definitions by role ───────────────────────────────────────────────
 

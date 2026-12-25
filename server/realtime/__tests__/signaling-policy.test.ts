@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   signCallToken,
   verifyCallToken,
@@ -15,9 +15,6 @@ import {
   MAX_SIGNALING_MESSAGE_BYTES,
   MAX_SIGNALING_MESSAGES_PER_WINDOW,
   SIGNALING_RATE_WINDOW_MS,
-  ROOM_TOKEN_TTL_SECONDS,
-  CALL_TOKEN_TTL_SECONDS,
-  DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,
 } from '../signaling-policy';
 
 const TEST_SECRET = 'test-secret-for-unit-tests';

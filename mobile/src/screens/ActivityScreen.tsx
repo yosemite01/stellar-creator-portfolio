@@ -6,10 +6,9 @@
  * loading and passes hydrated state down.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   SafeAreaView,
@@ -21,13 +20,11 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { useTheme } from '../theme/ThemeProvider';
 import {
   Colors,
   FontSize,
   FontWeight,
   Radius,
-  Shadow,
   Spacing,
 } from '../theme/tokens';
 import {
@@ -43,7 +40,6 @@ import { ActivityEmptyState } from '../components/activity/ActivityEmptyState';
 import { activityTimelineService } from '../services/ActivityTimelineService';
 import { useI18n } from '../i18n/I18nProvider';
 import { useToast } from '../context/ToastContext';
-import { formatDate } from '../utils';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 

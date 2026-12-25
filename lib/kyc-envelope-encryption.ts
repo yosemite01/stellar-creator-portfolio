@@ -14,15 +14,12 @@
  * Where ciphertext = DEK(plaintext) and DEK = KMS.decrypt(kmsKeyId, encryptedDEK)
  */
 
-import { randomBytes, createCipheriv, createDecipheriv, createSecretKey, privateDecrypt } from 'crypto';
+import { randomBytes, createCipheriv, createDecipheriv } from 'crypto';
 import { getSecret } from '@/server/services/kms';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // 96-bit IV recommended for GCM
 const DEK_LENGTH = 32; // 256-bit DEK
-
-// Current KMS key version
-const CURRENT_KEY_VERSION = 'v1';
 
 interface EncryptedField {
   ciphertext: string;
@@ -41,12 +38,6 @@ async function getKmsKeyId(): Promise<string> {
   return secret;
 }
 
-/**
- * Get the current CMK version
- */
-function getCurrentKeyVersion(): string {
-  return CURRENT_KEY_VERSION;
-}
 
 /**
  * Generate a random DEK (Data Encryption Key)
@@ -131,7 +122,6 @@ export async function encryptFieldWithEnvelope(
   
   // Encrypt DEK with KMS CMK
   const keyId = await getKmsKeyId();
-  const keyVersion = getCurrentKeyVersion();
   const encryptedDEK = await encryptDEK(dek, keyId);
   
   // Encrypt field with DEK and AAD
@@ -162,15 +152,17 @@ export async function decryptFieldWithEnvelope(
   userId: string,
   fieldName: string,
 ): Promise<string> {
+  // Layout: dekIv:dekAuthTag:dekCiphertext:iv:authTag:ciphertext. The
+  // encrypted DEK is itself three colon-separated parts (see encryptDEK).
   const parts = packed.split(':');
-  if (parts.length < 4) {
+  if (parts.length !== 6) {
     throw new Error('Malformed encrypted field');
   }
   
-  const encryptedDEK = parts[0];
-  const iv = Buffer.from(parts[1], 'base64');
-  const authTag = Buffer.from(parts[2], 'base64');
-  const ciphertext = Buffer.from(parts[3], 'base64');
+  const encryptedDEK = parts.slice(0, 3).join(':');
+  const iv = Buffer.from(parts[3], 'base64');
+  const authTag = Buffer.from(parts[4], 'base64');
+  const ciphertext = Buffer.from(parts[5], 'base64');
   const aad = buildAAD(userId, fieldName);
   
   // Try to decrypt DEK (may support multiple versions in future)
@@ -201,6 +193,8 @@ export async function decryptFieldWithEnvelope(
   // Verify AAD and decrypt
   const decipher = createDecipheriv(ALGORITHM, dek, iv);
   decipher.setAAD(Buffer.from(aad));
+  // Without the tag GCM cannot authenticate the ciphertext or the AAD.
+  decipher.setAuthTag(authTag);
   
   try {
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);

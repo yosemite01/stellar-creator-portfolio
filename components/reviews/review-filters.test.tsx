@@ -168,7 +168,7 @@ describe('ReviewFilters', () => {
       page: 5
     };
 
-    const { rerender } = render(
+    render(
       <ReviewFilters
         filters={filtersWithPage}
         onFiltersChange={mockOnFiltersChange}
@@ -176,9 +176,6 @@ describe('ReviewFilters', () => {
       />
     );
 
-    // Simulate a filter change that should reset page
-    const newFilters = { ...filtersWithPage, minRating: 4 };
-    
     // The component should call onFiltersChange with page: 1
     // This would be tested through user interactions in a real scenario
     expect(filtersWithPage.page).toBe(5);

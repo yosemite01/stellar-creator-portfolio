@@ -10,11 +10,10 @@
  *  - Dark mode support
  */
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   StyleSheet,
   Text,
-  TextProps,
   View,
   ViewProps,
 } from 'react-native';

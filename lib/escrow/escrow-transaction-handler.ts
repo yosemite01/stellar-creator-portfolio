@@ -28,7 +28,7 @@ export async function releaseEscrowFunds(
     const result = await executeTransaction(
       async () => {
         // Acquire locks in strict order: creator → client → escrow → balance
-        const locks = await acquireLocksInOrder(
+        await acquireLocksInOrder(
           [
             { type: 'creator', id: creatorId },
             { type: 'client', id: clientId },
@@ -128,7 +128,7 @@ export async function refundEscrow(
     const result = await executeTransaction(
       async () => {
         // Acquire locks in strict order: creator → client → escrow → balance
-        const locks = await acquireLocksInOrder(
+        await acquireLocksInOrder(
           [
             { type: 'creator', id: creatorId },
             { type: 'client', id: clientId },
@@ -229,7 +229,7 @@ export async function disputeEscrow(
     const result = await executeTransaction(
       async () => {
         // Acquire locks in strict order
-        const locks = await acquireLocksInOrder(
+        await acquireLocksInOrder(
           [
             { type: 'creator', id: creatorId },
             { type: 'client', id: clientId },

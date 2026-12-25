@@ -1,4 +1,4 @@
-import { PixelRatio, AppState, NativeModules } from 'react-native';
+import { PixelRatio, AppState } from 'react-native';
 import { useEffect, useState } from 'react';
 
 /**

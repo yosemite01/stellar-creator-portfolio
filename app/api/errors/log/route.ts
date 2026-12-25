@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkRate, resetRate } from '@/server/api/rate-limit';
+import { checkRate } from '@/server/api/rate-limit';
 
 const MAX_PAYLOAD_BYTES = 8 * 1024;
 const RATE_LIMIT = 30;

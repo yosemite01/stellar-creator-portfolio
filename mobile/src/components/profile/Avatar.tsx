@@ -11,7 +11,7 @@
  *  - Dark mode support
  */
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   Image,
   StyleSheet,
@@ -20,7 +20,7 @@ import {
   ViewProps,
 } from 'react-native';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FontSize, FontWeight, Radius, Spacing } from '../../theme/tokens';
+import { FontSize, FontWeight } from '../../theme/tokens';
 
 interface AvatarProps extends Omit<ViewProps, 'children'> {
   source?: { uri: string } | number;

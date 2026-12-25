@@ -3,14 +3,13 @@
  * Standard layout toast notification with support for success, error, info, and warning types
  */
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ToastMessage, ToastType } from '../../types/toast';

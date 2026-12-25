@@ -11,7 +11,6 @@ import type { AdminRole } from '@/lib/auth/admin-auth';
  */
 export function useAdminRole(): AdminRole | null {
   const [role, setRole] = useState<AdminRole | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function checkRole() {
@@ -23,8 +22,6 @@ export function useAdminRole(): AdminRole | null {
         }
       } catch {
         // Silent fail - user is not an admin
-      } finally {
-        setLoading(false);
       }
     }
     checkRole();

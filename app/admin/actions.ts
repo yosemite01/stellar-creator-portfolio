@@ -5,8 +5,6 @@ import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 import { Role } from '@/lib/generated/prisma/client';
 import { 
-  requireSuperadminRole, 
-  requireModeratorRole, 
   canChangeUserRole,
   canSuspendUser,
   canDeleteUser

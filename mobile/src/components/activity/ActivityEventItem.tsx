@@ -3,7 +3,7 @@
  * Left-side coloured dot + connector line, icon, title, subtitle, time.
  */
 
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 import {
   Colors,

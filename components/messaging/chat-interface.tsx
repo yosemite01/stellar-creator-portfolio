@@ -130,7 +130,6 @@ export function ChatInterface({ initialThreadId = 'general' }: Props) {
   const {
     messages,
     typingUsers,
-    status,
     connectionInfo,
     sendMessage,
     sendTyping,

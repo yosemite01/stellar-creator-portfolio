@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // vi.mock factories are hoisted above imports, so anything they close over
 // has to be created with vi.hoisted.
-const { mockAdd, mockAddCallback, mockObserve } = vi.hoisted(() => ({
+const { mockAdd, mockAddCallback } = vi.hoisted(() => ({
   mockAdd: vi.fn(),
   mockAddCallback: vi.fn(),
   mockObserve: vi.fn(),

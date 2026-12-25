@@ -9,7 +9,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createHmac } from 'crypto';
 import { getServerSession } from '@/lib/auth/auth';
 import {
   DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,

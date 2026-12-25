@@ -19,7 +19,6 @@
 
 import { prisma } from '@/lib/prisma';
 import { decryptFieldWithEnvelope, encryptFieldWithEnvelope } from '@/lib/kyc-envelope-encryption';
-import { createHash } from 'crypto';
 
 // Current key version
 const CURRENT_KEY_VERSION = 'v1';

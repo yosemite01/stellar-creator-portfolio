@@ -19,7 +19,7 @@ async function runAnchoringCycle(): Promise<void> {
     logger.info('Starting audit chain anchoring cycle');
     
     // Initialize Stellar client
-    const client = await initStellarClient();
+    await initStellarClient();
     
     // Anchor the chain head
     const txHash = await anchorChainHeadOnStellar();

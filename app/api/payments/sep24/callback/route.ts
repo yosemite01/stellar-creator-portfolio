@@ -1,6 +1,5 @@
 import type { Sep24Status } from '@/lib/generated/prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
-import { getSep24Transaction, updateSep24TransactionStatus } from '@/lib/stellar/sep24-service'
 
 /**
  * POST /api/payments/sep24/callback — receive anchor callbacks for SEP-24.

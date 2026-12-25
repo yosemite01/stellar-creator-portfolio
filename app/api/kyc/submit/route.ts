@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { documentType, name, dateOfBirth, country, idNumber } = parsed.data;
+  const { documentType, name, dateOfBirth, idNumber } = parsed.data;
 
   const existing = await prisma.kYCSubmission.findUnique({
     where: { userId: session.user.id },

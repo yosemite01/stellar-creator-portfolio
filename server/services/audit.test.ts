@@ -2,8 +2,8 @@
  * Audit service tests - hash chain verification
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { computeEntryHash, verifyAuditChain, anchorChainHeadOnStellar } from './audit';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { computeEntryHash, verifyAuditChain } from './audit';
 import { prisma } from '@/lib/prisma';
 
 vi.mock('@/lib/prisma', () => ({

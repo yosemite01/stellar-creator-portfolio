@@ -283,7 +283,7 @@ export async function pollSep24Transaction(
   initial: Sep24Transaction,
   options: PollOptions,
 ): Promise<Sep24Transaction> {
-  const { transferServer, id: anchorId, authToken, onUpdate, intervalMs = 3_000, signal } = options
+  const { id: anchorId, authToken, onUpdate, signal } = options
 
   let attempts = 0
   const maxAttempts = 7 // 3s, 6s, 12s, 24s, 48s, 96s, 192s

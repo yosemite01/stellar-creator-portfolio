@@ -41,7 +41,6 @@
 
 import { createServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createHmac } from 'crypto';
 import { IncomingMessage } from 'http';
 import {
   DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,
@@ -51,7 +50,6 @@ import {
   fieldWithinLimit,
   messageTooLarge,
   relayAllowed,
-  signCallToken,
   verifyCallToken,
   sanitizeSignalingMessage,
   generateTurnCredentials,

@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { telemetryCollector } from "./TelemetryCollector";
 
 const AUTH_MODULE = "expo-local-authentication";

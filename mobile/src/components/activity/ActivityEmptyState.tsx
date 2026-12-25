@@ -5,9 +5,8 @@
  * Provides helpful guidance to users when no activity exists.
  */
 
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import {
-  Platform,
   Pressable,
   StyleSheet,
   Text,

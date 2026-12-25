@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
   requireAuth,
   requireRole,
@@ -123,7 +123,6 @@ describe('requireOwnerOrAdmin', () => {
 
 describe('requireModifyTemplatePermission', () => {
   const user = createUser()
-  const adminUser = createUser({ role: 'ADMIN' })
 
   it('allows owner to modify template', () => {
     const result = requireModifyTemplatePermission('user-123', createAuthContext(user))

@@ -74,7 +74,6 @@ export function verifyReceiptSignature(receipt: PayoutReceipt, signature: string
  */
 export function generateReceiptPdf(receipt: PayoutReceipt): Uint8Array {
   const signature = signReceipt(receipt);
-  const lines: string[] = [];
 
   // Helper to draw text in stream
   const contentOps: string[] = [];

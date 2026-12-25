@@ -19,7 +19,6 @@
  */
 
 import { uploadObject as putObject, getObject, deleteObject } from './s3';
-import { readStreamWithLimit } from './upload-validation';
 import { prisma } from '@/lib/prisma';
 import { randomUUID } from 'crypto';
 import { createHash } from 'crypto';
@@ -85,8 +84,16 @@ export async function uploadToQuarantine(
   clientIp: string,
   userAgent: string,
 ): Promise<UploadResult> {
+  const size = Buffer.isBuffer(body) ? body.length : (typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength);
+  if (size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+    throw new Error(`KYC upload exceeds the ${MAX_FILE_SIZE_MB} MB limit`);
+  }
+
   const uploadId = randomUUID();
-  const quarantineKey = `${QUARANTINE_PREFIX}${userId}/${uploadId}/${originalFileName}`;
+  // The client-supplied name must not be able to change the object key path.
+  const safeFileName =
+    originalFileName.split(/[\\/]/).pop()?.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '') || 'upload';
+  const quarantineKey = `${QUARANTINE_PREFIX}${userId}/${uploadId}/${safeFileName}`;
 
   // Calculate file hash for audit
   const hash = createHash('sha256').update(Buffer.isBuffer(body) ? body : Buffer.from(body)).digest('hex');
@@ -97,7 +104,7 @@ export async function uploadToQuarantine(
     uploadId,
     originalFileName,
     contentType,
-    fileSize: Buffer.isBuffer(body) ? body.length : (typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength),
+    fileSize: size,
     clientIp,
     userAgent,
     timestamp: new Date(),
@@ -271,13 +278,23 @@ export async function scanFile(
   // 2. Run ClamAV scan
   // 3. Return result
 
-  // For now, return a simulated result
-  const result: ScanResult = {
-    status: 'clean', // Change to 'malware' to simulate failure
-    scanner: 'clamav-simulated',
-    scanTimestamp: new Date(),
-    details: 'Scan completed',
-  };
+  // Until a real scanner is wired up, only development may treat a file as
+  // clean without scanning it. In production with no KYC_SCANNER_ENDPOINT
+  // configured, the scan fails closed.
+  const scannerMissing = !SCANNER_ENDPOINT && process.env.NODE_ENV === 'production';
+  const result: ScanResult = scannerMissing
+    ? {
+        status: 'error',
+        scanner: 'none',
+        scanTimestamp: new Date(),
+        details: 'KYC_SCANNER_ENDPOINT is not configured; refusing to mark the file clean',
+      }
+    : {
+        status: 'clean',
+        scanner: 'clamav-simulated',
+        scanTimestamp: new Date(),
+        details: 'Scan completed (simulated)',
+      };
 
   // Log scan result
   await prisma.auditLog.create({

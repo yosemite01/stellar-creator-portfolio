@@ -7,7 +7,6 @@ import {
   Sep24Error,
   startInteractiveFlow,
 } from '@/lib/stellar/sep24'
-import { createSep24Transaction } from '@/lib/stellar/sep24-service'
 
 /**
  * POST /api/payments/sep24 — start a SEP-24 interactive transfer (Issue #1548).

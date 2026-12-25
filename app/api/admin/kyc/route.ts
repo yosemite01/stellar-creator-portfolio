@@ -15,7 +15,7 @@ import { requireAdmin } from '@/server/services/authorization';
  */
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  const user = requireAdmin({ user: session?.user });
+  requireAdmin({ user: session?.user });
 
   const { searchParams } = req.nextUrl;
   const status = (searchParams.get('status') ?? 'PENDING').toUpperCase();

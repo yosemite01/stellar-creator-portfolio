@@ -10,7 +10,7 @@
  */
 
 import { getLocales } from 'expo-localization';
-import en, { TranslationKeys } from './locales/en';
+import en from './locales/en';
 import es from './locales/es';
 import fr from './locales/fr';
 import de from './locales/de';

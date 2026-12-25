@@ -4,7 +4,6 @@
  */
 
 import { getSecret, invalidateSecret as invalidateKmsSecret, SecretName as KmsSecretName } from './kms';
-import { prisma } from '@/lib/prisma';
 
 // Extend KMS SecretName with additional secrets used throughout codebase
 export type SecretName = KmsSecretName |

@@ -20,7 +20,6 @@ vi.mock('@/lib/prisma', () => ({
 
 import {
   UnifiedNotificationDispatcher,
-  dispatchNotification,
 } from '../dispatcher';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';

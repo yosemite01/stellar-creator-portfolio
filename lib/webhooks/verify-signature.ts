@@ -17,10 +17,6 @@ function timingSafeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function hmacHex(secret: string, payload: string, algo: string): string {
-  return crypto.createHmac(algo, secret).update(payload, 'utf8').digest('hex');
-}
-
 function hmacBase64(secret: string, payload: string, algo: string): string {
   return crypto.createHmac(algo, secret).update(payload, 'utf8').digest('base64');
 }

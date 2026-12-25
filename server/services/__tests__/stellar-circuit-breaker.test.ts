@@ -2,8 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   StellarCircuitBreaker,
   CircuitOpenError,
-  DEFAULT_FAILURE_THRESHOLD,
-  DEFAULT_RECOVERY_TIMEOUT_MS,
 } from '../stellar-circuit-breaker';
 
 describe('StellarCircuitBreaker (#1757: Shared & Clock-mockable)', () => {

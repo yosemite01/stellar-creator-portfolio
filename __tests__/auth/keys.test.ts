@@ -8,12 +8,9 @@ import {
   getKeyId,
   exportJWK,
 } from '@/lib/auth/keys';
-import { randomUUID } from 'crypto';
 
 describe('RSA Keys', () => {
   const KEYS_DIR = path.join(process.cwd(), '.auth-keys-test');
-  const PRIVATE_KEY_PATH = path.join(KEYS_DIR, 'auth-private-key.pem');
-  const PUBLIC_KEY_PATH = path.join(KEYS_DIR, 'auth-public-key.pem');
 
   beforeAll(async () => {
     // Create test keys directory

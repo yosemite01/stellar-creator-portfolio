@@ -8,9 +8,8 @@
  * - Real-time updates via WebSocket (future)
  */
 
-import React, { useCallback, useMemo, useState, useEffect } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -20,7 +19,6 @@ import {
   View,
   Alert,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { trigger as triggerHaptic } from "../haptics/HapticEngine";
 import { useTheme } from "../theme/ThemeProvider";
 import { InfiniteScrollList } from "../components/InfiniteScrollList";
