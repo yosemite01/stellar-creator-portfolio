@@ -134,6 +134,43 @@ export function recordMovement(
   store.entries.push(debitEntry, creditEntry);
 }
 
+export interface BalancedLeg {
+  toAccount: LedgerAccount;
+  amount: number;
+  description: string;
+}
+
+/**
+ * Record one debit on `fromAccount` per leg and the matching credits, as a
+ * single all-or-nothing write. If any leg is invalid or the set does not
+ * balance, nothing is written (#1963).
+ */
+export function recordBalancedMovements(
+  fromAccount: LedgerAccount,
+  legs: BalancedLeg[],
+  currency: string,
+  referenceId: string,
+): void {
+  if (legs.length === 0) throw new Error('At least one ledger leg is required');
+  const now = new Date().toISOString();
+  const entries: LedgerEntry[] = [];
+  for (const leg of legs) {
+    if (!Number.isFinite(leg.amount) || leg.amount < 0) {
+      throw new Error(`Ledger amount must be non-negative, got ${leg.amount}`);
+    }
+    // A zero fee (e.g. fee waived) is legitimate but produces no entries.
+    if (leg.amount === 0) continue;
+    const common = { createdAt: now, amount: leg.amount, currency, description: leg.description, referenceId };
+    entries.push(
+      { id: newId(), account: fromAccount, type: 'DEBIT', ...common },
+      { id: newId(), account: leg.toAccount, type: 'CREDIT', ...common },
+    );
+  }
+  if (entries.length === 0) throw new Error('Ledger movement must move a positive amount');
+  assertEntriesBalanced(entries);
+  getStore().entries.push(...entries);
+}
+
 /** Return all ledger entries, optionally filtered by reference ID. */
 export function getLedgerEntries(referenceId?: string): LedgerEntry[] {
   const { entries } = getStore();

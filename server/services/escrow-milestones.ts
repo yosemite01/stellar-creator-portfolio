@@ -293,22 +293,41 @@ async function settle(
   });
   await credit(tx, escrow.creatorId, toCreator, escrow.id, 'escrow_milestone_release');
   await credit(tx, escrow.clientId, toClient, escrow.id, 'escrow_milestone_refund');
-  const remaining = await tx.escrowMilestone.count({
-    where: { escrowId: escrow.id, status: { notIn: Array.from(TERMINAL) } },
+
+  const updated = await tx.escrow.update({
+    where: { id: escrow.id },
+    data: {
+      releasedAmount: { increment: toCreator },
+      refundedAmount: { increment: toClient },
+      version: { increment: 1 },
+    },
+    include: { milestones: true },
   });
-  if (remaining === 0) {
+  const allDone = updated.milestones.every((m) => TERMINAL.has(m.status));
+  if (allDone && updated.releasedAmount + updated.refundedAmount === updated.amount) {
+    const now = new Date();
     await tx.escrow.update({
       where: { id: escrow.id },
-      data: { status: 'completed' },
+      data:
+        updated.releasedAmount > 0
+          ? { status: 'released', releasedAt: now }
+          : { status: 'refunded', refundedAt: now },
     });
+    // Paid work completes the bounty it funds (which unlocks reviews and
+    // counts toward reputation); a fully refunded one is cancelled.
+    if (updated.bountyId) {
+      await tx.bounty.updateMany({
+        where: { id: updated.bountyId, status: 'IN_PROGRESS' },
+        data: {
+          status: updated.releasedAmount > 0 ? 'COMPLETED' : 'CANCELLED',
+          version: { increment: 1 },
+        },
+      });
+    }
   }
 }
 
-/**
- * Client releases a submitted milestone. The conditional update on
- * `status: 'submitted'` guarantees a concurrent release or dispute can
- * never both succeed, and a replayed release can never pay twice.
- */
+/** Client releases one milestone's funds to the creator. */
 export async function releaseMilestone(
   db: Db,
   escrowId: string,
@@ -322,20 +341,16 @@ export async function releaseMilestone(
     }
     if (escrow.status !== 'active') throw new MilestoneError(409, `Escrow is ${escrow.status}`);
     const res = await tx.escrowMilestone.updateMany({
-      where: { id: milestoneId, escrowId, status: 'submitted' },
+      where: { id: milestoneId, escrowId, status: { in: ['pending', 'submitted'] } },
       data: { status: 'released', releasedAt: new Date() },
     });
-    if (res.count !== 1) throw new MilestoneError(409, 'Milestone is not submitted');
+    if (res.count !== 1) throw new MilestoneError(409, `Milestone is ${milestone.status}`);
     await settle(tx, escrow, milestoneId, milestone.amount, 0);
     return summarize(await loadEscrowForActor(tx, escrowId, actor));
   });
 }
 
-/**
- * Either party may open a dispute on a pending or submitted milestone. The
- * conditional update on the current status prevents a concurrent release
- * from racing the dispute into an inconsistent state.
- */
+/** Either party freezes a milestone and opens a dispute on it. */
 export async function disputeMilestone(
   db: Db,
   escrowId: string,
@@ -344,59 +359,104 @@ export async function disputeMilestone(
   reason: string,
 ) {
   return db.$transaction(async (tx) => {
-    const { escrow } = await loadMilestone(tx, escrowId, milestoneId, actor);
+    const { escrow, milestone } = await loadMilestone(tx, escrowId, milestoneId, actor);
     if (escrow.clientId !== actor.id && escrow.creatorId !== actor.id) {
-      throw new MilestoneError(403, 'Only a party to the escrow can dispute a milestone');
+      throw new MilestoneError(403, 'Only a party can dispute a milestone');
     }
     if (escrow.status !== 'active') throw new MilestoneError(409, `Escrow is ${escrow.status}`);
     const res = await tx.escrowMilestone.updateMany({
       where: { id: milestoneId, escrowId, status: { in: ['pending', 'submitted'] } },
-      data: { status: 'disputed', submissionNote: reason },
+      data: { status: 'disputed' },
     });
-    if (res.count !== 1) throw new MilestoneError(409, 'Milestone cannot be disputed');
-    return summarize(await loadEscrowForActor(tx, escrowId, actor));
+    if (res.count !== 1) throw new MilestoneError(409, `Milestone is ${milestone.status}`);
+
+    const now = new Date();
+    const dispute = await tx.dispute.create({
+      data: {
+        escrowId,
+        milestoneId,
+        openedById: actor.id,
+        creatorId: escrow.creatorId,
+        clientId: escrow.clientId,
+        status: 'open',
+        reason,
+        deadline: new Date(now.getTime() + MILESTONE_DISPUTE_WINDOW_DAYS * 86_400_000),
+      },
+    });
+    await tx.escrow.update({
+      where: { id: escrowId },
+      data: { disputedAt: now, disputeReason: reason, version: { increment: 1 } },
+    });
+    return { dispute, ...summarize(await loadEscrowForActor(tx, escrowId, actor)) };
   });
 }
 
 /**
- * Admin resolves a disputed milestone. The conditional update on
- * `status: 'disputed'` ensures only one resolution can ever settle funds.
+ * Settle a disputed milestone (admin). `split.creatorAmount` goes to the
+ * creator and the rest of the milestone back to the client.
  */
 export async function resolveMilestoneDispute(
   db: Db,
-  escrowId: string,
-  milestoneId: string,
+  disputeId: string,
   actor: Actor,
   resolution: MilestoneResolution,
 ) {
+  if (!isAdmin(actor)) throw new MilestoneError(403, 'Admin only');
   return db.$transaction(async (tx) => {
-    const { escrow, milestone } = await loadMilestone(tx, escrowId, milestoneId, actor);
-    if (!isAdmin(actor)) {
-      throw new MilestoneError(403, 'Only an admin can resolve a dispute');
-    }
-    let toCreator = 0;
-    let toClient = 0;
-    let status: MilestoneStatus;
+    const dispute = await tx.dispute.findUnique({ where: { id: disputeId } });
+    if (!dispute) throw new MilestoneError(404, 'Dispute not found');
+    if (!dispute.milestoneId) throw new MilestoneError(400, 'Dispute is not about a milestone');
+    if (dispute.status !== 'open') throw new MilestoneError(409, 'Dispute is not open');
+
+    const { escrow, milestone } = await loadMilestone(tx, dispute.escrowId, dispute.milestoneId, actor);
+    let toCreator: number;
+    let status: 'released' | 'refunded' | 'split';
     if (resolution.outcome === 'release') {
       toCreator = milestone.amount;
       status = 'released';
     } else if (resolution.outcome === 'refund') {
-      toClient = milestone.amount;
+      toCreator = 0;
       status = 'refunded';
     } else {
-      if (resolution.creatorAmount < 0 || resolution.creatorAmount > milestone.amount) {
-        throw new MilestoneError(400, 'Split amount is out of range');
-      }
       toCreator = resolution.creatorAmount;
-      toClient = milestone.amount - resolution.creatorAmount;
+      if (!Number.isInteger(toCreator) || toCreator < 0 || toCreator > milestone.amount) {
+        throw new MilestoneError(400, `Split must be between 0 and ${milestone.amount}`);
+      }
       status = 'split';
     }
+
     const res = await tx.escrowMilestone.updateMany({
-      where: { id: milestoneId, escrowId, status: 'disputed' },
-      data: { status, releasedAt: new Date() },
+      where: { id: milestone.id, status: 'disputed' },
+      data: { status, releasedAt: toCreator > 0 ? new Date() : null },
     });
-    if (res.count !== 1) throw new MilestoneError(409, 'Milestone is not disputed');
-    await settle(tx, escrow, milestoneId, toCreator, toClient);
-    return summarize(await loadEscrowForActor(tx, escrowId, actor));
+    if (res.count !== 1) throw new MilestoneError(409, `Milestone is ${milestone.status}`);
+    const closed = await tx.dispute.updateMany({
+      where: { id: disputeId, status: 'open' },
+      data: { status: 'resolved' },
+    });
+    if (closed.count !== 1) throw new MilestoneError(409, 'Dispute is not open');
+
+    await settle(tx, escrow, milestone.id, toCreator, milestone.amount - toCreator);
+    return {
+      disputeId,
+      milestoneId: milestone.id,
+      outcome: status,
+      creatorAmount: toCreator,
+      clientAmount: milestone.amount - toCreator,
+    };
   });
+}
+
+/** Escrows where the actor is the client or the creator, newest first. */
+export async function listEscrowsForUser(db: Db, userId: string, limit = 50) {
+  const rows = await db.escrow.findMany({
+    where: { OR: [{ clientId: userId }, { creatorId: userId }] },
+    include: { milestones: { orderBy: { position: 'asc' } } },
+    orderBy: { createdAt: 'desc' },
+    take: Math.min(Math.max(limit, 1), 100),
+  });
+  return rows.map((e) => ({
+    ...summarize(e),
+    role: e.clientId === userId ? ('client' as const) : ('creator' as const),
+  }));
 }
