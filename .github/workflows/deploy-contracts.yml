@@ -76,6 +76,8 @@ jobs:
         # --locked and optimizes the WASM so the output is byte-for-byte
         # reproducible across runs.
         run: bash scripts/build-reproducible.sh
+        env:
+          SKIP_NEXT_BUILD: "1"  # contracts only; no pnpm on this runner
 
       - name: Verify WASM hashes
         # Fails the job if any built WASM differs from the expected baseline

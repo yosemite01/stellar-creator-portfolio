@@ -127,3 +127,4 @@ One line per half-built feature: kept+wired / deleted, and why.
 - Rust API integration CI: removed `-- --test-output immediate`, which isn't a libtest flag; cargo exited 101 before running anything.
 - Rust API DB tests: they skip when `TEST_DATABASE_URL` is unset, so `cargo test --workspace --all-features` (workspace and coverage jobs, no Postgres) passes. The dedicated Postgres job sets `REQUIRE_TEST_DATABASE=1` so a missing URL still fails there. Fixed the trigger test's decode (`total_reviews` is INT4, not INT8).
 - `/api/notifications/preferences`: added the `// @route-auth: session` marker that the route-auth check requires.
+- Reproducible hashes job: the contract build now matches the image-baked hashes. The job then failed in the script's Next.js step (no pnpm on that runner), so the job and `deploy-contracts.yml` now set `SKIP_NEXT_BUILD=1`. They only cover contracts, and the Next build is covered by the frontend job.
