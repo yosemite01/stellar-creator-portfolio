@@ -77,3 +77,6 @@ somzilla.md
 CHANGES_LOCAL.md
 CHANGES_1928_1931.md
 /lib/generated/
+# Locally generated auth signing keys (lib/auth/keys.ts, scripts/generate-keys.ts). Never commit.
+.auth-keys/
+*.pem
