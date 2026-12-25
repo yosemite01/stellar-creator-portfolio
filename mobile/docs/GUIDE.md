@@ -15,7 +15,7 @@ there is no separate react-navigation tree.
 | `/profile` | `app/(app)/profile.tsx` | Own profile |
 | `/bounties`, `/bounty?id=` | `app/(app)/bounties.tsx`, `bounty.tsx` | Bounty list and details |
 | `/creators`, `/creator`, `/explore` | `app/(app)/` | Creator directory, creator profile, explore |
-| `/messages` | `app/(app)/messages.tsx` | End-to-end encrypted messaging (Signal protocol) |
+| `/messages` | `app/(app)/messages.tsx` | Messaging over the web app's `/api/messages` (AES-GCM, same format as the web client) |
 | `/preferences` | `app/(app)/preferences.tsx` | Theme, language, notification preferences |
 | `/audio` | `app/(app)/audio.tsx` | Audio playback; `MiniPlayer` persists across `(app)` screens |
 | `/biometric-auth` | `app/(app)/biometric-auth.tsx` | Biometric unlock |
@@ -35,7 +35,6 @@ src/screens/  screen components used by the routes
 src/components, hooks, services, store (Zustand), context, theme, i18n
 src/offline/  network provider, offline queue, conflict resolution
 src/database/ WatermelonDB models
-src/messaging/ Signal session and key store
 utils/        sync scheduler and shared helpers
 ```
 

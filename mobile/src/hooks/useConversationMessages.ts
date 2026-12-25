@@ -8,6 +8,7 @@
 import { useCallback } from 'react';
 import { apiClient, type MessagePayload } from '../services/ApiClient';
 import { useOfflineData } from './useOfflineData';
+import { decryptText, deriveKey } from '../services/messageCrypto';
 
 export interface ChatMessage {
   id: string;
@@ -30,7 +31,14 @@ export function toChatMessage(
   currentUserId: string,
   recipientName: string,
 ): ChatMessage {
-  const plain = payload.metadata?.plainText;
+  const meta = payload.metadata?.plainText;
+  // The web app encrypts with the sender's id as passphrase by default, so
+  // the full body is recoverable; metadata.plainText is only a 200-char preview.
+  const decrypted =
+    payload.ciphertext && payload.iv
+      ? decryptText(payload.ciphertext, payload.iv, deriveKey(payload.senderId, payload.threadId))
+      : null;
+  const plain = decrypted ?? (typeof meta === 'string' ? meta : null);
   const hasText = typeof plain === 'string' && plain.length > 0;
   const mine = payload.senderId === currentUserId;
   let status: ChatMessage['status'] = STATUSES.includes(payload.status as ChatMessage['status'])

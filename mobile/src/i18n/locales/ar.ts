@@ -205,8 +205,6 @@ const ar = {
     translating: 'جارٍ الترجمة…',
     translationUnavailable: 'الترجمة غير متوفرة',
     translateTo: 'ترجمة إلى',
-    activeNow: 'نشط الآن',
-    typing: 'يكتب…',
     translateAllMessages: 'ترجمة جميع الرسائل',
     translationLanguage: 'لغة الترجمة',
     messageSending: '⏱',

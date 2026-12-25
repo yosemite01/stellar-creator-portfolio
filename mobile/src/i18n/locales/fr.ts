@@ -206,8 +206,6 @@ const fr = {
     translating: 'Traduction…',
     translationUnavailable: 'Traduction indisponible',
     translateTo: 'Traduire en',
-    activeNow: 'Actif maintenant',
-    typing: 'en train d\'écrire…',
     translateAllMessages: 'Traduire tous les messages',
     translationLanguage: 'Langue de traduction',
     messageSending: '⏱',

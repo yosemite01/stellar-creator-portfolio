@@ -242,6 +242,10 @@ class ApiClient {
       ...(options.headers as Record<string, string>),
     };
     if (this.authToken) headers.Authorization = `Bearer ${this.authToken}`;
+    // Messages and session tokens must never travel in clear text outside dev.
+    if (!__DEV__ && !WEB_API_BASE_URL.startsWith('https://')) {
+      throw new NetworkError('Refusing to call a non-HTTPS API in a release build');
+    }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT);
@@ -281,6 +285,21 @@ class ApiClient {
     if (params.cursor) query.set('cursor', params.cursor);
     if (params.limit) query.set('limit', String(params.limit));
     return this.requestJson(`/api/messages?${query.toString()}`);
+  }
+
+  /** `POST /api/messages` — same payload the web app sends (hooks/useMessages.ts). */
+  async sendMessage(params: {
+    id: string;
+    threadId: string;
+    recipientId: string;
+    ciphertext: string;
+    iv: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<{ ok: boolean; message: MessagePayload }> {
+    return this.requestJson('/api/messages', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   }
 
   async translateMessage(params: {

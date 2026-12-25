@@ -205,8 +205,6 @@ const de = {
     translating: 'Übersetze…',
     translationUnavailable: 'Übersetzung nicht verfügbar',
     translateTo: 'Übersetzen nach',
-    activeNow: 'Jetzt aktiv',
-    typing: 'tippt…',
     translateAllMessages: 'Alle Nachrichten übersetzen',
     translationLanguage: 'Übersetzungssprache',
     messageSending: '⏱',

@@ -210,8 +210,6 @@ const en = {
     translating: 'Translating…',
     translationUnavailable: 'Translation unavailable',
     translateTo: 'Translate to',
-    activeNow: 'Active now',
-    typing: 'typing…',
     translateAllMessages: 'Translate all messages',
     translationLanguage: 'Translation language',
     messageSending: '⏱',

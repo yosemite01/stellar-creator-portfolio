@@ -37,12 +37,14 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { randomUUID } from 'expo-crypto';
 import { trigger as triggerHaptic } from '../haptics/HapticEngine';
 import { useTheme } from '../theme/ThemeProvider';
 import { FontSize, FontWeight, Radius, Spacing } from '../theme/tokens';
 import i18n, { AppLocale, LOCALE_INFO, SUPPORTED_LOCALES } from '../i18n';
 import { useChatTranslation } from '../hooks/useChatTranslation';
-import { useSecureMessaging } from '../messaging/useSecureMessaging';
+import { apiClient } from '../services/ApiClient';
+import { deriveKey, encryptText } from '../services/messageCrypto';
 import { useConversationMessages, type ChatMessage } from '../hooks/useConversationMessages';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -51,8 +53,13 @@ import { useConversationMessages, type ChatMessage } from '../hooks/useConversat
 // hooks/useConversationMessages.ts. Test fixtures live in __fixtures__/.
 export type Message = ChatMessage;
 
+const POLL_INTERVAL_MS = 5000;
+
 interface MessagingScreenProps {
+  /** Thread id on the messages API. */
   conversationId: string;
+  /** The other participant; defaults to `conversationId` for 1:1 threads. */
+  recipientId?: string;
   currentUserId: string;
   recipientName: string;
   onBack?: () => void;
@@ -62,6 +69,7 @@ interface MessagingScreenProps {
 
 export function MessagingScreen({
   conversationId,
+  recipientId,
   currentUserId = 'user-1',
   recipientName,
   onBack,
@@ -78,18 +86,15 @@ export function MessagingScreen({
   // history refresh includes them.
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const {
-    messages: encryptedMessages,
-    send: sendEncrypted,
-    loading: e2eLoading,
-    error: e2eError,
-  } = useSecureMessaging({
-    localUserId: currentUserId,
-    remoteUserId: conversationId,
-  });
+  // No realtime socket on mobile yet: poll the history while the screen is open.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      void refetch();
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [refetch]);
 
   // ── Translation state ──────────────────────────────────────────────────────
   const [translationLocale, setTranslationLocale] = useState<AppLocale>(i18n.locale);
@@ -97,14 +102,6 @@ export function MessagingScreen({
   const { translations, toggleTranslation, clearTranslations } = useChatTranslation(translationLocale);
 
   const flatListRef = useRef<FlatList<Message>>(null);
-
-  // Simulate typing indicator
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsTyping(Math.random() > 0.7);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [messages]);
 
   // Clear cached translations when locale changes
   useEffect(() => {
@@ -118,9 +115,10 @@ export function MessagingScreen({
 
     triggerHaptic('medium');
 
+    const text = inputText.trim();
     const newMessage: Message = {
-      id: Date.now().toString(),
-      text: inputText.trim(),
+      id: randomUUID(),
+      text,
       senderId: currentUserId,
       senderName: 'You',
       timestamp: new Date(),
@@ -131,7 +129,17 @@ export function MessagingScreen({
     setInputText('');
 
     try {
-      await sendEncrypted(inputText.trim());
+      // Same wire format as the web app: AES-GCM body keyed from the sender id,
+      // plus the 200-char plaintext preview the web client also stores.
+      const encrypted = encryptText(text, deriveKey(currentUserId, conversationId));
+      await apiClient.sendMessage({
+        id: newMessage.id,
+        threadId: conversationId,
+        recipientId: recipientId ?? conversationId,
+        ciphertext: encrypted.ciphertext,
+        iv: encrypted.iv,
+        metadata: { plainText: text.slice(0, 200) },
+      });
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === newMessage.id ? { ...msg, status: 'sent' } : msg
@@ -148,7 +156,7 @@ export function MessagingScreen({
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
-  }, [inputText, currentUserId, sendEncrypted]);
+  }, [inputText, currentUserId, conversationId, recipientId]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -291,30 +299,6 @@ export function MessagingScreen({
     [currentUserId, colors, formatTime, translations, translationLocale, toggleTranslation]
   );
 
-  // ── Render Typing Indicator ──────────────────────────────────────────────
-
-  const renderTypingIndicator = useCallback(() => {
-    if (!isTyping) return null;
-
-    return (
-      <View style={[styles.messageContainer, styles.messageLeft]}>
-        <View
-          style={[
-            styles.messageBubble,
-            styles.typingBubble,
-            { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-          ]}
-        >
-          <View style={styles.typingDots}>
-            <View style={[styles.typingDot, { backgroundColor: colors.textTertiary }]} />
-            <View style={[styles.typingDot, { backgroundColor: colors.textTertiary }]} />
-            <View style={[styles.typingDot, { backgroundColor: colors.textTertiary }]} />
-          </View>
-        </View>
-      </View>
-    );
-  }, [isTyping, colors]);
-
   // ── Locale Picker Modal ───────────────────────────────────────────────────
 
   const renderLocalePicker = () => (
@@ -389,9 +373,6 @@ export function MessagingScreen({
         )}
         <View style={styles.headerInfo}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>{recipientName}</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {isTyping ? i18n.t('chat.typing') : i18n.t('chat.activeNow')}
-          </Text>
         </View>
 
         {/* Translation locale selector */}
@@ -441,7 +422,6 @@ export function MessagingScreen({
               colors={[colors.primary]}
             />
           }
-          ListFooterComponent={renderTypingIndicator}
           ListHeaderComponent={
             isStale ? (
               <Text style={[styles.stateNote, { color: colors.textTertiary }]}>
@@ -622,19 +602,6 @@ const styles = StyleSheet.create({
   translateButtonText: {
     fontSize: 11,
     textDecorationLine: 'underline',
-  },
-  typingBubble: {
-    paddingHorizontal: Spacing.base,
-    paddingVertical: Spacing.sm,
-  },
-  typingDots: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  typingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   inputBar: {
     flexDirection: 'row',

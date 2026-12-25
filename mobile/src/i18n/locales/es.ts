@@ -205,8 +205,6 @@ const es = {
     translating: 'Traduciendo…',
     translationUnavailable: 'Traducción no disponible',
     translateTo: 'Traducir a',
-    activeNow: 'Activo ahora',
-    typing: 'escribiendo…',
     translateAllMessages: 'Traducir todos los mensajes',
     translationLanguage: 'Idioma de traducción',
     messageSending: '⏱',
