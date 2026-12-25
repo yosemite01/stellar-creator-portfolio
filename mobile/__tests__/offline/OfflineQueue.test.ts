@@ -15,7 +15,7 @@ describe('OfflineQueue', () => {
     it('initializes successfully and enqueues a trivial request', async () => {
       const operation = {
         type: 'create' as const,
-        endpoint: '/api/test',
+        entityType: 'profile' as const, endpoint: '/api/test',
         payload: { test: true },
       };
 
@@ -34,7 +34,7 @@ describe('OfflineQueue', () => {
     it('dequeues a successfully processed operation', async () => {
       const operation = {
         type: 'update' as const,
-        endpoint: '/api/test/123',
+        entityType: 'profile' as const, endpoint: '/api/test/123',
         payload: { name: 'updated' },
       };
 
@@ -52,9 +52,9 @@ describe('OfflineQueue', () => {
   describe('edge case — offline enqueueing', () => {
     it('enqueues multiple operations and maintains order', async () => {
       const ops = [
-        { type: 'create' as const, endpoint: '/api/users', payload: { name: 'Alice' } },
-        { type: 'update' as const, endpoint: '/api/users/1', payload: { age: 30 } },
-        { type: 'delete' as const, endpoint: '/api/users/2' },
+        { type: 'create' as const, entityType: 'profile' as const, endpoint: '/api/users', payload: { name: 'Alice' } },
+        { type: 'update' as const, entityType: 'profile' as const, endpoint: '/api/users/1', payload: { age: 30 } },
+        { type: 'delete' as const, entityType: 'profile' as const, endpoint: '/api/users/2' },
       ];
 
       for (const op of ops) {
@@ -73,7 +73,7 @@ describe('OfflineQueue', () => {
     it('increments retry count and schedules next retry', async () => {
       const operation = {
         type: 'create' as const,
-        endpoint: '/api/fail',
+        entityType: 'profile' as const, endpoint: '/api/fail',
         payload: { attempt: 1 },
       };
 
@@ -92,7 +92,7 @@ describe('OfflineQueue', () => {
     it('moves operation to dead-letter queue after max retries', async () => {
       const operation = {
         type: 'create' as const,
-        endpoint: '/api/permanent-fail',
+        entityType: 'profile' as const, endpoint: '/api/permanent-fail',
       };
 
       await OfflineQueue.enqueue(operation);
@@ -121,7 +121,7 @@ describe('OfflineQueue', () => {
     it('requeues a dead-lettered operation for retry', async () => {
       const operation = {
         type: 'delete' as const,
-        endpoint: '/api/delete-user',
+        entityType: 'profile' as const, endpoint: '/api/delete-user',
       };
 
       // Enqueue and move to DLQ
@@ -148,7 +148,7 @@ describe('OfflineQueue', () => {
 
     it('discarding one dead-lettered op keeps the others persisted', async () => {
       for (const endpoint of ['/api/a', '/api/b', '/api/c']) {
-        await OfflineQueue.enqueue({ type: 'create' as const, endpoint });
+        await OfflineQueue.enqueue({ type: 'create' as const, entityType: 'profile' as const, endpoint });
       }
       for (const op of await OfflineQueue.getPendingOps()) {
         await OfflineQueue.deadLetter(op.id);
@@ -167,8 +167,8 @@ describe('OfflineQueue', () => {
   describe('queue metrics', () => {
     it('reports correct pending and dead-letter counts', async () => {
       const ops = [
-        { type: 'create' as const, endpoint: '/api/1' },
-        { type: 'update' as const, endpoint: '/api/2' },
+        { type: 'create' as const, entityType: 'profile' as const, endpoint: '/api/1' },
+        { type: 'update' as const, entityType: 'profile' as const, endpoint: '/api/2' },
       ];
 
       for (const op of ops) {

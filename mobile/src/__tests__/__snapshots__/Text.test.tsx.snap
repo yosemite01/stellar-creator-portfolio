@@ -8,6 +8,7 @@ exports[`Text matches the snapshot in light and dark mode: headingLarge-dark 1`]
         {
           "fontSize": 24,
           "fontWeight": "600",
+          "letterSpacing": -0.2,
           "lineHeight": 32,
         },
         {
@@ -30,6 +31,7 @@ exports[`Text matches the snapshot in light and dark mode: headingLarge-light 1`
         {
           "fontSize": 24,
           "fontWeight": "600",
+          "letterSpacing": -0.2,
           "lineHeight": 32,
         },
         {

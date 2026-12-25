@@ -8,25 +8,16 @@ exports[`RootLayout matches the snapshot (gesture root + stack navigator tree) 1
     }
   }
 >
-  <ThemeProvider>
-    <NetworkProvider>
-      <ToastProvider>
-        <Stack>
-          <StackScreen
-            name="index"
-          />
-          <StackScreen
-            name="(auth)"
-          />
-          <StackScreen
-            name="(app)"
-          />
-        </Stack>
-        <StatusBar
-          style="auto"
-        />
-      </ToastProvider>
-    </NetworkProvider>
-  </ThemeProvider>
+  <Stack>
+    <StackScreen
+      name="index"
+    />
+    <StackScreen
+      name="(auth)"
+    />
+    <StackScreen
+      name="(app)"
+    />
+  </Stack>
 </View>
 `;

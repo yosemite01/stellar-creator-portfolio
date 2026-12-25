@@ -67,6 +67,10 @@ exports[`GlobalHeader matches the Android snapshot 1`] = `
         onStartShouldSetResponder={[Function]}
         style={
           {
+            "alignItems": "flex-start",
+            "justifyContent": "center",
+            "minHeight": 44,
+            "minWidth": 44,
             "opacity": 1,
             "paddingRight": 8,
             "paddingVertical": 4,
@@ -190,6 +194,10 @@ exports[`GlobalHeader matches the iOS snapshot 1`] = `
         onStartShouldSetResponder={[Function]}
         style={
           {
+            "alignItems": "flex-start",
+            "justifyContent": "center",
+            "minHeight": 44,
+            "minWidth": 44,
             "opacity": 1,
             "paddingRight": 8,
             "paddingVertical": 4,

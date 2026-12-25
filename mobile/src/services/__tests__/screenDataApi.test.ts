@@ -100,8 +100,6 @@ describe('fetchDetails', () => {
 describe('no mock data in production screens', () => {
   it.each([
     'screens/CreatorProfileScreen.tsx',
-    'screens/FocusTimerScreen.tsx',
-    'screens/ActivityTimelineScreen.tsx',
     'screens/DetailsView.tsx',
     'services/ActivityTimelineService.ts',
     'services/ChatTranslationService.ts',

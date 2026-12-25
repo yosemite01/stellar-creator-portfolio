@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { ToastContainer } from '../ToastContainer';
 import { ToastProvider, useToast } from '../../../context/ToastContext';
 import { Button } from 'react-native';
@@ -39,11 +39,11 @@ describe('ToastContainer', () => {
   });
 
   it('renders a toast once one is queued', () => {
-    const { getByText, getByTitle } = renderWithProvider(
+    const { getByText } = renderWithProvider(
       <Trigger message="Saved successfully" />,
     );
 
-    getByTitle('show').props.onPress();
+    fireEvent.press(getByText('show'));
 
     expect(getByText('Saved successfully')).toBeTruthy();
   });
@@ -51,10 +51,10 @@ describe('ToastContainer', () => {
   it('offsets the stack by the top safe-area inset', () => {
     // Pinned at 0 the first toast renders under the notch, which is where its
     // dismiss control sits.
-    const { getByText, getByTitle, UNSAFE_getAllByType } = renderWithProvider(
+    const { getByText, UNSAFE_getAllByType } = renderWithProvider(
       <Trigger message="Inset check" />,
     );
-    getByTitle('show').props.onPress();
+    fireEvent.press(getByText('show'));
     expect(getByText('Inset check')).toBeTruthy();
 
     const views = UNSAFE_getAllByType(require('react-native').View);
@@ -66,10 +66,13 @@ describe('ToastContainer', () => {
   });
 
   it('does not block touches outside a toast', () => {
-    const { UNSAFE_getAllByType } = renderWithProvider(<Trigger message="x" />);
+    const { getByText, UNSAFE_getAllByType } = renderWithProvider(<Trigger message="x" />);
+    fireEvent.press(getByText('show'));
     const views = UNSAFE_getAllByType(require('react-native').View);
     const overlay = views.find(
-      (v: { props: { pointerEvents?: string } }) => v.props.pointerEvents === 'box-none',
+      (v: { props: { pointerEvents?: string; style?: unknown } }) =>
+        v.props.pointerEvents === 'box-none' ||
+        [v.props.style].flat().some((s) => (s as { pointerEvents?: string } | undefined)?.pointerEvents === 'box-none'),
     );
     // Without box-none the overlay would capture every tap on the screen.
     expect(overlay).toBeDefined();

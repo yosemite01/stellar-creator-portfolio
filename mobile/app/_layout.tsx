@@ -17,17 +17,13 @@ import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { NetworkProvider } from '../src/offline/NetworkProvider';
 import { ToastProvider } from '../src/context/ToastContext';
 import { PreferencesProvider } from '../src/context/PreferencesContext';
-import { PushNotificationProvider } from '../src/context/PushNotificationContext';
 import { ToastContainer } from '../src/components/Toast/ToastContainer';
 
 /**
  * Application root layout rendered once at the top of the navigation tree.
  *
- * Wraps the entire app with:
- * - {@link PreferencesProvider} - Comprehensive native preference management
- * - {@link PushNotificationProvider} - Secure push notification integration
- *
- * Both providers are essential for the full Tamgora mobile experience.
+ * Wraps the entire app with {@link PreferencesProvider} (native preference
+ * management) plus the theme, network/offline-queue and toast providers.
  *
  * @returns The gesture-handler-wrapped root stack navigator.
  */
@@ -36,27 +32,25 @@ export default function RootLayout(): React.JSX.Element {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <PreferencesProvider>
-          <PushNotificationProvider>
-            <ThemeProvider>
-              <NetworkProvider>
-                <ToastProvider>
-                  <Stack screenOptions={{ headerShown: false }}>
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="(auth)" />
-                    <Stack.Screen name="(app)" />
-                  </Stack>
-                  <StatusBar style="auto" />
+          <ThemeProvider>
+            <NetworkProvider>
+              <ToastProvider>
+                <Stack screenOptions={{ headerShown: false }}>
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="(auth)" />
+                  <Stack.Screen name="(app)" />
+                </Stack>
+                <StatusBar style="auto" />
 
-                  {/* Rendered after the navigator, inside the provider: a toast is
-                      global chrome that has to sit above every screen, and mounting
-                      it before the Stack would put it behind the navigator's own
-                      surface. The provider alone is not enough — it holds the queue
-                      and nothing draws it. */}
-                  <ToastContainer />
-                </ToastProvider>
-              </NetworkProvider>
-            </ThemeProvider>
-          </PushNotificationProvider>
+                {/* Rendered after the navigator, inside the provider: a toast is
+                    global chrome that has to sit above every screen, and mounting
+                    it before the Stack would put it behind the navigator's own
+                    surface. The provider alone is not enough — it holds the queue
+                    and nothing draws it. */}
+                <ToastContainer />
+              </ToastProvider>
+            </NetworkProvider>
+          </ThemeProvider>
         </PreferencesProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

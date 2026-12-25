@@ -5,7 +5,7 @@
  * Stack → declared screens) without needing an emulator. `expo-router` is
  * mocked so the Stack renders as inert host nodes.
  */
-import React, { type ReactNode } from 'react';
+import React, { act, type ReactNode } from 'react';
 import renderer from 'react-test-renderer';
 
 jest.mock('expo-router', () => {
@@ -20,8 +20,15 @@ jest.mock('expo-router', () => {
 import RootLayout from '../../app/_layout';
 
 describe('RootLayout', () => {
-  it('matches the snapshot (gesture root + stack navigator tree)', () => {
-    const tree = renderer.create(<RootLayout />).toJSON();
-    expect(tree).toMatchSnapshot();
+  it('matches the snapshot (gesture root + stack navigator tree)', async () => {
+    let root: renderer.ReactTestRenderer | undefined;
+    await act(async () => {
+      root = renderer.create(<RootLayout />);
+    });
+    // PreferencesProvider renders nothing until persisted preferences load.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(root!.toJSON()).toMatchSnapshot();
   });
 });

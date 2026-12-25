@@ -12,6 +12,11 @@ import { typography, type TypographyVariant } from '../theme/typography';
 import { colors } from '../theme/colors';
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme');
+// The RN jest preset reports a font scale of 2; pin it to 1 so the raw scale is asserted.
+jest.mock('../utils/accessibility', () => ({
+  ...jest.requireActual('../utils/accessibility'),
+  useFontScale: () => 1,
+}));
 
 const mockedUseColorScheme = useColorScheme as jest.MockedFunction<
   typeof useColorScheme
