@@ -62,6 +62,14 @@ if (!result.isValid) {
 }
 ```
 
+Verification recomputes each hash with the database's own `compute_audit_hash`
+function, the same one the insert trigger uses, so there is no second JavaScript
+implementation to drift out of step.
+
+`verifyAnchoredChainHead()` (run by `server/jobs/audit-anchoring.ts` after each
+anchoring) reads the `audit_chain_head` data entry back over Soroban RPC and checks
+it against the last locally anchored entry.
+
 ### Admin UI
 
 The admin audit page (`/admin/audit`) shows:
