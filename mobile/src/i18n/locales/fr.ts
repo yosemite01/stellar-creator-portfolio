@@ -347,8 +347,6 @@ const fr = {
     useBiometrics: 'Utiliser la biométrie',
     refresh: 'Actualiser',
     audio: 'Audio',
-    multiSig: 'Multisignature',
-    peerTransfer: 'Transfert pair à pair',
     explore: 'Explorer',
     bounties: 'Primes',
     creators: 'Créateurs',

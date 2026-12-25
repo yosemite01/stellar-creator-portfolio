@@ -290,6 +290,8 @@ export type SyncStatus = 'synced' | 'syncing' | 'error';
 export interface QueuedOperation {
   id: string;
   type: 'create' | 'update' | 'delete';
+  /** Entity kind; the queue rejects anything outside ALLOWED_ENTITY_TYPES. */
+  entityType?: string;
   endpoint: string;
   payload?: Record<string, unknown>;
   retries: number;
@@ -309,39 +311,6 @@ export interface QueuedOperation {
    * back to a top-level `updatedAt` in `payload` when not set.
    */
   localUpdatedAt?: string;
-}
-
-// ─── Multi-Sig Approval ───────────────────────────────────────────────────────
-
-export type MultiSigSignerStatus = 'pending' | 'approved';
-
-export interface MultiSigSigner {
-  id: string;
-  name: string;
-  role: 'Initiator' | 'Approver';
-  status: MultiSigSignerStatus;
-}
-
-export interface MultiSigTask {
-  id: string;
-  title: string;
-  amount: string;
-  description: string;
-  status: 'pending' | 'approved';
-  signers: MultiSigSigner[];
-  /** Signer IDs currently mid-way through a biometric confirmation prompt. */
-  queuedApprovals: string[];
-}
-
-export interface MultiSigState {
-  tasks: MultiSigTask[];
-  /**
-   * Prompts `signerId` for a real biometric confirmation and only flips
-   * their status to 'approved' on success. Throws if the confirmation
-   * fails or is cancelled — callers must not assume approval succeeded.
-   */
-  queueApproval: (taskId: string, signerId: string) => Promise<void>;
-  approveSigner: (taskId: string, signerId: string) => void;
 }
 
 // ─── Share Payload Types ───────────────────────────────────────────────────────

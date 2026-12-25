@@ -358,8 +358,6 @@ const en = {
     useBiometrics: 'Use Biometrics',
     refresh: 'Refresh',
     audio: 'Audio',
-    multiSig: 'Multi-Sig',
-    peerTransfer: 'Peer Transfer',
     explore: 'Explore',
     bounties: 'Bounties',
     creators: 'Creators',

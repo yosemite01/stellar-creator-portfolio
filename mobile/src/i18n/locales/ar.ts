@@ -346,8 +346,6 @@ const ar = {
     useBiometrics: 'استخدام البصمة',
     refresh: 'تحديث',
     audio: 'الصوت',
-    multiSig: 'التوقيع المتعدد',
-    peerTransfer: 'تحويل بين الأقران',
     explore: 'استكشاف',
     bounties: 'المكافآت',
     creators: 'المبدعون',

@@ -9,7 +9,6 @@ export { useUIStore } from './uiStore';
 export { useBountyStore, BOUNTY_STORAGE_KEY } from './bountyStore';
 export { useProfileStore, PROFILE_STORAGE_KEY } from './profileStore';
 export { useNotificationStore, NOTIFICATION_STORAGE_KEY } from './notificationStore';
-export { useMultiSigStore } from './multiSigStore';
 export type {
   AuthState,
   UIState,

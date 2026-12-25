@@ -26,7 +26,7 @@ describe('ROUTES', () => {
   it('declares the expected app routes', () => {
     expect(Object.keys(ROUTES.APP).sort()).toEqual([
       'ACTIVITY', 'AUDIO', 'BIOMETRIC', 'BOUNTIES', 'BOUNTY', 'CREATOR', 'CREATORS', 'EXPLORE',
-      'HOME', 'MESSAGES', 'MULTISIG', 'P2P', 'PREFERENCES', 'PROFILE',
+      'HOME', 'MESSAGES', 'PREFERENCES', 'PROFILE',
     ]);
     expect(ROUTES.APP.HOME).toBe('/(app)/home');
     expect(ROUTES.APP.BIOMETRIC).toBe('/(app)/biometric-auth');

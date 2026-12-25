@@ -346,8 +346,6 @@ const es = {
     useBiometrics: 'Usar biometría',
     refresh: 'Actualizar',
     audio: 'Audio',
-    multiSig: 'Multifirma',
-    peerTransfer: 'Transferencia entre pares',
     explore: 'Explorar',
     bounties: 'Recompensas',
     creators: 'Creadores',

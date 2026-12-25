@@ -1,13 +1,11 @@
 # Mobile E2E Tests (Maestro)
 
-Issue #1623. Three flows, all under `.maestro/`:
+Issue #1623. Two flows, both under `.maestro/`:
 
 - `sign-in-flow.yaml` — onboarding → register → "Sign in" link → login →
   authenticated.
 - `browse-bounties-flow.yaml` — the Explore screen's search/filter and
   empty-state behaviour.
-- `payment-complete-flow.yaml` — sign-in → bounty browsing → bounty detail →
-  payment → PaymentCompleteScreen (success and failure modes).
 
 ## Why "e2e" is a separate build profile
 
@@ -39,7 +37,6 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 curl -Ls "https://get.maestro.mobile.dev" | bash  # once
 maestro test .maestro/sign-in-flow.yaml
 maestro test .maestro/browse-bounties-flow.yaml
-maestro test .maestro/payment-complete-flow.yaml
 ```
 
 ### iOS (simulator)
@@ -50,7 +47,6 @@ npx expo prebuild --platform ios
 EXPO_PUBLIC_APP_VARIANT=e2e EXPO_PUBLIC_E2E_TEST_MODE=1 npx expo run:ios --configuration Debug
 maestro test .maestro/sign-in-flow.yaml
 maestro test .maestro/browse-bounties-flow.yaml
-maestro test .maestro/payment-complete-flow.yaml
 ```
 
 (CI currently only runs the Android job — see

@@ -119,109 +119,24 @@ import { MessagingScreen } from './screens/MessagingScreen';
 
 ---
 
-### Issue #559: WebSocket Integration
-**"Integrate specific fluid interactive standard Websocket capabilities comprehensively"**
-
-**Implementation:** 
-- `src/services/WebSocketService.ts` - Core WebSocket service
-- `src/hooks/useWebSocketConnection.ts` - React hooks for WebSocket
-
-Features:
-- Robust WebSocket connection management
-- Automatic reconnection with exponential backoff (max 10 attempts)
-- Connection state tracking (connecting, connected, disconnected, reconnecting, error)
-- Message queuing for offline scenarios (up to 100 messages)
-- Event-based message handling with type safety
-- Heartbeat/ping-pong for connection health monitoring
-- Type-safe message protocols
-- Comprehensive error handling and recovery
-- React hooks for easy integration
-- Singleton pattern for global service instance
-- Automatic cleanup on unmount
-
-**WebSocket Service Usage:**
-```tsx
-import { WebSocketService } from './services/WebSocketService';
-
-const ws = new WebSocketService({
-  url: 'wss://api.stellar.com/ws',
-  reconnectInterval: 3000,
-  maxReconnectAttempts: 10,
-  heartbeatInterval: 30000,
-});
-
-// Connect
-ws.connect();
-
-// Send message
-ws.send('chat.message', { text: 'Hello!', recipientId: 'user-2' });
-
-// Subscribe to messages
-const unsubscribe = ws.on('chat.message', (message) => {
-  console.log('Received:', message.payload);
-});
-
-// Monitor connection state
-ws.onStateChange((state) => {
-  console.log('Connection state:', state);
-});
-
-// Cleanup
-ws.disconnect();
-```
-
-**React Hook Usage:**
-```tsx
-import { useWebSocketConnection } from './hooks/useWebSocketConnection';
-import { getWebSocketService } from './services/WebSocketService';
-
-function ChatComponent() {
-  const ws = getWebSocketService({ url: 'wss://api.stellar.com/ws' });
-  const { connectionState, isConnected, send, subscribe } = useWebSocketConnection(ws);
-
-  useEffect(() => {
-    const unsubscribe = subscribe('chat.message', (message) => {
-      console.log('New message:', message.payload);
-    });
-    return unsubscribe;
-  }, [subscribe]);
-
-  const handleSend = () => {
-    send('chat.message', { text: 'Hello!' });
-  };
-
-  return (
-    <View>
-      <Text>Status: {connectionState}</Text>
-      <Button onPress={handleSend} disabled={!isConnected} title="Send" />
-    </View>
-  );
-}
-```
-
----
-
 ## Project Structure
 
-`mobile/src/` has grown substantially past what earlier revisions of this
-README described — it now has top-level areas for AI/ML (`ai/`,
-`upscaling/`), real-time collaboration (`canvas/`, `messaging/`), offline
-storage (`database/`, `offline/`, `cache/`), OTA updates (`ota/`),
-telemetry, subtitling, tipping, and more, alongside the
-onboarding/forms/messaging/WebSocket work called out above. Current
-top-level directories under `mobile/src/`:
+Navigation is file-based (Expo Router, `package.json` `main` is
+`expo-router/entry`). Every screen is reached from a route file:
 
 ```
-ai/  animation/  cache/  canvas/  components/  config/  constants/
-context/  database/  examples/  haptics/  hooks/  i18n/  media/
-messaging/  navigation/  offline/  ota/  screens/  services/  store/
-subtitling/  telemetry/  theme/  tipping/  types/  upscaling/  utils/
+app/_layout.tsx            root providers + stack
+app/index.tsx              redirects to (auth)/login or (app)/home
+app/(auth)/login, register
+app/(app)/home             hub: links to every screen below
+app/(app)/explore, bounties, bounty?id=, creators, creator?id=,
+         messages, activity, profile, audio, biometric-auth, preferences
 ```
 
-This list will drift again as the app grows — treat `mobile/src/`'s actual
-directory listing as the source of truth over any snapshot committed here.
-`mobile/docs/features/INFINITE_SCROLLING.md` documents the infinite-scroll/memory-
-optimization subsystem specifically.
+Route strings live in `src/constants/routes.ts`; `src/__tests__/routes.test.ts`
+fails if a route has no matching file under `app/`. Shared code is under
+`src/` (components, screens, hooks, services, store, theme, i18n, offline,
+database, messaging, types, utils).
 
 ## Installation
 
@@ -254,19 +169,14 @@ npm run build:android  # eas build --platform android
 
 ## Dependencies
 
-Notable ones (see `package.json` for the full, current list — this app has
-grown well past navigation/forms/offline into real-time collaboration,
-E2E-encrypted messaging, and on-device ML, none of which the original
-version of this section mentioned):
+See `package.json`; versions follow the Expo SDK 56 bundled set
+(`npx expo install --check`). Notable ones:
 
-- **Core**: `expo` ~56.1.0, `react` 18.2.0, `react-native` 0.85.0, `expo-router` (file-based routing, the app's `main` entry point)
-- **Real-time collaboration**: `yjs`, `y-websocket`, `lib0` (CRDT sync)
+- **Core**: `expo` ~56, `react` 19.2, `react-native` 0.85, `expo-router` (file-based routing, the app's entry point)
 - **Messaging security**: `@signalapp/libsignal-client` (Signal protocol E2E encryption), `expo-secure-store`
-- **Offline storage**: `@nozbe/watermelondb`
-- **Media/AV**: `react-native-webrtc`, `react-native-video`, `ffmpeg-kit-react-native`, `expo-av`
-- **Graphics/animation**: `@shopify/react-native-skia`, `react-native-reanimated`, `react-native-gesture-handler`
-- **On-device ML**: `onnxruntime-react-native`
-- **Navigation**: `@react-navigation/native`, `@react-navigation/native-stack`, `@react-navigation/bottom-tabs` (alongside `expo-router`)
+- **Offline storage**: `@nozbe/watermelondb`, `@react-native-async-storage/async-storage`, `@react-native-community/netinfo`
+- **Media**: `expo-audio` (background playback + lock-screen controls)
+- **Animation/gestures**: `react-native-reanimated` 4 (+ `react-native-worklets`), `react-native-gesture-handler`
 
 ## Testing
 
@@ -275,9 +185,7 @@ npm test          # jest
 npm run test:watch
 ```
 
-There is no `type-check` or `lint` npm script in this package — TypeScript
-errors surface via your editor or `tsc` run directly; there's no
-dedicated lint config here either.
+`npm run typecheck` runs `tsc --noEmit`. Tests use the `jest-expo` preset.
 
 ### End-to-end (Maestro)
 

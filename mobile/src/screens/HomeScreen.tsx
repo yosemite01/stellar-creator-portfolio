@@ -162,15 +162,6 @@ export function HomeScreen() {
     [router],
   );
 
-  const handleNavigateToMultiSig = useCallback(
-    () => router.push(ROUTES.APP.MULTISIG),
-    [router],
-  );
-
-  const handleNavigateToP2P = useCallback(
-    () => router.push(ROUTES.APP.P2P),
-    [router],
-  );
 
   const handleNavigateToBiometric = useCallback(
     () => router.push(ROUTES.APP.BIOMETRIC),
@@ -309,20 +300,6 @@ export function HomeScreen() {
               variant="secondary"
               style={styles.featureButton}
               accessibilityLabel="Open audio playback screen"
-            />
-            <ActionButton
-              title={t("home.multiSig")}
-              onPress={handleNavigateToMultiSig}
-              variant="secondary"
-              style={styles.featureButton}
-              accessibilityLabel="Open multi-signature approval screen"
-            />
-            <ActionButton
-              title={t("home.peerTransfer")}
-              onPress={handleNavigateToP2P}
-              variant="secondary"
-              style={styles.featureButton}
-              accessibilityLabel="Open peer-to-peer transfer screen"
             />
           </View>
           <View style={styles.featureActions}>

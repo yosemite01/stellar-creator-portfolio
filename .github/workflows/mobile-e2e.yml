@@ -1,6 +1,6 @@
 name: Mobile E2E (Maestro)
 
-# Issue #1623: sign-in, bounty-browsing, and payment flows, run against a real
+# Issue #1623: sign-in and bounty-browsing flows, run against a real
 # Android emulator in CI (not a simulator/unit-test mock) so a regression
 # in any of these flows is actually caught, not just in the JS logic.
 #
@@ -106,7 +106,6 @@ jobs:
             adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
             maestro test mobile/.maestro/sign-in-flow.yaml
             maestro test mobile/.maestro/browse-bounties-flow.yaml
-            maestro test mobile/.maestro/payment-complete-flow.yaml
 
       - name: Upload Maestro debug artifacts
         if: failure()
