@@ -1191,15 +1191,18 @@ mod tests {
             StellarAssetClient::new(&c.env, &c.token).mint(&c.payer, &coverage);
             let before = c.client.get_pool_balance(&c.token);
             let pid = c.client.buy_policy(&c.payer, &escrow_id, &c.token, &coverage);
-            premiums += c.client.get_pool_balance(&c.token) - before;
             resolve(&c, escrow_id, coverage * 2, claim_amt);
+            // Inflows: the premium plus anything `resolve` contributes.
+            premiums += c.client.get_pool_balance(&c.token) - before;
 
             let claim_res = c.client.try_submit_claim(&c.payer, &pid, &claim_amt, &ev(&c));
             if let Ok(Ok(claim_id)) = claim_res {
                 pass_voting(&c);
                 let _ = c.client.try_approve_claim(&c.admin, &claim_id);
                 if c.client.try_execute_payout(&c.payer, &claim_id).is_ok() {
-                    total_paid += claim_amt;
+                    // The payout is the approved (possibly capped) amount,
+                    // not the amount claimed.
+                    total_paid += c.client.get_claim(&claim_id).approved_amount;
                 }
             }
 
@@ -1209,7 +1212,7 @@ mod tests {
 
             // Solvency invariants: reserved never exceeds pool, available == pool - reserved,
             // and cumulative payouts never exceed what was ever funded
-            // (the initial pool plus every premium collected).
+            // (the initial pool plus every inflow since).
             assert!(pool >= 0);
             assert!(reserved >= 0);
             assert!(reserved <= pool);

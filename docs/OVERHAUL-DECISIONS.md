@@ -120,3 +120,6 @@ One line per half-built feature: kept+wired / deleted, and why.
 - PWA e2e specs (`e2e/pwa.spec.ts`, `e2e/pwa-lighthouse.spec.ts`): deleted along with the PWA. No CI config referenced them.
 - `ota-release.yml`: deleted. The workflow was entirely the bsdiff/encrypt/S3 OTA pipeline, and the custom OTA client it fed was removed from the app; mobile ships through EAS builds.
 - `deploy-mainnet.yml`: `simulate-contracts` and `deploy-contracts` gain `actions/setup-node` reading `.nvmrc`. The simulate job's plain `cargo build` for wasm is replaced with `stellar contract build`, as soroban-sdk 30 requires.
+- Leaderboard query (`getLeaderboard`): fixed. It filtered on `User.flaggedAt`, a column that never existed, and used a to-one relation filter without `is`, so it threw at runtime against a real database; the unit tests mocked Prisma and hid this. It now excludes suspended accounts only. A "flagged" signal would need a schema column first.
+- Generated contract bindings (`packages/contracts-ts/src`): excluded from ESLint. They are generator output, and the bindings job already checks they are fresh.
+- Benchmarks `entrypoint_costs`: the governance scenario now deposits voting power before voting (#1565 snapshot weighting) and the escrow scenario allowlists its token.

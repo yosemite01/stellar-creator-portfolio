@@ -21,7 +21,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
-use soroban_sdk::{testutils::Address as _, token::StellarAssetClient, Address, Env, String};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    token::StellarAssetClient,
+    Address, Env, String,
+};
 
 use stellar_bounty_contract::{BountyContract, BountyContractClient};
 use stellar_escrow_contract::{EscrowContract, EscrowContractClient, ReleaseCondition};
@@ -121,6 +125,16 @@ fn governance_scenarios(out: &mut BTreeMap<&'static str, Cost>) {
     let governance = GovernanceContractClient::new(&env, &env.register(GovernanceContract, ()));
     let proposer = Address::generate(&env);
     let voter = Address::generate(&env);
+
+    // Votes are weighted by deposited voting power at the proposal's
+    // snapshot (#1565), so give the voter some before the proposal exists.
+    let admin = Address::generate(&env);
+    governance.initialize(&admin);
+    let token = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    governance.set_voting_token(&admin, &token);
+    StellarAssetClient::new(&env, &token).mint(&voter, &1_000);
+    governance.deposit_votes(&voter, &1_000);
+    env.ledger().with_mut(|l| l.sequence_number += 1);
     let title = String::from_str(&env, "Benchmark proposal");
     let description = String::from_str(&env, "Proposal used for resource benchmarks");
 
