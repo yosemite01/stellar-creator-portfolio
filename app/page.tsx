@@ -1,24 +1,16 @@
-'use client';
-
-import { useRouter } from 'next/navigation';
+import Link from '@/components/ui/link';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
-import { CreatorCard } from '@/components/cards/creator-card';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Sparkles, Users, Target } from 'lucide-react';
-import { trpc } from '@/lib/trpc-client';
 import { TestimonialsSection } from '@/components/marketing/testimonials';
 import { FeaturedBounties } from '@/components/bounties/featured-bounties';
-import { AnimatedCounter } from '@/components/marketing/animated-counter';
-import { CardSkeletonGrid } from '@/components/skeletons/card-skeleton';
+import { HomeStats } from '@/components/home/home-stats';
+import { HomeFeaturedCreators } from '@/components/home/home-featured-creators';
 
+// Server component: static sections render as HTML with no client JS; only the
+// live stats and featured-creators queries hydrate as client islands.
 export default function Home() {
-  const router = useRouter();
-  const featuredQuery = trpc.creators.featured.useQuery({ limit: 3 });
-  const statsQuery = trpc.creators.stats.useQuery();
-
-  const creatorCount = statsQuery.data?.creatorCount ?? 0;
-  const projectCount = statsQuery.data?.projectCount ?? 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -50,20 +42,22 @@ export default function Home() {
               {/* CTA Buttons */}
               <div className="flex flex-col sm:flex-row gap-4 justify-center items-center sm:items-stretch mb-8">
                 <Button
+                  asChild
                   size="lg"
                   className="w-full sm:w-auto shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 hover:-translate-y-1 transition-all duration-200"
-                  onClick={() => router.push('/creators')}
                 >
-                  Browse Creators
-                  <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                  <Link href="/creators">
+                    Browse Creators
+                    <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                  </Link>
                 </Button>
                 <Button
+                  asChild
                   size="lg"
                   variant="outline"
                   className="w-full sm:w-auto hover:bg-accent/10 hover:border-accent/60 hover:-translate-y-1 transition-all duration-200"
-                  onClick={() => router.push('/bounties')}
                 >
-                  Post a Bounty
+                  <Link href="/bounties">Post a Bounty</Link>
                 </Button>
               </div>
             </div>
@@ -73,11 +67,7 @@ export default function Home() {
         {/* Stats Section */}
         <section className="py-12 sm:py-16 border-b border-border bg-muted/30">
           <div className="page-container">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-              <AnimatedCounter value={creatorCount} label="Tamgora Creators" suffix="+" />
-              <AnimatedCounter value={projectCount} label="Incredible Projects" suffix="+" />
-              <AnimatedCounter value={15} label="Non-Tech Disciplines" suffix="+" />
-            </div>
+            <HomeStats />
           </div>
         </section>
 
@@ -98,33 +88,15 @@ export default function Home() {
             </div>
 
             {/* Creators Grid */}
-            {featuredQuery.isLoading ? (
-              <CardSkeletonGrid count={3} />
-            ) : featuredQuery.isError ? (
-              <div className="text-center py-12 mb-12">
-                <p className="text-muted-foreground">
-                  Unable to load creators right now. Please try again later.
-                </p>
-              </div>
-            ) : (featuredQuery.data ?? []).length === 0 ? (
-              <div className="text-center py-12 mb-12">
-                <p className="text-muted-foreground">
-                  No creators yet. Be the first to join the marketplace.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-                {(featuredQuery.data ?? []).map((creator) => (
-                  <CreatorCard key={creator.id} creator={creator as any} />
-                ))}
-              </div>
-            )}
+            <HomeFeaturedCreators />
 
             {/* View All CTA */}
             <div className="text-center mt-12">
-              <Button size="lg" variant="outline" className="group" onClick={() => router.push('/creators')}>
-                View All Creators
-                <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+              <Button asChild size="lg" variant="outline" className="group">
+                <Link href="/creators">
+                  View All Creators
+                  <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                </Link>
               </Button>
             </div>
           </div>

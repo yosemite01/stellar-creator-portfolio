@@ -1,6 +1,4 @@
-'use client';
-
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { bounties } from '@/lib/services/creators-data';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Clock, DollarSign } from 'lucide-react';
