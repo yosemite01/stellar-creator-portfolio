@@ -8,7 +8,6 @@ Rust services and Soroban smart contracts for Stellar Creator Portfolio. The Nex
 | --- | --- |
 | `contracts/` | Soroban contracts (bounty, escrow, freelancer, governance, identity, oracle, …) |
 | `services/` | Rust services: `api`, `auth`, `indexer`, `notifications`, `discovery`, `common` |
-| [`limit/`](limit/README.md) | API rate-limiting middleware |
 | [`migrations/`](migrations/README.md) | SQL migrations |
 | `tests/` | Integration tests |
 | `grafana/` | Dashboards and provisioning |

@@ -7,7 +7,7 @@
 
 `backend/limit/` is a 15-file standalone Node.js / Express sub-project
 inside the Rust `backend/` directory. Its own README
-([`backend/limit/README.md`](../../backend/limit/README.md)) states it is
+(`backend/limit/README.md`, since deleted) states it is
 independent of "the root Next.js app and the Rust `backend/`" and that
 "every command below (`npm install`, `npm test`, etc.) must be run from
 inside `backend/limit/`". It implements sliding-window rate limiting,

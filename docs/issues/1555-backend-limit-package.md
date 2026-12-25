@@ -9,7 +9,7 @@ Related issues: [#1511](https://github.com/yosemite01/stellar-creator-portfolio/
 inside the Rust `backend/` directory. It has its own `package.json`,
 `tsconfig.json`, `index.ts`, routes, middleware, and a hand-rolled test
 runner (not vitest/Jest). Its own README
-([`backend/limit/README.md`](../../backend/limit/README.md)) is explicit
+(`backend/limit/README.md`, since deleted) is explicit
 about this:
 
 > **This is a standalone sub-project** (its own `package.json`/`tsconfig.json`,

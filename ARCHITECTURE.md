@@ -11,6 +11,7 @@ live in `backend/`. For the box-by-box detail see
 | Component | Path | Stack | Role |
 | --- | --- | --- | --- |
 | Web app + server | `app/`, `components/`, `lib/`, `server/` | Next.js 16 App Router, tRPC 11, Prisma 7, NextAuth | Pages; tRPC at `/api/trpc` (default API style, [ADR 0001](docs/adr/0001-api-style.md)); GraphQL at `/api/graphql`; REST only where tRPC is not viable |
+| Startup hooks | `instrumentation.ts` | Next.js `register()` | Loads domain event listeners (`server/api/listeners.ts`) and starts OpenTelemetry when `OTEL_ENABLED`/`OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | Background jobs | `server/jobs/` | TypeScript | Audit-log anchoring (and on-chain head verification), IPFS pin health, media transcoding, KYC upload clean-up and re-keying. SEP-24 status is polled per transaction via `POST /api/payments/sep24/[id]/poll` |
 | Realtime | `server/realtime/` | WebSocket | Yjs collaboration (`collab.ts`) and WebRTC signaling (`signaling.ts`), run as separate processes |
 | Stellar access | `server/stellar/` | Stellar SDK | Soroban RPC client, contract calls, TS event indexer |

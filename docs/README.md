@@ -14,7 +14,7 @@ Project-wide documentation for **stellar-creator-portfolio**. Each app also keep
 | --- | --- |
 | [`guides/`](guides/) | [Test database & integration testing](guides/TEST_DATABASE.md) |
 | [`architecture/`](architecture/) | [Overview](architecture/overview.md), [feature notes](architecture/FEATURE_NOTES.md), auth unification, payments, media pipeline, IPFS redundancy, search, system of record, N+1 optimisation, leaderboard, referrals |
-| [`frontend/`](frontend/) | Accessibility of payment flows, hydration fixes, i18n/RTL, PWA background sync, RSC migration, request-ID error tracing |
+| [`frontend/`](frontend/) | Accessibility of payment flows, hydration fixes, i18n/RTL, RSC migration, request-ID error tracing |
 | [`security/`](security/) | Admin RBAC, audit hash chain, authorization migration, CSP, secret management |
 | [`operations/`](operations/) | Database backup and restore runbooks, secret rotation, maintenance notes |
 | [`adr/`](adr/) | Architecture decision records |

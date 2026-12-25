@@ -20,7 +20,7 @@ seed out of storage.
 | `MultiAccountService.ts` `switchAccount` | Runs a JS-level `authenticateBiometric()` and then copies the seed into the module variable `decryptedActiveSecret` | The biometric result is a boolean the app checks. It is not tied to the key, so a hooked or patched JS bundle skips it. The seed then stays in JS memory until the next switch or remove. |
 | `MultiAccountService.ts` `signTransaction` | Prompts for biometrics, then returns `` `signed:${pk}:${xdr}` `` | A stub: nothing is actually signed. |
 | [BiometricAuthService.ts](../../mobile/src/services/BiometricAuthService.ts#L25-L32) | Loads `expo-local-authentication` with a dynamic import | The package is **not in `mobile/package.json`**, so the import always fails. On a real build every biometric-gated call (add, switch, remove, sign) fails with "Missing biometric support library". |
-| [key-store.ts](../../mobile/src/messaging/key-store.ts#L35-L38) | Signal identity keys with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` | The comment says "require device authentication", but `requireAuthentication` is not set. Correct that it is device-only, but it has no auth gate. |
+| `key-store.ts` | Signal identity keys with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` | The comment says "require device authentication", but `requireAuthentication` is not set. Correct that it is device-only, but it has no auth gate. |
 | [authStore.ts](../../mobile/src/store/authStore.ts#L49-L60), [WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts#L226) | Session JWT in SecureStore with default options | Acceptable for a bearer token, but it should state its accessibility class explicitly and be `THIS_DEVICE_ONLY` so it is never restored from a backup onto another phone. |
 | `mobile/src/context` | No security or wallet context | There is no app-level lock state, no "keys invalidated" UX, and no wipe hook. |
 
@@ -117,7 +117,7 @@ there. The README must say this honestly.
 - [mobile/src/services/BiometricAuthService.ts](../../mobile/src/services/BiometricAuthService.ts)
 - `mobile/src/context/SecurityContext.tsx` (new), `mobile/src/context/index.ts`
 - [mobile/src/store/authStore.ts](../../mobile/src/store/authStore.ts), [mobile/src/services/WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts) (explicit accessibility class)
-- [mobile/src/messaging/key-store.ts](../../mobile/src/messaging/key-store.ts) (fix the misleading comment)
+- `mobile/src/messaging/key-store.ts` (fix the misleading comment)
 - [mobile/package.json](../../mobile/package.json) (`expo-local-authentication`, `@stellar/stellar-sdk`)
 - [mobile/docs/GUIDE.md](../../mobile/docs/GUIDE.md) (security section and threat model link)
 
