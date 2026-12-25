@@ -10,10 +10,10 @@ export const metadata = {
   description: 'Track your freelance earnings and export tax documents.',
 };
 
-function parseDateParam(value: string | string[] | undefined): Date | undefined {
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+/** Accept only YYYY-MM-DD so the value can seed a native date input. */
+function parseDateParam(value: string | string[] | undefined): string | undefined {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  return Number.isNaN(new Date(value).getTime()) ? undefined : value;
 }
 
 async function EarningsSection({
@@ -30,23 +30,11 @@ async function EarningsSection({
     ? await getEarningTransactions(session.user.id, prisma)
     : [];
 
-  const filteredTransactions = transactions.filter((transaction) => {
-    const date = new Date(transaction.createdAt);
-    if (Number.isNaN(date.getTime())) return false;
-    if (startDate && date < startDate) return false;
-    if (endDate) {
-      const endOfDay = new Date(endDate);
-      endOfDay.setHours(23, 59, 59, 999);
-      if (date > endOfDay) return false;
-    }
-    return true;
-  });
-
   return (
     <EarningsDashboard
-      transactions={filteredTransactions}
-      startDate={params.startDate as string | undefined}
-      endDate={params.endDate as string | undefined}
+      transactions={transactions}
+      startDate={startDate}
+      endDate={endDate}
     />
   );
 }

@@ -3,11 +3,11 @@ import { Suspense } from 'react';
 import { unstable_cache } from 'next/cache';
 import { LeaderboardClient, type CreatorLeaderboardItem } from '@/components/analytics/leaderboard-client';
 import { getServerSession } from 'next-auth/next';
+import { LEADERBOARD_CACHE_TAG } from '@/server/services/reputation';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600; // Refreshed hourly with Cache-Control: max-age=3600
 
-export const LEADERBOARD_CACHE_TAG = 'leaderboard';
 
 // Cached leaderboard data, revalidated via the `leaderboard` cache tag.
 const getLeaderboardData = unstable_cache(

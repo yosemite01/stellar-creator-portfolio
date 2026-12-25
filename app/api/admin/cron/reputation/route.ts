@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { authorizeCron } from '@/server/api/cron-auth';
 import { errorResponse } from '@/server/api/http';
-import { refreshAllReputations } from '@/server/services/reputation';
+import { refreshAllReputations, revalidateLeaderboardCache } from '@/server/services/reputation';
 
 /**
  * POST /api/admin/cron/reputation
@@ -15,6 +15,7 @@ export async function POST(req: NextRequest) {
   try {
     const started = Date.now();
     const refreshed = await refreshAllReputations(prisma);
+    revalidateLeaderboardCache();
     return NextResponse.json({ refreshed, durationMs: Date.now() - started });
   } catch (err) {
     return errorResponse(err, 'reputation cron');

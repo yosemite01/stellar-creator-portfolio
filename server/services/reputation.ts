@@ -14,7 +14,7 @@
  * creator's profile `rating` / `completedProjects` are kept in step so the
  * existing UI shows real numbers.
  */
-import { unstable_cache } from 'next/cache';
+import { revalidateTag, unstable_cache } from 'next/cache';
 import type { PrismaClient } from '@/lib/generated/prisma/client';
 
 export interface ReputationInputs {
@@ -165,6 +165,15 @@ export async function refreshCreatorReputation(db: Db, creator: { id: string; us
     }),
   ]);
   return { ...snapshot, components: result.components };
+}
+
+/** Drop cached leaderboard reads (call after reputation snapshots change). */
+export function revalidateLeaderboardCache(): void {
+  try {
+    revalidateTag(LEADERBOARD_CACHE_TAG, 'max');
+  } catch {
+    // Outside a Next.js request (scripts, tests) there is no cache to drop.
+  }
 }
 
 /** Rebuild every creator's snapshot, in batches. Returns how many were refreshed. */

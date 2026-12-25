@@ -109,9 +109,19 @@ const STATUS_VARIANT: Record<EarningTransaction['status'], 'default' | 'secondar
  *
  * @returns The rendered earnings dashboard view.
  */
-export function EarningsDashboard({ transactions = [] }: { transactions?: EarningTransaction[] }) {
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+export function EarningsDashboard({
+  transactions = [],
+  startDate,
+  endDate,
+}: {
+  transactions?: EarningTransaction[]
+  /** Initial `From` filter (YYYY-MM-DD), e.g. from the `?startDate=` query param. */
+  startDate?: string
+  /** Initial `To` filter (YYYY-MM-DD), e.g. from the `?endDate=` query param. */
+  endDate?: string
+}) {
+  const [dateFrom, setDateFrom] = useState(startDate ?? '')
+  const [dateTo, setDateTo] = useState(endDate ?? '')
   const [page, setPage] = useState(1)
 
   const filtered = useMemo(() => {

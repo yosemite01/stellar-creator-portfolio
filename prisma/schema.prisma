@@ -73,6 +73,7 @@ model User {
   // Relations
   accounts      Account[]
   sessions      Session[]
+  dataExportJobs DataExportJob[]
   verificationTokens VerificationToken[]
 
   // Platform specific relations
@@ -1668,4 +1669,33 @@ model AdminWebAuthnCredential {
   lastUsedAt   DateTime?
 
   @@index([userId])
+}
+
+/// Async GDPR data export jobs (#1919). Table created by migration
+/// 20261217000001_data_export_jobs.
+enum DataExportJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+model DataExportJob {
+  id          String              @id @default(cuid())
+  userId      String
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      DataExportJobStatus @default(PENDING)
+  storageKey  String?
+  sizeBytes   Int?
+  attempts    Int                 @default(0)
+  error       String?
+  expiresAt   DateTime?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }
