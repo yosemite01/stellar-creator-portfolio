@@ -48,7 +48,10 @@ import { formatDate } from '../utils';
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
 interface ActivityScreenProps {
-  onNavigate?: (screen: string, params?: Record<string, unknown>) => void;
+  /** Open the bounty an event refers to. */
+  onOpenBounty?: (bountyId: string) => void;
+  /** Open the conversation a message event refers to. */
+  onOpenConversation?: (conversationId: string) => void;
 }
 
 // ─── Section helpers ───────────────────────────────────────────────────────────
@@ -99,7 +102,7 @@ function buildSections(
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
-export function ActivityScreen({ onNavigate }: ActivityScreenProps) {
+export function ActivityScreen({ onOpenBounty, onOpenConversation }: ActivityScreenProps) {
   const { t } = useI18n();
   const { showError } = useToast();
 
@@ -233,16 +236,16 @@ export function ActivityScreen({ onNavigate }: ActivityScreenProps) {
         case 'bounty_applied':
         case 'bounty_accepted':
         case 'bounty_completed':
-          onNavigate?.('BountyDetail', { bountyId: event.relatedId });
+          if (event.relatedId) onOpenBounty?.(event.relatedId);
           break;
         case 'message_received':
-          onNavigate?.('Messaging', { conversationId: event.relatedId });
+          if (event.relatedId) onOpenConversation?.(event.relatedId);
           break;
         default:
           break;
       }
     },
-    [onNavigate],
+    [onOpenBounty, onOpenConversation],
   );
 
   // ── Render helpers ─────────────────────────────────────────────────────────

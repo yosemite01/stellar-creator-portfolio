@@ -352,6 +352,8 @@ const ar = {
     bounties: 'المكافآت',
     creators: 'المبدعون',
     preferences: 'التفضيلات',
+    activity: 'النشاط',
+    profile: 'الملف الشخصي',
     trendingTitle: 'المحافظ الرائجة',
     trendingCaption: 'مختارة بناءً على أبرز نشاط للمستخدمين.',
     cachedData: 'بيانات مخزّنة مؤقتًا من {{time}}',

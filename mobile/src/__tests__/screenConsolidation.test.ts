@@ -9,8 +9,18 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const screensDir = path.join(__dirname, '..', 'screens');
-const navigatorPath = path.join(__dirname, '..', 'navigation', 'AppNavigator.tsx');
-const screensIndexPath = path.join(screensDir, 'index.ts');
+const appDir = path.join(__dirname, '..', '..', 'app');
+
+function routeSources(dir: string): string {
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .map((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return routeSources(full);
+      return entry.name.endsWith('.tsx') ? fs.readFileSync(full, 'utf8') : '';
+    })
+    .join('\n');
+}
 
 const retiredScreens = [
   'MessagingScreenEnhanced.tsx',
@@ -33,24 +43,20 @@ describe('consolidated mobile screens', () => {
     expect(fs.existsSync(path.join(screensDir, file))).toBe(true);
   });
 
-  it('registers one navigator route per consolidated screen', () => {
-    const navigatorSource = fs.readFileSync(navigatorPath, 'utf8');
+  it('mounts each canonical screen from an app/ route and never a retired one', () => {
+    const routes = routeSources(appDir);
 
-    for (const routeName of ['CreatorProfile', 'FreelancerDirectory', 'FreelancerProfile', 'Messaging']) {
-      const registrations = navigatorSource.match(new RegExp(`name="${routeName}"`, 'g')) ?? [];
-      expect(registrations).toHaveLength(1);
+    for (const name of canonicalScreens.map((file) => file.replace(/\.tsx$/, ''))) {
+      expect(routes).toContain(`screens/${name}'`);
     }
 
     for (const retiredName of retiredScreens.map((file) => file.replace(/\.tsx$/, ''))) {
-      expect(navigatorSource).not.toContain(retiredName);
+      expect(routes).not.toContain(retiredName);
     }
   });
 
-  it('does not re-export retired screens from the screens barrel', () => {
-    const indexSource = fs.readFileSync(screensIndexPath, 'utf8');
-
-    for (const retiredName of retiredScreens.map((file) => file.replace(/\.tsx$/, ''))) {
-      expect(indexSource).not.toContain(retiredName);
-    }
+  it('has a single navigation system (no react-navigation AppNavigator)', () => {
+    expect(fs.existsSync(path.join(__dirname, '..', 'navigation', 'AppNavigator.tsx'))).toBe(false);
+    expect(fs.existsSync(path.join(__dirname, '..', 'index.tsx'))).toBe(false);
   });
 });

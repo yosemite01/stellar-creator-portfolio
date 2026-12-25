@@ -44,6 +44,12 @@ export const ROUTES = {
     CREATOR: '/(app)/creator',
     /** Conversation view (`?conversationId=&recipientName=`). */
     MESSAGES: '/(app)/messages',
+    /** Notifications / activity timeline. */
+    ACTIVITY: '/(app)/activity',
+    /** The signed-in user's profile. */
+    PROFILE: '/(app)/profile',
+    /** A single bounty's details (`?id=`). */
+    BOUNTY: '/(app)/bounty',
   },
 } as const;
 

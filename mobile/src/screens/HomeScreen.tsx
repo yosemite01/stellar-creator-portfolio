@@ -181,6 +181,8 @@ export function HomeScreen() {
   const handleNavigateToBounties = useCallback(() => router.push(ROUTES.APP.BOUNTIES), [router]);
   const handleNavigateToCreators = useCallback(() => router.push(ROUTES.APP.CREATORS), [router]);
   const handleNavigateToPreferences = useCallback(() => router.push(ROUTES.APP.PREFERENCES), [router]);
+  const handleNavigateToActivity = useCallback(() => router.push(ROUTES.APP.ACTIVITY), [router]);
+  const handleNavigateToProfile = useCallback(() => router.push(ROUTES.APP.PROFILE), [router]);
 
 
   const handleRefresh = useCallback(async () => {
@@ -351,6 +353,22 @@ export function HomeScreen() {
               variant="secondary"
               style={styles.featureButton}
               accessibilityLabel="Open preferences"
+            />
+          </View>
+          <View style={styles.featureActions}>
+            <ActionButton
+              title={t("home.activity")}
+              onPress={handleNavigateToActivity}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Open the activity timeline"
+            />
+            <ActionButton
+              title={t("home.profile")}
+              onPress={handleNavigateToProfile}
+              variant="secondary"
+              style={styles.featureButton}
+              accessibilityLabel="Open your profile"
             />
           </View>
         </View>

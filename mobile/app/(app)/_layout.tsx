@@ -8,10 +8,12 @@
  * Also initializes WatermelonDB sync scheduler and displays sync status
  * indicator in the header.
  */
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
 import { GlobalHeader, SyncStatusIndicator } from '../../src/components';
 import { useSyncScheduler } from '../../utils/SyncScheduler';
+import { MiniPlayer } from '../../src/components/MiniPlayer';
 
 /**
  * Stack navigator for authenticated routes, using the global header with sync indicator.
@@ -29,17 +31,21 @@ export default function AppLayout(): React.JSX.Element {
   });
 
   return (
-    <Stack
-      screenOptions={{
-        header: ({ options, navigation, back }) => (
-          <GlobalHeader
-            title={options.title ?? ''}
-            showBackButton={back !== undefined}
-            onBackPress={navigation.goBack}
-            rightAction={<SyncStatusIndicator status={syncStatus} />}
-          />
-        ),
-      }}
-    />
+    <View style={{ flex: 1 }}>
+      <Stack
+        screenOptions={{
+          header: ({ options, navigation, back }) => (
+            <GlobalHeader
+              title={options.title ?? ''}
+              showBackButton={back !== undefined}
+              onBackPress={navigation.goBack}
+              rightAction={<SyncStatusIndicator status={syncStatus} />}
+            />
+          ),
+        }}
+      />
+      {/* Persistent audio controls; renders nothing until a track is loaded. */}
+      <MiniPlayer />
+    </View>
   );
 }

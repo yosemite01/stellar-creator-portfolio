@@ -364,6 +364,8 @@ const en = {
     bounties: 'Bounties',
     creators: 'Creators',
     preferences: 'Preferences',
+    activity: 'Activity',
+    profile: 'Profile',
     trendingTitle: 'Trending portfolios',
     trendingCaption: 'Selected from top user activity.',
     cachedData: 'Cached data from {{time}}',

@@ -352,6 +352,8 @@ const de = {
     bounties: 'Prämien',
     creators: 'Kreative',
     preferences: 'Einstellungen',
+    activity: 'Aktivität',
+    profile: 'Profil',
     trendingTitle: 'Angesagte Portfolios',
     trendingCaption: 'Ausgewählt nach der wichtigsten Nutzeraktivität.',
     cachedData: 'Zwischengespeicherte Daten von {{time}}',

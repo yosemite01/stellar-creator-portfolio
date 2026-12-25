@@ -353,6 +353,8 @@ const fr = {
     bounties: 'Primes',
     creators: 'Créateurs',
     preferences: 'Préférences',
+    activity: 'Activité',
+    profile: 'Profil',
     trendingTitle: 'Portfolios tendance',
     trendingCaption: "Sélectionnés d'après l'activité principale des utilisateurs.",
     cachedData: 'Données en cache du {{time}}',

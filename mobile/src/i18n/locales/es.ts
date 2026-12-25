@@ -352,6 +352,8 @@ const es = {
     bounties: 'Recompensas',
     creators: 'Creadores',
     preferences: 'Preferencias',
+    activity: 'Actividad',
+    profile: 'Perfil',
     trendingTitle: 'Portafolios en tendencia',
     trendingCaption: 'Seleccionados según la actividad principal de los usuarios.',
     cachedData: 'Datos en caché de {{time}}',
