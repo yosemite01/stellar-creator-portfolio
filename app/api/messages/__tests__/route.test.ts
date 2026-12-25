@@ -6,12 +6,22 @@ const memberStore = new Map<string, Set<string>>()
 
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
+vi.mock('@/lib/auth/mobile-session', () => ({
+  verifyMobileAccessToken: vi.fn(async (token: string) =>
+    token === 'good-mobile-token' ? { userId: 'mobile-1' } : null,
+  ),
+}))
 vi.mock('@/server/services/audit', () => ({
   writeAuditLog: vi.fn().mockResolvedValue({ id: 'audit-1' }),
 }))
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    user: {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+        where.id === 'mobile-1' ? { id: 'mobile-1', email: null, name: null, role: 'USER' } : null,
+      ),
+    },
     thread: {
       upsert: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id })),
     },
@@ -147,5 +157,28 @@ describe('/api/messages', () => {
       }),
     )
     expect(res.status).toBe(400)
+  })
+
+  it('accepts a mobile Bearer access token when there is no web session', async () => {
+    ;(getServerSession as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+    const res = await POST(
+      new NextRequest('http://localhost/api/messages', {
+        method: 'POST',
+        headers: { authorization: 'Bearer good-mobile-token' },
+        body: JSON.stringify({ id: 'msg-m', threadId: 'general', ciphertext: 'ct', iv: 'iv' }),
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect((await res.json()).message.senderId).toBe('mobile-1')
+  })
+
+  it('rejects an invalid Bearer token', async () => {
+    ;(getServerSession as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+    const res = await GET(
+      new NextRequest('http://localhost/api/messages', {
+        headers: { authorization: 'Bearer forged' },
+      }),
+    )
+    expect(res.status).toBe(401)
   })
 })

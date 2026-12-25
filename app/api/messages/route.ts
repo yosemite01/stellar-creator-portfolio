@@ -15,6 +15,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/config'
 import { requireAuth } from '@/server/services/authorization'
+import { verifyMobileAccessToken } from '@/lib/auth/mobile-session'
+import { prisma } from '@/lib/prisma'
 import {
   createMessage,
   listMessages,
@@ -26,12 +28,38 @@ import {
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-async function resolveAuth(): Promise<AuthContext> {
+/**
+ * Web sessions come from next-auth; the mobile app sends a Bearer access token
+ * issued by lib/auth/mobile-session.ts (the same tokens tRPC accepts).
+ */
+async function resolveAuth(request: NextRequest): Promise<AuthContext | null> {
   const session = await getServerSession(authOptions)
-  const user = requireAuth({ user: session?.user })
-  const role = user.role
-  return { userId: user.id, role }
+  if (!session?.user) {
+    const authorization = request.headers.get('authorization')
+    if (authorization?.startsWith('Bearer ')) {
+      const decoded = await verifyMobileAccessToken(authorization.slice(7))
+      if (decoded) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: decoded.userId },
+          select: { id: true, email: true, name: true, role: true },
+        })
+        if (dbUser) {
+          const user = requireAuth({ user: dbUser })
+          return { userId: user.id, role: user.role }
+        }
+      }
+    }
+  }
+  if (!session?.user) return null
+  const user = requireAuth({ user: session.user })
+  return { userId: user.id, role: user.role }
 }
+
+const unauthorized = () =>
+  NextResponse.json(
+    { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } },
+    { status: 401 },
+  )
 
 /**
  * GET paginated history for threads the caller belongs to.
@@ -39,7 +67,8 @@ async function resolveAuth(): Promise<AuthContext> {
  * Query: `threadId`, `q`, `cursor` (ISO timestamp), `limit` (default 50, max 200).
  */
 export async function GET(request: NextRequest) {
-  const auth = await resolveAuth()
+  const auth = await resolveAuth(request)
+  if (!auth) return unauthorized()
 
   const { searchParams } = new URL(request.url)
   const q = searchParams.get('q')?.trim() || undefined
@@ -65,7 +94,8 @@ export async function GET(request: NextRequest) {
  * is ignored. The sender is automatically admitted to the thread.
  */
 export async function POST(request: NextRequest) {
-  const auth = await resolveAuth()
+  const auth = await resolveAuth(request)
+  if (!auth) return unauthorized()
 
   let body: Record<string, unknown>
   try {
