@@ -998,8 +998,9 @@ mod tests {
     fn duplicate_inside_cooldown_is_found() {
         let existing = stored("2026-01-01T00:00:00+00:00");
         let candidate = sample_alert("user-1");
+        let pool = [existing.clone()];
         let hit = recent_duplicate(
-            [existing.clone()].iter(),
+            pool.iter(),
             &candidate,
             at("2026-01-01T00:04:59+00:00"),
             chrono::Duration::minutes(5),

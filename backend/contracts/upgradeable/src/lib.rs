@@ -388,11 +388,11 @@ mod tests {
     #[contractimpl]
     impl DummyUpgradeable {
         pub fn init(env: Env, admin: Address) {
-            env.storage().instance().set(&UpgradeKey::PendingAdmin, &admin);
+            env.storage().instance().set(&UpgradeKey::UpgPendingAdmin, &admin);
         }
 
         pub fn propose_upgrade(env: Env, admin: Address, stored_admin: Address, hash: BytesN<32>) -> u64 {
-            propose_upgrade(&env, &admin, &stored_admin, &hash)
+            propose_upgrade(&env, &admin, &stored_admin, hash)
         }
 
         pub fn execute_upgrade(env: Env, admin: Address, stored_admin: Address) {
@@ -419,9 +419,10 @@ mod tests {
         let wasm = BytesN::from_array(&env, &[0x42; 32]);
 
         let execute_after = client.propose_upgrade(&admin, &admin, &wasm);
+        // `all()` only holds the last invocation's events, so check right away.
+        assert!(!env.events().all().events().is_empty());
         assert!(execute_after > 1_000);
         assert!(client.get_pending_upgrade().is_some());
-        assert!(!env.events().all().is_empty());
 
         // Executing before timelock expires must fail
         env.ledger().set_timestamp(execute_after - 1);

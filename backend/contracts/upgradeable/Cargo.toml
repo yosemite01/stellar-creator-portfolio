@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 
 # Plain library (no `#[contract]`): linked into every canonical contract to
 # provide the shared timelocked-upgrade + two-step admin-transfer pattern

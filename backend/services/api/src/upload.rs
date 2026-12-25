@@ -3,7 +3,7 @@
 //!
 //! Storage backends:
 //! - **Local** (default) – writes to `UPLOAD_DIR` on disk and serves files via
-//!   `GET /api/uploads/{filename}`.
+//!   `GET /api/v1/uploads/{category}/{filename}`.
 //! - **S3** – when `UPLOAD_S3_BUCKET` is set, the bytes are PUT to S3 (or an
 //!   S3-compatible store such as MinIO via `UPLOAD_S3_ENDPOINT`) with a
 //!   SigV4-signed request whose `x-amz-content-sha256` lets S3 verify the
@@ -12,7 +12,7 @@
 //!   request with 502 and nothing is recorded (#1906).
 
 use actix_multipart::Multipart;
-use actix_web::{web, HttpResponse};
+use actix_web::{web, HttpMessage, HttpRequest, HttpResponse};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -130,26 +130,29 @@ impl UploadResponse {
 
 // ── Database ─────────────────────────────────────────────────────────────────
 
-pub async fn ensure_uploads_table(pool: &PgPool) {
-    let result = sqlx::query(
-        "CREATE TABLE IF NOT EXISTS uploads (
-            id            UUID PRIMARY KEY,
-            original_name TEXT NOT NULL,
-            stored_name   TEXT NOT NULL,
-            content_type  TEXT NOT NULL,
-            size_bytes    BIGINT NOT NULL,
-            category      TEXT NOT NULL,
-            owner_id      TEXT,
-            created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-        CREATE INDEX IF NOT EXISTS idx_uploads_category ON uploads (category);
-        CREATE INDEX IF NOT EXISTS idx_uploads_owner    ON uploads (owner_id);",
-    )
-    .execute(pool)
-    .await;
+// The `uploads` table is owned by Prisma (prisma/migrations/*_api_uploads, #1754).
 
-    if let Err(e) = result {
-        tracing::error!("Failed to ensure uploads table: {e}");
+
+/// Upload categories (also the local sub-directories / S3 key prefixes).
+const CATEGORIES: [&str; 3] = ["avatars", "project-images", "bounty-attachments"];
+
+// ── Caller identity ──────────────────────────────────────────────────────────
+
+/// Wallet address of the authenticated caller (set by `auth::JwtMiddleware`).
+fn caller_id(req: &HttpRequest) -> Option<String> {
+    req.extensions().get::<crate::auth::Claims>().map(|c| c.sub.clone())
+}
+
+/// File extension derived from the validated MIME type, never from the
+/// client-supplied filename (which could smuggle e.g. `.html`).
+fn extension_for(content_type: &str) -> &'static str {
+    match content_type {
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "application/pdf" => "pdf",
+        _ => "bin",
     }
 }
 
@@ -158,11 +161,16 @@ pub async fn ensure_uploads_table(pool: &PgPool) {
 /// Process a multipart upload for a given `category` (avatar, project-image,
 /// bounty-attachment).
 async fn handle_upload(
+    req: HttpRequest,
     mut payload: Multipart,
     pool: web::Data<PgPool>,
     config: web::Data<UploadConfig>,
     category: &str,
 ) -> HttpResponse {
+    let Some(owner_id) = caller_id(&req) else {
+        return HttpResponse::Unauthorized().json(UploadResponse::err("Authentication required"));
+    };
+
     // Ensure local upload directory exists
     if config.s3_bucket.is_none() {
         let dir = config.upload_dir.join(category);
@@ -198,14 +206,11 @@ async fn handle_upload(
         // ── Determine filename ───────────────────────────────────────────
         let original_name = field
             .content_disposition()
-            .get_filename()
+            .and_then(|cd| cd.get_filename())
             .unwrap_or("upload")
             .to_string();
 
-        let extension = original_name
-            .rsplit('.')
-            .next()
-            .unwrap_or("bin");
+        let extension = extension_for(&content_type);
 
         let file_id = Uuid::new_v4();
         let stored_name = format!("{file_id}.{extension}");
@@ -259,13 +264,13 @@ async fn handle_upload(
                 return HttpResponse::InternalServerError()
                     .json(UploadResponse::err("Failed to save file"));
             }
-            format!("/api/uploads/{category}/{stored_name}")
+            format!("/api/v1/uploads/{category}/{stored_name}")
         };
 
         // ── Persist metadata in DB ───────────────────────────────────────
         if let Err(e) = sqlx::query(
-            "INSERT INTO uploads (id, original_name, stored_name, content_type, size_bytes, category)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO uploads (id, original_name, stored_name, content_type, size_bytes, category, owner_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(file_id)
         .bind(&original_name)
@@ -273,6 +278,7 @@ async fn handle_upload(
         .bind(&content_type)
         .bind(size as i64)
         .bind(category)
+        .bind(&owner_id)
         .execute(pool.get_ref())
         .await
         {
@@ -303,31 +309,38 @@ async fn handle_upload(
 
 // ── Public route handlers ────────────────────────────────────────────────────
 
+// All routes except `serve_upload` are mounted behind `auth::JwtMiddleware`;
+// uploads are recorded with the caller as `owner_id`, and listing/deleting is
+// limited to the caller's own files.
+
 /// Upload a freelancer avatar image.
 pub async fn upload_avatar(
+    req: HttpRequest,
     payload: Multipart,
     pool: web::Data<PgPool>,
     config: web::Data<UploadConfig>,
 ) -> HttpResponse {
-    handle_upload(payload, pool, config, "avatars").await
+    handle_upload(req, payload, pool, config, "avatars").await
 }
 
 /// Upload a project portfolio image.
 pub async fn upload_project_image(
+    req: HttpRequest,
     payload: Multipart,
     pool: web::Data<PgPool>,
     config: web::Data<UploadConfig>,
 ) -> HttpResponse {
-    handle_upload(payload, pool, config, "project-images").await
+    handle_upload(req, payload, pool, config, "project-images").await
 }
 
 /// Upload a bounty attachment (images, PDFs, etc.).
 pub async fn upload_bounty_attachment(
+    req: HttpRequest,
     payload: Multipart,
     pool: web::Data<PgPool>,
     config: web::Data<UploadConfig>,
 ) -> HttpResponse {
-    handle_upload(payload, pool, config, "bounty-attachments").await
+    handle_upload(req, payload, pool, config, "bounty-attachments").await
 }
 
 /// Serve a locally stored file.
@@ -336,6 +349,9 @@ pub async fn serve_upload(
     config: web::Data<UploadConfig>,
 ) -> HttpResponse {
     let (category, filename) = path.into_inner();
+    if !CATEGORIES.contains(&category.as_str()) {
+        return HttpResponse::NotFound().json(UploadResponse::err("File not found"));
+    }
 
     // Prevent path traversal
     if filename.contains("..") || filename.contains('/') || filename.contains('\\')
@@ -358,6 +374,7 @@ pub async fn serve_upload(
             };
             HttpResponse::Ok()
                 .content_type(content_type)
+                .insert_header(("X-Content-Type-Options", "nosniff"))
                 .body(contents)
         }
         Err(_) => HttpResponse::NotFound().json(UploadResponse::err("File not found")),
@@ -366,9 +383,13 @@ pub async fn serve_upload(
 
 /// List uploads, optionally filtered by category.
 pub async fn list_uploads(
+    req: HttpRequest,
     query: web::Query<std::collections::HashMap<String, String>>,
     pool: web::Data<PgPool>,
 ) -> HttpResponse {
+    let Some(owner_id) = caller_id(&req) else {
+        return HttpResponse::Unauthorized().json(UploadResponse::err("Authentication required"));
+    };
     let category = query.get("category").cloned();
     let page = query
         .get("page")
@@ -387,7 +408,7 @@ pub async fn list_uploads(
         SELECT id, original_name, stored_name, content_type, size_bytes, category,
                EXTRACT(EPOCH FROM created_at)::BIGINT AS created_at
         FROM uploads
-        WHERE ($1::TEXT IS NULL OR category = $1)
+        WHERE ($1::TEXT IS NULL OR category = $1) AND owner_id = $4
         ORDER BY created_at DESC
         LIMIT $2 OFFSET $3
         "#,
@@ -395,6 +416,7 @@ pub async fn list_uploads(
     .bind(category.as_deref())
     .bind(limit)
     .bind(offset)
+    .bind(&owner_id)
     .fetch_all(pool.get_ref())
     .await;
 
@@ -408,17 +430,21 @@ pub async fn list_uploads(
         Err(e) => {
             tracing::error!("Failed to list uploads: {e}");
             HttpResponse::InternalServerError()
-                .json(UploadResponse::err(format!("Database error: {e}")))
+                .json(UploadResponse::err("Database error"))
         }
     }
 }
 
 /// Delete an uploaded file by ID.
 pub async fn delete_upload(
+    req: HttpRequest,
     path: web::Path<String>,
     pool: web::Data<PgPool>,
     config: web::Data<UploadConfig>,
 ) -> HttpResponse {
+    let Some(owner_id) = caller_id(&req) else {
+        return HttpResponse::Unauthorized().json(UploadResponse::err("Authentication required"));
+    };
     let file_id = path.into_inner();
     let parsed_id = match Uuid::parse_str(&file_id) {
         Ok(id) => id,
@@ -433,10 +459,11 @@ pub async fn delete_upload(
         r#"
         SELECT id, original_name, stored_name, content_type, size_bytes, category,
                EXTRACT(EPOCH FROM created_at)::BIGINT AS created_at
-        FROM uploads WHERE id = $1
+        FROM uploads WHERE id = $1 AND owner_id = $2
         "#,
     )
     .bind(parsed_id)
+    .bind(&owner_id)
     .fetch_optional(pool.get_ref())
     .await;
 

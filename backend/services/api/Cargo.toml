@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
-license.workspace = true
+license-file.workspace = true
 
 [[bin]]
 name = "stellar-api"
@@ -28,6 +28,7 @@ anyhow.workspace = true
 clap.workspace = true
 dotenvy.workspace = true
 futures.workspace = true
+actix-multipart = "0.7"
 jsonwebtoken.workspace = true
 hmac = "0.13"
 # Pinned below the workspace default (0.11): hmac 0.12 depends on the 0.10

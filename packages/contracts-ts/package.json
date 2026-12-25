@@ -2,6 +2,7 @@
   "name": "@stellar-creator/contracts-ts",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Generated TypeScript bindings for the canonical Soroban contracts in backend/contracts. Regenerate with scripts/generate-contract-bindings.sh; do not edit src/<contract>/ by hand.",
   "exports": {

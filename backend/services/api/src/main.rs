@@ -24,6 +24,7 @@ mod ml;
 mod ml_handlers;
 mod muxed;
 mod reputation;
+mod upload;
 mod verification_rewards;
 mod webhooks;
 mod websocket;
@@ -1497,6 +1498,7 @@ async fn main() -> std::io::Result<()> {
     tracing::info!("Prometheus metrics initialised; /metrics endpoint active");
 
     let business_metrics = web::Data::new(business_metrics);
+    let upload_config = web::Data::new(upload::UploadConfig::from_env());
 
     // The Soroban webhook handlers extract `web::Data<deadpool_redis::Pool>`;
     // without it registered actix rejects those requests with a 500 before
@@ -1530,6 +1532,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(ws_hub.clone())
             .app_data(business_metrics.clone())
             .app_data(redis_pool.clone())
+            .app_data(upload_config.clone())
             .wrap(prometheus_middleware.clone())
             .wrap(cors_middleware())
             .wrap(middleware::Logger::default())
@@ -1570,9 +1573,21 @@ async fn main() -> std::io::Result<()> {
                         "/recommendations",
                         web::get().to(ml_handlers::get_recommendations),
                     )
+                    .route(
+                        "/uploads/{category}/{filename}",
+                        web::get().to(upload::serve_upload),
+                    )
                     .service(
                         web::scope("")
                             .wrap(auth::JwtMiddleware)
+                            .route("/uploads/avatar", web::post().to(upload::upload_avatar))
+                            .route("/uploads/project-image", web::post().to(upload::upload_project_image))
+                            .route(
+                                "/uploads/bounty-attachment",
+                                web::post().to(upload::upload_bounty_attachment),
+                            )
+                            .route("/uploads", web::get().to(upload::list_uploads))
+                            .route("/uploads/{id}", web::delete().to(upload::delete_upload))
                             .route("/bounties", web::post().to(create_bounty))
                             .route("/bounties/{id}/apply", web::post().to(apply_for_bounty))
                             .route("/freelancers/register", web::post().to(register_freelancer))

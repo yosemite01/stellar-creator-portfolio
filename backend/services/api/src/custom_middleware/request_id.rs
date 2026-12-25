@@ -159,7 +159,7 @@ mod tests {
     async fn test_generates_request_id() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::get().to(test_handler))
         ).await;
 
@@ -183,7 +183,7 @@ mod tests {
     async fn test_accepts_existing_request_id() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::get().to(test_handler))
         ).await;
 
@@ -207,7 +207,7 @@ mod tests {
     async fn test_request_id_accessible_in_handler() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::get().to(test_handler))
         ).await;
 
@@ -227,7 +227,7 @@ mod tests {
     async fn test_different_requests_get_different_ids() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::get().to(test_handler))
         ).await;
 
@@ -253,7 +253,7 @@ mod tests {
     async fn test_request_id_with_post_request() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::post().to(test_handler))
         ).await;
 
@@ -281,7 +281,7 @@ mod tests {
 
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/route1", web::get().to(handler1))
                 .route("/route2", web::get().to(handler2))
         ).await;
@@ -299,7 +299,7 @@ mod tests {
     async fn test_case_insensitive_header_acceptance() {
         let app = test::init_service(
             App::new()
-                .wrap(RequestId)
+                .wrap(RequestId::default())
                 .route("/test", web::get().to(test_handler))
         ).await;
 
@@ -320,14 +320,14 @@ mod tests {
         assert_eq!(response_id, custom_id);
     }
 
-    #[test]
+    #[::core::prelude::v1::test]
     fn test_request_id_extension_clone() {
         let ext1 = RequestIdExtension("test-id".to_string());
         let ext2 = ext1.clone();
         assert_eq!(ext1.0, ext2.0);
     }
 
-    #[test]
+    #[::core::prelude::v1::test]
     fn test_request_id_extension_debug() {
         let ext = RequestIdExtension("test-id".to_string());
         let debug_str = format!("{:?}", ext);

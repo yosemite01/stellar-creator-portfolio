@@ -1699,3 +1699,20 @@ model DataExportJob {
   @@index([userId, createdAt])
   @@index([status, createdAt])
 }
+
+/// Files uploaded through the Rust API (`/api/v1/uploads/*`, #1906). Rows are
+/// written by backend/services/api/src/upload.rs; `ownerId` is the JWT subject.
+model ApiUpload {
+  id           String   @id @db.Uuid
+  originalName String   @map("original_name")
+  storedName   String   @map("stored_name")
+  contentType  String   @map("content_type")
+  sizeBytes    BigInt   @map("size_bytes")
+  category     String
+  ownerId      String?  @map("owner_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([category])
+  @@index([ownerId])
+  @@map("uploads")
+}
