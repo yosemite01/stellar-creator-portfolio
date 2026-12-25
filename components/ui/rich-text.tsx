@@ -130,16 +130,6 @@ export function RichTextEditor({ value = '', onChange, placeholder = 'Write proj
   );
 }
 
-/** Read-only renderer for sanitized HTML stored from the editor */
-export function RichTextContent({ html, className }: { html: string; className?: string }) {
-  // Defence in depth: sanitize again on render even though content is
-  // sanitized on write. Stored HTML is attacker-controlled (profiles,
-  // bounty descriptions, reviews), so never trust it at the sink.
-  const clean = sanitizeRichText(html);
-  return (
-    <div
-      className={`prose prose-sm dark:prose-invert max-w-none ${className ?? ''}`}
-      dangerouslySetInnerHTML={{ __html: clean }}
-    />
-  );
-}
+// Re-exported for existing imports; the renderer lives in its own module so
+// read-only pages don't pull TipTap into their client bundle.
+export { RichTextContent } from './rich-text-content';

@@ -1,5 +1,5 @@
 import { fetchCreatorBio } from '@/lib/streaming/chunk-data';
-import { RichTextContent } from '@/components/ui/rich-text';
+import { RichTextContent } from '@/components/ui/rich-text-content';
 import { ArrowRight } from 'lucide-react';
 
 export async function CreatorBioSection({ id }: { id: string }) {
