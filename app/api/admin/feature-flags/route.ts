@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin Feature Flag API — Issue #837
  *

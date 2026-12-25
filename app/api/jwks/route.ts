@@ -1,3 +1,4 @@
+// @route-auth: public
 import { NextResponse } from 'next/server';
 import { exportJWK } from '@/lib/auth/keys';
 

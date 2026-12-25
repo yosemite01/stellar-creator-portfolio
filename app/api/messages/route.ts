@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * Messages API — REST only (history + create).
  *

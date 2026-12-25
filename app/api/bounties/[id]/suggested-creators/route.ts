@@ -1,3 +1,4 @@
+// @route-auth: admin
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 

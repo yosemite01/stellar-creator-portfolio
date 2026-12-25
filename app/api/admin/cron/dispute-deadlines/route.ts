@@ -1,3 +1,4 @@
+// @route-auth: cron
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getServerSession } from 'next-auth';

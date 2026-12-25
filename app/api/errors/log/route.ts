@@ -1,3 +1,4 @@
+// @route-auth: public
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRate } from '@/server/api/rate-limit';
 

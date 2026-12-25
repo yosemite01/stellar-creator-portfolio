@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * POST /api/search/hybrid
  *

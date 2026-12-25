@@ -3,6 +3,9 @@
  * CI guard: every `route.ts` file under `app/api/` must declare its auth mode.
  *
  * Accepted declarations:
+ *   - a `// @route-auth: public | session | admin | cron | webhook` comment
+ *     (preferred: Next.js rejects unknown exports from route files, so an
+ *     `export const auth` breaks `next build`'s route type check)
  *   - `export const auth = 'public' | 'session' | 'admin' | 'cron' | 'webhook'`
  *   - use of the `route({ auth: ... })` wrapper from `lib/auth/route`
  *
@@ -55,10 +58,11 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 const EXPORT_AUTH_RE = /export\s+const\s+auth\s*=\s*['"]([a-z]+)['"]/;
+const COMMENT_AUTH_RE = /\/\/\s*@route-auth:\s*([a-z]+)/;
 const ROUTE_WRAPPER_RE = /\broute\s*\(\s*\{[^}]*\bauth\s*:/s;
 
 function declaresAuth(source: string): { ok: boolean; reason?: string } {
-  const exportMatch = source.match(EXPORT_AUTH_RE);
+  const exportMatch = source.match(COMMENT_AUTH_RE) ?? source.match(EXPORT_AUTH_RE);
   if (exportMatch) {
     const value = exportMatch[1];
     if ((ALLOWED_AUTH_VALUES as readonly string[]).includes(value)) {
@@ -72,7 +76,7 @@ function declaresAuth(source: string): { ok: boolean; reason?: string } {
   if (ROUTE_WRAPPER_RE.test(source)) {
     return { ok: true };
   }
-  return { ok: false, reason: 'no `export const auth = ...` and no `route({ auth: ... })` wrapper' };
+  return { ok: false, reason: 'no `// @route-auth: <mode>` comment, `export const auth`, or route({ auth }) wrapper' };
 }
 
 function main(): void {
@@ -93,7 +97,8 @@ function main(): void {
     console.error('\n✖ Route auth check failed.\n');
     console.error('Every `app/api/**/route.ts` must declare its auth mode.\n');
     console.error('Accepted forms:');
-    console.error("  export const auth = 'public' | 'session' | 'admin' | 'cron' | 'webhook'");
+    console.error('  // @route-auth: public | session | admin | cron | webhook');
+    console.error("  export const auth = '<mode>'  (breaks next build's route export check; avoid)");
     console.error('  // or use the route({ auth: ... }) wrapper from lib/auth/route\n');
     console.error('Offending files:');
     for (const { file, reason } of offenders) {

@@ -1,3 +1,4 @@
+// @route-auth: session
 import { NextRequest, NextResponse, after } from 'next/server';
 import { getServerSession } from '@/lib/auth/auth';
 import { prisma } from '@/lib/prisma';

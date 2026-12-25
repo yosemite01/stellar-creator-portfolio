@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * GET /api/feature-flags/evaluate?flag=<name>[&platform=<ios|android|web>]
  *

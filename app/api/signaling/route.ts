@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * GET  /api/signaling  — Returns ICE server configuration (STUN/TURN credentials)
  * POST /api/signaling  — HTTP fallback for SDP offer/answer relay

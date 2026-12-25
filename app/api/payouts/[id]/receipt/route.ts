@@ -1,3 +1,4 @@
+// @route-auth: admin
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth/auth';
 import { getPayoutById, generateReceiptFromPayout, generateReceiptPdf, signReceipt } from '@/lib/payouts/payout-service';

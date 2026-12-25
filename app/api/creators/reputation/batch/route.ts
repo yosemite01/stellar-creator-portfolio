@@ -1,3 +1,4 @@
+// @route-auth: public
 import { NextRequest, NextResponse } from 'next/server';
 import { parseCreatorBatchBody } from '@/lib/validations/creator-batch';
 import { getCachedReviewsForCreators } from '@/lib/services/review-service';

@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin Skill Synonyms API — /api/admin/skills/[skillId]/synonyms (issue #1617)
  *

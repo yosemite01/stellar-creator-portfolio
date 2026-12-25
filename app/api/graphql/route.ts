@@ -1,3 +1,4 @@
+// @route-auth: public (resolvers authorize via the GraphQL context)
 import {
   execute,
   GraphQLError,

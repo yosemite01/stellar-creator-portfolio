@@ -1,3 +1,4 @@
+// @route-auth: public
 /**
  * Pre-flight RPC Health Check Endpoint (#1343)
  *

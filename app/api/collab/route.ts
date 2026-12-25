@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * WebSocket endpoint for Yjs CRDT document synchronization.
  * Uses @y/websocket-server's setupWSConnection to handle all Yjs protocol messages.

@@ -1,3 +1,4 @@
+// @route-auth: public (each procedure enforces its own auth)
 /**
  * tRPC API Route Handler
  *

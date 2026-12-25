@@ -1,5 +1,8 @@
+// @route-auth: webhook
 import type { Sep24Status } from '@/lib/generated/prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
+import { createHmac, timingSafeEqual } from 'crypto'
+import { prisma } from '@/lib/prisma'
 
 /**
  * POST /api/payments/sep24/callback — receive anchor callbacks for SEP-24.
@@ -20,68 +23,56 @@ import { NextRequest, NextResponse } from 'next/server'
  * }
  *
  * Security:
- * - Validates anchor signature (optional, configured via SEP24_CALLBACK_SECRET)
+ * - x-anchor-signature = hex HMAC-SHA256(SEP24_CALLBACK_SECRET, raw body).
+ *   Required in production: without the secret the route refuses callbacks,
+ *   since an unsigned callback could mark any transaction completed.
  * - Verifies transaction belongs to this deployment
  * - Only updates if status actually changed
  */
 
 export async function POST(request: NextRequest) {
   const callbackSecret = process.env.SEP24_CALLBACK_SECRET
-  
-  // Optional signature validation
+  const raw = await request.text()
+
   if (callbackSecret) {
-    const signature = request.headers.get('x-anchor-signature')
-    if (!signature) {
-      return NextResponse.json(
-        { error: 'Missing anchor signature header' },
-        { status: 401 },
-      )
+    const signature = request.headers.get('x-anchor-signature') ?? ''
+    const expected = createHmac('sha256', callbackSecret).update(raw).digest('hex')
+    const a = Buffer.from(signature)
+    const b = Buffer.from(expected)
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return NextResponse.json({ error: 'Invalid anchor signature' }, { status: 401 })
     }
-    
-    // Verify signature (simple HMAC check - customize for your anchor)
-    const body = await request.text()
-    const expected = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body + callbackSecret))
-    const expectedHex = Array.from(new Uint8Array(expected)).map(b => b.toString(16).padStart(2, '0')).join('')
-    
-    if (signature !== expectedHex) {
-      return NextResponse.json(
-        { error: 'Invalid anchor signature' },
-        { status: 401 },
-      )
-    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json(
+      { error: 'SEP-24 callbacks are not configured (SEP24_CALLBACK_SECRET)' },
+      { status: 503 },
+    )
   }
 
   let payload: unknown
   try {
-    payload = await request.json()
+    payload = JSON.parse(raw)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
   // Extract transaction from anchor payload
   const anchorTx = (payload as { transaction?: unknown })?.transaction
-  
+
   if (!anchorTx || typeof anchorTx !== 'object') {
-    return NextResponse.json(
-      { error: 'Invalid or missing transaction field' },
-      { status: 400 },
-    )
+    return NextResponse.json({ error: 'Invalid or missing transaction field' }, { status: 400 })
   }
 
   // Validate required fields
   const anchorId = (anchorTx as { id?: string })?.id
   const status = (anchorTx as { status?: string })?.status
-  
+
   if (!anchorId || !status) {
-    return NextResponse.json(
-      { error: 'Transaction missing id or status' },
-      { status: 400 },
-    )
+    return NextResponse.json({ error: 'Transaction missing id or status' }, { status: 400 })
   }
 
-  const { prisma: db } = await import('@/lib/prisma')
-
-  try {
+  {
+    const db = prisma
     // Find transaction by anchor ID
     const transaction = await db.sep24Transaction.findUnique({
       where: { anchorId },
@@ -101,10 +92,13 @@ export async function POST(request: NextRequest) {
         amountIn: (anchorTx as { amount_in?: string })?.amount_in ?? undefined,
         amountOut: (anchorTx as { amount_out?: string })?.amount_out ?? undefined,
         amountFee: (anchorTx as { amount_fee?: string })?.amount_fee ?? undefined,
-        stellarTransactionId: (anchorTx as { stellar_transaction_id?: string })?.stellar_transaction_id ?? undefined,
-        externalTransactionId: (anchorTx as { external_transaction_id?: string })?.external_transaction_id ?? undefined,
+        stellarTransactionId:
+          (anchorTx as { stellar_transaction_id?: string })?.stellar_transaction_id ?? undefined,
+        externalTransactionId:
+          (anchorTx as { external_transaction_id?: string })?.external_transaction_id ?? undefined,
         moreInfoUrl: (anchorTx as { more_info_url?: string })?.more_info_url ?? undefined,
         message: (anchorTx as { message?: string })?.message ?? undefined,
+        status: status as Sep24Status,
         lastPolledAt: new Date(),
         pollCount: { increment: 1 },
         // Update status with history if changed
@@ -131,12 +125,10 @@ export async function POST(request: NextRequest) {
 
     console.log(`[sep24/callback] Updated ${transaction.id} to status: ${updated.status}`)
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       received: true,
       transactionId: updated.id,
       status: updated.status,
     })
-  } finally {
-    await db.$disconnect()
   }
 }

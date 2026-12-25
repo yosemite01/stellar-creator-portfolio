@@ -1,3 +1,4 @@
+// @route-auth: public
 /**
  * Liveness probe — GET /api/health  (#1599)
  *

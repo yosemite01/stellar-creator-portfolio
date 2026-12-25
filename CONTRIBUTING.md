@@ -191,3 +191,13 @@ By contributing, you agree that your contributions will be licensed under the
 MIT License.
 
 Thank you for helping improve Tamgora!
+
+## Route auth
+
+Every `app/api/**/route.ts` must state its auth mode on a comment line, and CI checks this (`scripts/check-route-auth.ts`):
+
+```ts
+// @route-auth: public | session | admin | cron | webhook
+```
+
+Use a comment, not `export const auth`: Next.js rejects unknown exports from route files. The comment is documentation for reviewers. The handler still has to enforce the mode itself.

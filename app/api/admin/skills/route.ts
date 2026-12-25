@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin Skills API — /api/admin/skills (issue #1617)
  *

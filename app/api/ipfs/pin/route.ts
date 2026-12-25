@@ -1,3 +1,4 @@
+// @route-auth: session
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth/auth';
 import { checkPinRateLimit } from '@/lib/rate-limit';

@@ -1,3 +1,4 @@
+// @route-auth: admin
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/db';

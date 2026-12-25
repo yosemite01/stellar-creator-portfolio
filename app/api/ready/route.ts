@@ -1,3 +1,4 @@
+// @route-auth: public
 /**
  * Readiness probe — GET /api/ready  (#1599, #1812)
  *

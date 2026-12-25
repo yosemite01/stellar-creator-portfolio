@@ -1,3 +1,4 @@
+// @route-auth: session
 /**
  * POST /api/relay/sponsor
  *

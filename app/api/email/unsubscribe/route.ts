@@ -1,3 +1,4 @@
+// @route-auth: public
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { verifyUnsubscribeToken, type UnsubscribeCategory } from '@/lib/email/unsubscribe-token';

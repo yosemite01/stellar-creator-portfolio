@@ -100,3 +100,11 @@ One line per half-built feature: kept+wired / deleted, and why.
     - `__tests__/sync-push-validation.test.ts`: `lib/validation/sync-push` was never committed; the route validates inline.
     - The "Error Log Flood Guard" block: `lib/error-log-guard` never existed, and `error-report-route.test.ts` covers the route.
     - The escrow-events JSON fixture and its recorder were never committed. The fixtures are now inline and labelled as static.
+- Route-auth CI gate: the Frontend job had failed at "Route auth declarations" because none of the 128 routes declared a mode, so unit tests and build never ran in CI. `export const auth` cannot be used because Next.js rejects unknown route exports. The guard now accepts `// @route-auth: <mode>`, and every route is annotated from what its code enforces: 30 admin, 9 cron, 24 public, 60 session, 4 webhook. Documented in CONTRIBUTING.md.
+- Deleted `app/api/messages/search`. It was an unauthenticated full-text search over a globalThis message store that nothing populates anymore, and nothing calls it.
+- SEP-24 callback: fixed four problems.
+  - It read the body twice, so signed callbacks always got 400.
+  - It accepted unsigned callbacks when the secret was unset.
+  - It compared signatures without constant time.
+  - It never updated the `status` column.
+  - Now: HMAC-SHA256(SEP24_CALLBACK_SECRET, raw body), compared in constant time. Production refuses callbacks (503) without the secret. The status column is updated. Added a test.

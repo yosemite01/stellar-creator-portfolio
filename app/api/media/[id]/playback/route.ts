@@ -1,3 +1,4 @@
+// @route-auth: public
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { defaultMediaPipelineService } from '@/server/services/media-pipeline';

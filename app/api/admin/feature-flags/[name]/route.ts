@@ -1,3 +1,4 @@
+// @route-auth: admin
 import type { Prisma } from '@/lib/generated/prisma/client';
 /**
  * Admin Feature Flag Detail API — /api/admin/feature-flags/[name]

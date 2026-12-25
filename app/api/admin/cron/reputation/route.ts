@@ -1,3 +1,4 @@
+// @route-auth: cron
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { authorizeCron } from '@/server/api/cron-auth';

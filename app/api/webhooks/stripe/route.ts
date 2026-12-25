@@ -1,3 +1,4 @@
+// @route-auth: webhook
 import { NextRequest, NextResponse } from 'next/server'
 import type Stripe from 'stripe'
 import { getStripe, getStripeWebhookSecret, isStripeConfigured } from '@/lib/payments/stripe'

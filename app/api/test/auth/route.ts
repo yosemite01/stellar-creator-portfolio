@@ -1,3 +1,4 @@
+// @route-auth: public (404 outside test/development)
 import { NextRequest, NextResponse } from 'next/server';
 import { isTestAuthEnabled } from '@/lib/auth/test-auth-guard';
 

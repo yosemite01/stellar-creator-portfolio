@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin security-key registration for step-up authentication (#1904).
  *

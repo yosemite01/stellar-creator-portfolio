@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin API: Verify audit chain integrity
  * 

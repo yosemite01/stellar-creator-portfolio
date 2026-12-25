@@ -1,3 +1,4 @@
+// @route-auth: admin
 /**
  * Admin step-up authentication (#1904).
  *
