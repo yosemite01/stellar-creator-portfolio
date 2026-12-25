@@ -4,9 +4,11 @@ mod email;
 mod sms;
 mod push;
 mod dispatcher;
+mod preferences;
 
 use crate::config::Settings;
 use crate::dispatcher::NotificationDispatcher;
+use crate::preferences::PreferenceStore;
 use crate::models::{Notification, NotificationChannel};
 use actix_web::{middleware, web, App, HttpResponse, HttpServer};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -63,6 +65,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Initialize the dispatcher
     let dispatcher = NotificationDispatcher::new(settings.clone())?;
+    // Per-user channel switches and quiet hours (Prisma `NotificationPreference`).
+    let preferences = PreferenceStore::from_env();
 
     // Initial service startup check
     tracing::info!("Notifications Service initialized and ready");
@@ -79,7 +83,11 @@ async fn main() -> anyhow::Result<()> {
             message: "This is a test notification from the Stellar Creator Portfolio service.".to_string(),
         };
 
-        if let Err(e) = dispatcher.dispatch(test_notification).await {
+        let prefs = preferences.for_user(&test_notification.user_id).await;
+        if let Err(e) = dispatcher
+            .dispatch_with_preferences(test_notification, prefs.as_ref())
+            .await
+        {
              tracing::error!("Test notification delivery failed: {}", e);
         }
     }

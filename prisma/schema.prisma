@@ -601,6 +601,14 @@ model NotificationPreference {
   emailMessages           Boolean  @default(true)
   emailMarketing          Boolean  @default(false)
   inAppEnabled            Boolean  @default(true)
+  /// Channel switches honoured by the Next.js dispatcher and the Rust
+  /// notifications service (#1758).
+  pushEnabled             Boolean  @default(true)
+  smsEnabled              Boolean  @default(true)
+  /// UTC hours [start, end); non-urgent push/SMS/email is deferred inside
+  /// the window. Overnight windows (22 → 7) wrap. Null = no quiet hours.
+  quietHoursStart         Int?
+  quietHoursEnd           Int?
   /// Digest emails roll up unread in-app notifications instead of sending
   /// one email per event. DAILY by default so new users get the lower-noise
   /// behavior; NONE turns digests off entirely.

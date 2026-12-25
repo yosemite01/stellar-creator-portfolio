@@ -381,7 +381,7 @@ async function getUserPreferences(userId: string): Promise<UserPreferences | nul
     if (!user) return null;
 
     const pref = user.notificationPreference;
-    const pushEnabled = pref?.inAppEnabled ?? true;
+    const pushEnabled = (pref?.inAppEnabled ?? true) && (pref?.pushEnabled ?? true);
 
     return {
       userId,

@@ -276,22 +276,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "actix-ws"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a3f616b2d7a52399b2156ab97024d5543e80ac70621f010e256c0de5277a600"
-dependencies = [
- "actix-codec",
- "actix-http",
- "actix-web",
- "bytestring",
- "futures-core",
- "futures-sink",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5049,7 +5033,6 @@ dependencies = [
  "actix-web",
  "actix-web-httpauth",
  "actix-web-prom",
- "actix-ws",
  "anyhow",
  "chrono",
  "clap",
@@ -5115,15 +5098,12 @@ version = "0.1.0"
 dependencies = [
  "actix-rt",
  "actix-web",
- "actix-ws",
  "ed25519-dalek 3.0.0",
- "futures",
  "hex",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -5276,6 +5256,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
+ "sqlx",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -5574,16 +5555,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-native-tls"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbae76ab933c85776efabc971569dd6119c580d8f5d448769dec1764bf796ef2"
-dependencies = [
- "native-tls",
- "tokio",
-]
-
-[[package]]
 name = "tokio-rustls"
 version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5623,9 +5594,7 @@ checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
 dependencies = [
  "futures-util",
  "log",
- "native-tls",
  "tokio",
- "tokio-native-tls",
  "tungstenite",
 ]
 
@@ -5638,7 +5607,6 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
- "futures-util",
  "libc",
  "pin-project-lite",
  "slab",
@@ -5862,7 +5830,6 @@ dependencies = [
  "http 1.5.0",
  "httparse",
  "log",
- "native-tls",
  "rand 0.10.2",
  "sha1 0.11.0",
  "thiserror 2.0.21",

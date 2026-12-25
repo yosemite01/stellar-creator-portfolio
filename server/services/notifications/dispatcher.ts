@@ -107,10 +107,25 @@ export class UnifiedNotificationDispatcher {
   /**
    * Determine if the user is currently in quiet hours.
    */
-  public isInQuietHours(preferences?: UserPreferences | null): boolean {
-    if (!preferences?.quietHours) return false;
+  public isInQuietHours(
+    preferences?:
+      | Pick<UserPreferences, 'quietHours'>
+      | { quietHoursStart?: number | null; quietHoursEnd?: number | null }
+      | null,
+  ): boolean {
+    if (!preferences) return false;
+    // Accept both the in-memory shape and the NotificationPreference row.
+    const window =
+      'quietHours' in preferences && preferences.quietHours
+        ? preferences.quietHours
+        : 'quietHoursStart' in preferences &&
+            preferences.quietHoursStart != null &&
+            preferences.quietHoursEnd != null
+          ? { start: preferences.quietHoursStart, end: preferences.quietHoursEnd }
+          : null;
+    if (!window) return false;
     const currentHour = new Date().getUTCHours();
-    const { start, end } = preferences.quietHours;
+    const { start, end } = window;
 
     if (start <= end) {
       return currentHour >= start && currentHour < end;
@@ -149,6 +164,14 @@ export class UnifiedNotificationDispatcher {
       if (preferences.channels?.email === false) {
         return { allowed: false, reason: 'User disabled email channel' };
       }
+    }
+
+    if (channel === 'push' && preferences.pushEnabled === false) {
+      return { allowed: false, reason: 'User disabled push channel' };
+    }
+
+    if (channel === 'sms' && preferences.smsEnabled === false) {
+      return { allowed: false, reason: 'User disabled SMS channel' };
     }
 
     if (channel === 'push' && preferences.channels?.push === false) {

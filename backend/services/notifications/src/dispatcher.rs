@@ -115,7 +115,6 @@ impl NotificationDispatcher {
         }
     }
 
-    #[allow(dead_code)] // preference-aware dispatch (#1758) is exercised by tests; the service binary has no preference store yet
     pub fn is_channel_enabled(
         &self,
         channel: &NotificationChannel,
@@ -128,8 +127,8 @@ impl NotificationDispatcher {
         }
     }
 
-    /// Dispatches notification only if permitted by user preferences (#1758).
-    #[allow(dead_code)]
+    /// Dispatches notification only if permitted by user preferences (#1758):
+    /// the channel must be enabled and the current UTC hour outside quiet hours.
     pub async fn dispatch_with_preferences(
         &self,
         notification: Notification,
@@ -145,6 +144,20 @@ impl NotificationDispatcher {
                 return Err(crate::models::NotificationError::PreferenceOptOut {
                     channel: notification.channel,
                 });
+            }
+            let hour = ((std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                / 3600)
+                % 24) as u32;
+            if prefs.in_quiet_hours(hour) {
+                tracing::info!(
+                    "Deferring {:?} notification to {}: quiet hours",
+                    notification.channel,
+                    notification.recipient
+                );
+                return Err(crate::models::NotificationError::QuietHours);
             }
         }
         self.dispatch(notification).await

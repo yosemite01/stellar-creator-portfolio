@@ -22,6 +22,7 @@ dotenvy.workspace = true
 thiserror.workspace = true
 reqwest = { workspace = true, features = ["form"] }
 async-trait = "0.1"
+sqlx.workspace = true
 
 # Email delivery
 # default-features disabled: lettre's default `native-tls` feature conflicts
