@@ -22,7 +22,7 @@ This document describes the comprehensive native preference mapping system that 
    - Dark mode support throughout
    - Full accessibility support (roles, states, labels)
 
-3. **Preferences Hooks** (`src/context/index.ts`)
+3. **Preferences Hooks** (`src/context/PreferencesContext.tsx`)
    - `usePreferences()` - Main hook for all preference operations
    - `usePreference(key)` - Convenience hook for individual preferences
 
@@ -158,15 +158,6 @@ function MyComponent() {
     />
   );
 }
-```
-
-## Testing
-
-Run the tests to verify the preferences system:
-
-```bash
-cd mobile
-npm test -- src/__tests__/preferences.test.ts
 ```
 
 ## Navigation

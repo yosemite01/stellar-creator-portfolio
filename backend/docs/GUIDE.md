@@ -279,10 +279,9 @@ Indexes Soroban contract events for real-time updates.
 ## Getting Started
 
 ### Prerequisites
-- Rust 1.74+ (the workspace MSRV pinned in `Cargo.toml`'s `rust-version`)
-- Stellar CLI
-- Soroban CLI: `stellar contract`
-- Node.js 18+ (for testing)
+- Rust 1.91+ (the workspace MSRV pinned in `Cargo.toml`'s `rust-version`)
+- Stellar CLI 30.1.0 (`stellar contract`; CI installs it via `.github/actions/setup-stellar-cli`)
+- Node.js 22 (see `.nvmrc`)
 
 ### Installation
 

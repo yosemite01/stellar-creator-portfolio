@@ -15,7 +15,7 @@ workflow, code style, testing, and the PR/merge process for this repo.
 ### Prerequisites
 
 - Node.js 22.19+ (pinned in `.nvmrc`; `engines` in `package.json`)
-- pnpm 10+ (pinned via `packageManager` in `package.json`)
+- pnpm 10.33.0 (pinned via `packageManager` in `package.json`; all versions are listed in [`.github/TOOLCHAIN.md`](.github/TOOLCHAIN.md))
 - Rust 1.91+ with the `wasm32v1-none` target (for backend/contract work — matches `backend/Cargo.toml`'s `rust-version`; CI and Dockerfile.contracts pin 1.94.1)
 - Git
 

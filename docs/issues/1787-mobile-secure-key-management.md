@@ -16,9 +16,9 @@ seed out of storage.
 
 | Location | What it does today | Problem |
 |---|---|---|
-| [MultiAccountService.ts](../../mobile/src/services/MultiAccountService.ts#L89-L124) | Stores the Stellar secret seed in SecureStore under `keystore_<publicKey>` with **no options** | No `requireAuthentication`, no `keychainAccessible` setting. Any code in the process can read the seed whenever the device is unlocked. The field is called `encryptedSecret`, but the value is the plaintext seed (the file's own comment says so). |
-| [MultiAccountService.ts](../../mobile/src/services/MultiAccountService.ts#L196-L233) `switchAccount` | Runs a JS-level `authenticateBiometric()` and then copies the seed into the module variable `decryptedActiveSecret` | The biometric result is a boolean the app checks. It is not tied to the key, so a hooked or patched JS bundle skips it. The seed then stays in JS memory until the next switch or remove. |
-| [MultiAccountService.ts](../../mobile/src/services/MultiAccountService.ts#L265-L294) `signTransaction` | Prompts for biometrics, then returns `` `signed:${pk}:${xdr}` `` | A stub: nothing is actually signed. |
+| `MultiAccountService.ts` | Stores the Stellar secret seed in SecureStore under `keystore_<publicKey>` with **no options** | No `requireAuthentication`, no `keychainAccessible` setting. Any code in the process can read the seed whenever the device is unlocked. The field is called `encryptedSecret`, but the value is the plaintext seed (the file's own comment says so). |
+| `MultiAccountService.ts` `switchAccount` | Runs a JS-level `authenticateBiometric()` and then copies the seed into the module variable `decryptedActiveSecret` | The biometric result is a boolean the app checks. It is not tied to the key, so a hooked or patched JS bundle skips it. The seed then stays in JS memory until the next switch or remove. |
+| `MultiAccountService.ts` `signTransaction` | Prompts for biometrics, then returns `` `signed:${pk}:${xdr}` `` | A stub: nothing is actually signed. |
 | [BiometricAuthService.ts](../../mobile/src/services/BiometricAuthService.ts#L25-L32) | Loads `expo-local-authentication` with a dynamic import | The package is **not in `mobile/package.json`**, so the import always fails. On a real build every biometric-gated call (add, switch, remove, sign) fails with "Missing biometric support library". |
 | [key-store.ts](../../mobile/src/messaging/key-store.ts#L35-L38) | Signal identity keys with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` | The comment says "require device authentication", but `requireAuthentication` is not set. Correct that it is device-only, but it has no auth gate. |
 | [authStore.ts](../../mobile/src/store/authStore.ts#L49-L60), [WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts#L226) | Session JWT in SecureStore with default options | Acceptable for a bearer token, but it should state its accessibility class explicitly and be `THIS_DEVICE_ONLY` so it is never restored from a backup onto another phone. |
@@ -113,9 +113,9 @@ there. The README must say this honestly.
 
 ### Files Involved
 - `mobile/src/services/security/SecureKeyStore.ts` (new)
-- [mobile/src/services/MultiAccountService.ts](../../mobile/src/services/MultiAccountService.ts)
+- `mobile/src/services/MultiAccountService.ts`
 - [mobile/src/services/BiometricAuthService.ts](../../mobile/src/services/BiometricAuthService.ts)
-- `mobile/src/context/SecurityContext.tsx` (new), [mobile/src/context/index.ts](../../mobile/src/context/index.ts)
+- `mobile/src/context/SecurityContext.tsx` (new), `mobile/src/context/index.ts`
 - [mobile/src/store/authStore.ts](../../mobile/src/store/authStore.ts), [mobile/src/services/WalletConnectService.ts](../../mobile/src/services/WalletConnectService.ts) (explicit accessibility class)
 - [mobile/src/messaging/key-store.ts](../../mobile/src/messaging/key-store.ts) (fix the misleading comment)
 - [mobile/package.json](../../mobile/package.json) (`expo-local-authentication`, `@stellar/stellar-sdk`)

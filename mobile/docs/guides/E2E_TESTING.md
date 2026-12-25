@@ -56,11 +56,4 @@ platform-agnostic.)
 
 ## What isn't covered
 
-Google sign-in (`useGoogleAuth.ts`) is not part of any flow: it isn't
-wired into any screen yet (nothing in `src/screens/` or `app/` calls
-`useGoogleAuth().signIn()`), and even once it is, driving a real Google
-account-consent screen from a CI emulator is a different, harder problem
-than this issue's "sign-in, bounty browsing, and payments" flows — it needs a test
-Google account, consent-screen automation, and per-platform
-`GOOGLE_*_CLIENT_ID` values, none of which exist yet. See the updated TODO
-in `src/hooks/useGoogleAuth.ts`.
+Google sign-in is not in the mobile app, so no flow covers it.

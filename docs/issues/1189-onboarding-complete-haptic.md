@@ -35,7 +35,7 @@ directly:
   maps to `NotificationFeedbackType.Success` (three pulses), documented as the pattern for
   moments like "payment sent"; also respects the user's haptics-enabled setting, which the
   direct `expo-haptics` calls in `OnboardingWalkthrough` currently do not
-- [mobile/src/hooks/useHapticSettings.ts](../../mobile/src/hooks/useHapticSettings.ts) — hook for
+- `mobile/src/hooks/useHapticSettings.ts` — hook for
   reading/writing the haptics-enabled preference
 
 ### Files Involved

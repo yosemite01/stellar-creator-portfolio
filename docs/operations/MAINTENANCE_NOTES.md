@@ -43,13 +43,10 @@ items below have been implemented here.
   directly (`--simulate-only` and full run, respectively) with **no `actions/setup-node`
   step at all** — Node comes from whatever `ubuntu-latest` ships with that day. The
   `deploy-frontend` job in the same workflow, by contrast, already pins
-  `node-version: '20'` via `actions/setup-node@v6`. So the fix is adding an equivalent
-  `actions/setup-node` step (pinned to Node 20, matching `deploy-frontend` and
-  `cli-checks.yml`) to `simulate-contracts` and `deploy-contracts`.
-- Related drift spotted while looking at this: `.github/workflows/nightly-tier-upgrade.yml`
-  pins `node-version: '22'`, out of step with every other workflow in the repo (20). Not
-  in scope for #1195, but worth a separate ticket — it means the "one Node version"
-  story isn't fully true yet even after #1195/#1196 land.
+  Node via `actions/setup-node` with `node-version-file: .nvmrc`. So the fix is adding an equivalent
+  `actions/setup-node` step (`node-version-file: .nvmrc`, as `deploy-frontend` now
+  uses) to `simulate-contracts` and `deploy-contracts`.
+- Every workflow now reads Node 22 from `.nvmrc` (see `.github/TOOLCHAIN.md`).
 
 ## backend/limit: test scripts fixed (October 2026)
 
@@ -124,33 +121,11 @@ per caller rather than per client-supplied header. `PATCH
 status. Delivery preferences come from `NotificationPreference` instead of a
 hard-coded "everything on" placeholder.
 
-## mobile/: `npm install` cannot succeed as currently pinned (needs a dependency decision)
+## mobile/: `npm install` (resolved December 2026)
 
-Verified directly by running `npm install` (and `npm install --legacy-peer-deps`) in
-`mobile/`, not inferred from reading `package.json`. Two separate, stacked problems:
-
-1. `expo: "~56.1.0"` requested a version that never existed on the npm registry (SDK 56
-   only ever published through `56.0.21` before jumping to `57.0.0`) — this alone failed
-   every install outright. **Already fixed** in this session, pinned to `~56.0.21`.
-2. With that fixed, install still fails on a real peer-dependency conflict:
-   `@shopify/react-native-skia@^1.3.0`'s peer range is `react-native ">=0.64 <0.78.0"`,
-   but `mobile/package.json` pins `"react-native": "0.85.0"`. This is not a simple bump:
-   - The latest skia (`2.11.2`) does support `react-native >=0.78`, but its own peers
-     require `react-native-reanimated >=4.0.0` and a new `react-native-worklets >=0.7.0`
-     peer that isn't declared at all today.
-   - `mobile/package.json` currently pins `react-native-reanimated: "~3.10.0"` — a major
-     version behind what skia 2.x needs — and reanimated 3→4 is itself a breaking
-     upgrade (new worklets architecture) that can affect `react-native-gesture-handler`
-     compatibility too.
-   - Skia is genuinely used for real features, not vestigially: `src/components/FinancialChart.tsx`,
-     `src/canvas/skia-renderer.ts`, and `src/canvas/CollaborativeCanvas.tsx`. A 1.x→2.x
-     bump has real API surface changes worth checking against those three files, not a
-     drop-in version-number edit.
-
-This needs someone to actually pick a target `react-native`/`expo`/skia/reanimated
-combination and verify the three skia call sites against it (there's no toolchain in
-this environment to build/run the RN app end-to-end to verify blind). Left undone here
-rather than forcing a major dependency bump without being able to verify it.
+Dependencies are aligned with Expo SDK 56 (`expo ~56.0.21`, React Native 0.85,
+reanimated 4 + worklets). Skia and the screens that used it were removed in the
+navigation overhaul, so the old peer conflict no longer applies.
 
 ## mobile/: login flow doesn't yet issue a real session
 
@@ -224,44 +199,11 @@ Given this needs careful, verified work on security-sensitive crypto glue - not
 something to guess through in the same pass as other fixes - left as a scoped-out
 finding rather than attempting a full rewrite here.
 
-## mobile/src/ota/: OTA update system is unreachable dead code, and must stay that way until fixed
+## mobile/src/ota/ (removed December 2026)
 
-Confirmed by grepping the whole app for imports of `ota-client.ts`/`rollback.ts` -
-nothing references either file. That's the only thing currently preventing a serious
-security issue from being live.
-
-`ota-client.ts` decrypts downloaded patches with an AES-256-GCM key read from
-`EXPO_PUBLIC_OTA_AES_KEY`. `EXPO_PUBLIC_*` variables are inlined into the client
-bundle at build time by design - every installed copy of the app ships the same key.
-That means:
-
-- Anyone who extracts the key from one installed client can decrypt any patch - but
-  more importantly, they can **encrypt their own arbitrary patch with the same key**,
-  and AES-GCM's auth tag will verify it as validly as a real one, since "encrypted
-  with this key" no longer implies "came from the real OTA server" once the key is in
-  every client.
-- The only other check, comparing the patched bundle's SHA-256 against
-  `manifest.sha256`, is circular - that field comes from the same unauthenticated
-  `fetch(MANIFEST_URL)` response as the patch itself. Whoever controls or can spoof
-  that endpoint controls both the payload and the value that's supposed to verify it.
-- Net effect if this were ever wired up: extracting the shared key from any installed
-  build, or spoofing/MITMing the manifest endpoint, lets an attacker push arbitrary
-  executable JS to every device that polls for updates. This is a remote-code-execution
-  path against the whole install base, not a data-integrity nitpick.
-
-Added a prominent warning comment directly in `ota-client.ts` (top of file) so nobody
-wires this up believing "AES-256-GCM" and "SHA-256 verified" mean it's already safe.
-
-A real fix needs **asymmetric** signing: the manifest signed server-side with a
-private key that never leaves the server, verified client-side against a public key
-embedded in the build (safe to embed - it can only verify, not sign or decrypt), with
-the payload hash carried inside that signed manifest rather than treated as
-trustworthy on its own. That's real backend signing infrastructure this repo doesn't
-have yet. Given `expo-updates` / EAS Update already solves exactly this problem (with
-an app-platform team's review behind the implementation), it's worth asking whether
-this bespoke OTA + AES + hand-rolled bsdiff-in-TypeScript system (its own doc comment
-admits the patch-apply function is "a stand-in for CI/test environments," not
-production) should be replaced with it rather than fixed in place.
+The bespoke OTA client, which shipped a shared AES key in the bundle, was
+unreachable and has been deleted. Use EAS Update if over-the-air updates are
+needed.
 
 ## load-tests/: one scenario still targets a route that doesn't exist
 

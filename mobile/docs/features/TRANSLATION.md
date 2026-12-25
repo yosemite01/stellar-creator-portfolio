@@ -16,7 +16,6 @@ Cross-border collaboration requires fluent communication. This feature lets user
 
 ### Modified files
 - `mobile/src/services/ApiClient.ts` — Added `translateMessage()` for `POST /api/translate` and a `WEB_API_BASE_URL` for Next.js `/api/*` routes.
-- `mobile/src/services/PushNotificationService.ts` — Push-token registration now uses the same web-app origin for `/api/push/register`.
 - `mobile/docs/GUIDE.md` and `.env.example` — Documented `EXPO_PUBLIC_WEB_API_URL`.
 - `mobile/src/screens/MessagingScreen.tsx` — Inline "Translate / Show original" toggle under each message bubble; locale picker button in the header opens a bottom-sheet modal to switch the translation target language.
 - `components/messaging/chat-interface.tsx` — Translate toggle per message in the web chat; locale selector dropdown in the left sidebar with a hint label.

@@ -11,13 +11,13 @@ live in `backend/`. For the box-by-box detail see
 | Component | Path | Stack | Role |
 | --- | --- | --- | --- |
 | Web app + server | `app/`, `components/`, `lib/`, `server/` | Next.js 16 App Router, tRPC 11, Prisma 7, NextAuth | Pages; tRPC at `/api/trpc` (default API style, [ADR 0001](docs/adr/0001-api-style.md)); GraphQL at `/api/graphql`; REST only where tRPC is not viable |
-| Background jobs | `server/jobs/` | TypeScript | SEP-24 polling, audit-log anchoring, IPFS pin health, media transcoding, KYC upload clean-up and re-keying |
+| Background jobs | `server/jobs/` | TypeScript | Audit-log anchoring (and on-chain head verification), IPFS pin health, media transcoding, KYC upload clean-up and re-keying. SEP-24 status is polled per transaction via `POST /api/payments/sep24/[id]/poll` |
 | Realtime | `server/realtime/` | WebSocket | Yjs collaboration (`collab.ts`) and WebRTC signaling (`signaling.ts`), run as separate processes |
 | Stellar access | `server/stellar/` | Stellar SDK | Soroban RPC client, contract calls, TS event indexer |
 | Rust services | `backend/services/` | Actix-web | `api`, `auth`, `indexer` (contract events to Postgres), `notifications`, `discovery`, shared `common` |
 | Contracts | `backend/contracts/` | Soroban | `bounty`, `escrow`, `freelancer`, `governance`, `identity`, `referral`, `core`, `insurance`, `oracle`, `stellar_insights`, `ttl`, `upgradeable` |
 | Contract clients | `packages/contracts-ts/` | TypeScript | Generated bindings used by the web app |
-| Mobile | [`mobile/`](mobile/README.md) | Expo / React Native, expo-router | Same tRPC/GraphQL/realtime surfaces as the web app |
+| Mobile | [`mobile/`](mobile/README.md) | Expo SDK 56, expo-router | File-based routes in `mobile/app/` ([guide](mobile/docs/GUIDE.md)); calls the web app's API |
 
 Data stores: PostgreSQL via Prisma (system of record), Redis (cache, rate limits,
 leaderboard), S3 (media, signed URLs), Elasticsearch (search, optional), IPFS (pinned
@@ -64,6 +64,10 @@ flowchart LR
 
 ## Deploy topology
 
+- Web app: Vercel. Previews per branch; production is deployed by the
+  `deploy-frontend` job in `deploy-mainnet.yml` on a tagged release. CSP is
+  enforced on previews/staging and report-only in production until `CSP_ENFORCE`
+  is flipped ([csp-policy.md](docs/security/csp-policy.md)).
 - Kubernetes via the Helm umbrella chart in [`helm/`](helm/Chart.yaml): sub-charts
   `next-app`, `api`, `auth`, `indexer`, `notifications`. Postgres, Redis and the
   collab server have raw charts in [`infrastructure/k8s/`](infrastructure/k8s/README.md).
@@ -72,6 +76,8 @@ flowchart LR
   `Dockerfile.contracts` (reproducible contract builds). `docker-compose.yml` runs Postgres, Redis and
   the Rust services locally (the Next.js app runs with `pnpm dev`).
 - Contracts: `deploy-contracts.yml` (testnet) and `deploy-mainnet.yml` (tagged
-  release, simulate then deploy); see
+  release, simulate then deploy; stellar-cli 30.1.0 via `.github/actions/setup-stellar-cli`); see
   [backend/docs/contracts/deploy-and-upgrade.md](backend/docs/contracts/deploy-and-upgrade.md).
-- Mobile: EAS builds and OTA updates (`ota-release.yml`).
+- Mobile: EAS builds. `ota-release.yml` still builds bsdiff patches for the custom
+  OTA client that was removed from the app, so nothing consumes them.
+- Toolchain versions (Node 22, pnpm 10.33.0, stellar-cli 30.1.0): [.github/TOOLCHAIN.md](.github/TOOLCHAIN.md).

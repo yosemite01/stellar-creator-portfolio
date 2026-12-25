@@ -39,7 +39,6 @@ Write-ups for issues that have been resolved. They are kept for reference and ma
 | [1786-email-deliverability-bounces-suppression.md](1786-email-deliverability-bounces-suppression.md) | 📌 Issue Preview: Email deliverability (SPF/DKIM/DMARC), bounce handling and suppression lists |
 | [1787-mobile-secure-key-management.md](1787-mobile-secure-key-management.md) | 📌 Issue Preview: Mobile secure key management with Keychain/Keystore and biometrics |
 | [1788-mobile-offline-first-sync-engine.md](1788-mobile-offline-first-sync-engine.md) | 📌 Issue Preview: Mobile offline-first database with sync engine |
-| [1789-mobile-tipping-onchain-receipts.md](1789-mobile-tipping-onchain-receipts.md) | 📌 Issue Preview: Mobile tipping flow with on-chain payments and receipt verification |
 | [1794-load-tests-escrow-payout-testnet.md](1794-load-tests-escrow-payout-testnet.md) | 📌 Issue Preview: Load tests for escrow and payout flows against testnet |
 | [1795-e2e-real-contracts-local-network.md](1795-e2e-real-contracts-local-network.md) | 📌 Issue Preview: E2E tests: full bounty lifecycle with real contracts on a local network |
 | [1796-supply-chain-sbom-signing.md](1796-supply-chain-sbom-signing.md) | 📌 Issue Preview: Supply chain: SBOMs, signed images and dependency review |

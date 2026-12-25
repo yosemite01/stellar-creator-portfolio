@@ -17,8 +17,8 @@ Production builds use EAS (`npm run build:production`); see the [release guide](
 
 | Folder | Contents |
 | --- | --- |
-| [`docs/GUIDE.md`](docs/GUIDE.md) | Full developer guide: setup, simulators, project structure, features |
+| [`docs/GUIDE.md`](docs/GUIDE.md) | Routes, layout, setup, environment |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | Release process |
-| [`docs/guides/`](docs/guides/) | E2E testing, keyboard avoidance, push notifications, WebSocket integration |
-| [`docs/features/`](docs/features/) | Caching, infinite scrolling, preferences, sharing, translation |
-| [`docs/issues/`](docs/issues/) | Implementation summaries for completed work |
+| [`docs/guides/E2E_TESTING.md`](docs/guides/E2E_TESTING.md) | Maestro end-to-end flows |
+| [`docs/features/`](docs/features/) | Preferences, chat translation |
+| [`docs/issues/`](docs/issues/) | Messaging layout notes |
