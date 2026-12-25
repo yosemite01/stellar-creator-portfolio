@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/ui/link';
 import { Pencil, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBudget } from '@/lib/services/creators-data';
@@ -36,8 +36,10 @@ interface Props {
  */
 export function BountyRecommendations({ bounties, skills, onApply, icon, limit = 3 }: Props) {
   const [mySkills, setMySkills] = useState<string[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // Server render and first paint show the first-visit skill picker, so the
+  // panel already occupies its space before hydration (no layout shift).
+  // Returning visitors switch to their matches once storage is read.
+  const [editing, setEditing] = useState(true);
   const [server, setServer] = useState<ServerRecommendation[] | null>(null);
   const [feedback, setFeedback] = useState<Record<string, boolean>>({});
 
@@ -46,7 +48,6 @@ export function BountyRecommendations({ bounties, skills, onApply, icon, limit =
     setMySkills(stored);
     // First visit: keep the picker open until the viewer presses Done.
     setEditing(stored.length === 0);
-    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -70,8 +71,6 @@ export function BountyRecommendations({ bounties, skills, onApply, icon, limit =
     const next = mySkills.includes(s) ? mySkills.filter((x) => x !== s) : [...mySkills, s];
     setMySkills(writeMySkills(window.localStorage, next));
   };
-
-  if (!loaded) return null;
 
   if (server) {
     const shown = server.filter((r) => feedback[r.bounty.id] !== false);
