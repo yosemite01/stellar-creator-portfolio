@@ -22,7 +22,6 @@ mod ml;
 mod ml_handlers;
 mod reputation;
 mod upload;
-mod websocket;
 
 // Integration tests — compiled only when `--features integration` is passed.
 // See backend/services/api/src/integration_tests.rs for usage instructions.
@@ -338,6 +337,7 @@ pub struct CreatorStats {
 async fn health(
     pool: web::Data<PgPool>,
     rpc_url: web::Data<String>,
+    bm: Option<web::Data<metrics::BusinessMetrics>>,
 ) -> HttpResponse {
     let mut db_connected = false;
     let mut rpc_connected = false;
@@ -361,6 +361,9 @@ async fn health(
         Err(e) => {
             tracing::error!("Stellar RPC health check failed: {}", e);
         }
+    }
+    if let Some(bm) = bm {
+        bm.record_rpc_call("health", rpc_connected);
     }
 
     let status = if db_connected && rpc_connected {
@@ -1457,11 +1460,6 @@ async fn main() -> std::io::Result<()> {
     let host_ip = parse_host_ip(&host)?;
 
     tracing::info!("Server starting on {}:{}", host_ip, port);
-    let ws_limiter = websocket::WsConnectionLimiter::from_env();
-    // `/ws` and `/api/v1/ws/metrics` extract `web::Data<WsHub>`; it was never
-    // registered, so both endpoints failed with 500 on every request. One hub
-    // is shared by all workers so a broadcast reaches every connection.
-    let ws_hub = web::Data::new(websocket::WsHub::from_env());
 
     let (prometheus_middleware, business_metrics) = metrics::setup_metrics()
         .unwrap_or_else(|e| {
@@ -1504,11 +1502,10 @@ async fn main() -> std::io::Result<()> {
             .app_data(alert_store.clone())
             .app_data(web::Data::new(stellar_rpc_url.clone()))
             .app_data(ml_state.clone())
-            .app_data(web::Data::new(ws_limiter.clone()))
-            .app_data(ws_hub.clone())
             .app_data(business_metrics.clone())
             .app_data(redis_pool.clone())
             .app_data(upload_config.clone())
+            .wrap(middleware::from_fn(metrics::record_api_errors))
             .wrap(prometheus_middleware.clone())
             .wrap(cors_middleware())
             .wrap(middleware::Logger::default())
@@ -1527,8 +1524,6 @@ async fn main() -> std::io::Result<()> {
             .route("/health", web::get().to(health))
             .route("/ready", web::get().to(ready))
             .route("/api/versions", web::get().to(api_versions))
-            .route("/ws", web::get().to(websocket::ws_handler))
-            .route("/api/v1/ws/metrics", web::get().to(websocket::websocket_metrics))
             .service(
                 web::scope("/api/v1")
                     .route("/bounties", web::get().to(list_bounties))

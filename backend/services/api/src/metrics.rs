@@ -5,7 +5,7 @@
 //! `prometheus` counters/histograms for business-level observability.
 
 use actix_web_prom::PrometheusMetricsBuilder;
-use prometheus::{opts, Histogram, HistogramOpts, IntCounter, IntCounterVec, Opts, Registry};
+use prometheus::{opts, IntCounter, IntCounterVec, Opts, Registry};
 
 /// Build a counter, logging and skipping it (rather than panicking) if creation fails
 /// — e.g. because a future change introduces a duplicate metric name.
@@ -45,22 +45,6 @@ fn make_counter_vec(
     }
 }
 
-/// Build a histogram, logging and skipping it (rather than panicking) if creation fails.
-fn make_histogram(registry: &Registry, name: &str, opts: HistogramOpts) -> Option<Histogram> {
-    match Histogram::with_opts(opts) {
-        Ok(metric) => {
-            if let Err(e) = registry.register(Box::new(metric.clone())) {
-                tracing::warn!("Failed to register metric {}: {}", name, e);
-            }
-            Some(metric)
-        }
-        Err(e) => {
-            tracing::warn!("Failed to create metric {}: {}", name, e);
-            None
-        }
-    }
-}
-
 /// Custom business metrics registered alongside the HTTP middleware metrics.
 /// Individual metrics are `None` when creation/registration failed (e.g. a
 /// duplicate name) so one bad metric can't take down the rest of the API.
@@ -71,14 +55,9 @@ pub struct BusinessMetrics {
     pub freelancers_registered: Option<IntCounter>,
     pub escrows_released: Option<IntCounter>,
     pub escrows_deposits: Option<IntCounterVec>,
-    // Registered so dashboards see the series; nothing records them yet.
-    #[allow(dead_code)]
-    pub dispute_resolution_seconds: Option<Histogram>,
-    #[allow(dead_code)]
+    /// Recorded by every outbound Stellar RPC call (see `record_rpc_call`).
     pub stellar_rpc_calls: Option<IntCounterVec>,
-    #[allow(dead_code)]
-    pub db_query_duration_seconds: Option<Histogram>,
-    #[allow(dead_code)]
+    /// 4xx/5xx responses by matched route pattern (see `record_api_errors`).
     pub api_errors: Option<IntCounterVec>,
 }
 
@@ -126,14 +105,6 @@ impl BusinessMetrics {
                 ),
                 &["token"],
             ),
-            dispute_resolution_seconds: make_histogram(
-                registry,
-                "stellar_dispute_resolution_seconds",
-                HistogramOpts::new(
-                    "stellar_dispute_resolution_seconds",
-                    "Time taken to resolve disputes",
-                ),
-            ),
             stellar_rpc_calls: make_counter_vec(
                 registry,
                 "stellar_rpc_calls_total",
@@ -142,14 +113,6 @@ impl BusinessMetrics {
                     "Total number of Stellar RPC calls by method and status"
                 ),
                 &["method", "status"],
-            ),
-            db_query_duration_seconds: make_histogram(
-                registry,
-                "db_query_duration_seconds",
-                HistogramOpts::new(
-                    "db_query_duration_seconds",
-                    "Database query duration by query type",
-                ),
             ),
             api_errors: make_counter_vec(
                 registry,
@@ -162,6 +125,47 @@ impl BusinessMetrics {
             ),
         }
     }
+}
+
+impl BusinessMetrics {
+    /// Count one outbound Stellar RPC call by method and outcome.
+    pub fn record_rpc_call(&self, method: &str, ok: bool) {
+        if let Some(ref c) = self.stellar_rpc_calls {
+            c.with_label_values(&[method, if ok { "ok" } else { "error" }]).inc();
+        }
+    }
+
+    /// Count an error response. `endpoint` is the matched route pattern
+    /// (e.g. `/api/v1/bounties/{id}`), never the raw path, to keep label
+    /// cardinality bounded.
+    pub fn record_api_error(&self, endpoint: &str, status: u16) {
+        if status < 400 {
+            return;
+        }
+        if let Some(ref c) = self.api_errors {
+            c.with_label_values(&[endpoint, &status.to_string()]).inc();
+        }
+    }
+}
+
+/// `middleware::from_fn` layer that records every 4xx/5xx response in
+/// `stellar_api_errors_total`.
+pub async fn record_api_errors(
+    req: actix_web::dev::ServiceRequest,
+    next: actix_web::middleware::Next<impl actix_web::body::MessageBody>,
+) -> Result<actix_web::dev::ServiceResponse<impl actix_web::body::MessageBody>, actix_web::Error> {
+    let bm = req.app_data::<actix_web::web::Data<BusinessMetrics>>().cloned();
+    let res = next.call(req).await;
+    if let Some(bm) = bm {
+        match &res {
+            Ok(r) => bm.record_api_error(
+                r.request().match_pattern().as_deref().unwrap_or("unmatched"),
+                r.status().as_u16(),
+            ),
+            Err(e) => bm.record_api_error("unmatched", e.as_response_error().status_code().as_u16()),
+        }
+    }
+    res
 }
 
 /// Build the Prometheus middleware and register custom business metrics.

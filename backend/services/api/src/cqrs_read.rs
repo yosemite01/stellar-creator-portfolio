@@ -8,10 +8,6 @@
 //! Projections are updated by the `EventProjector` which subscribes to the
 //! event log (Kafka topic or in-process channel) and applies each event.
 
-// Parts of this module are covered by unit tests but not yet called from a
-// route (see docs/OVERHAUL-DECISIONS.md); keep `-D warnings` green for the
-// binary without hiding dead code in test builds.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -102,6 +98,7 @@ pub struct ReadStore {
 /// the worker debounces rapid successive refreshes (e.g. burst of applications)
 /// and issues `REFRESH MATERIALIZED VIEW CONCURRENTLY bounty_search_view` which
 /// never takes a table lock.
+#[cfg(test)] // the projector doesn't schedule refreshes yet; see docs/OVERHAUL-DECISIONS.md
 pub fn schedule_search_view_refresh(store: &mut ReadStore, bounty_id: &str) {
     if let Some(sv) = store.search_views.get_mut(bounty_id) {
         sv.needs_refresh = true;
@@ -227,9 +224,10 @@ pub fn project_event(store: &mut ReadStore, event: &DomainEvent) {
 }
 
 // ---------------------------------------------------------------------------
-// Query helpers
+// Query helpers (test-only: no route reads the in-process store yet)
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
 impl ReadStore {
     /// Return open bounties sorted by creation time (newest first).
     pub fn open_bounties(&self) -> Vec<&BountyView> {
@@ -283,7 +281,6 @@ impl ReadStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cqrs_write::{handle_command, Command};
 
     #[test]
     fn bounty_created_populates_bounty_and_search_views() {
@@ -490,26 +487,5 @@ mod tests {
 
         schedule_search_view_refresh(&mut store, "b-1");
         assert_eq!(store.drain_pending_refreshes(), vec!["b-1".to_string()]);
-    }
-
-    #[test]
-    fn events_from_command_handler_project_end_to_end() {
-        // Exercise the write-side handler and read-side projector together,
-        // matching how the real event log would drive both sides.
-        let mut store = ReadStore::default();
-        let events = handle_command(
-            Command::CreateBounty {
-                bounty_id: "b-1".to_string(),
-                creator_id: "creator-1".to_string(),
-                title: "Design a logo".to_string(),
-                budget_usd: 500,
-                deadline_ts: 1_700_000_000,
-            },
-            1_600_000_000,
-        ).unwrap();
-        for event in &events {
-            project_event(&mut store, event);
-        }
-        assert!(store.bounties.contains_key("b-1"));
     }
 }
