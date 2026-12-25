@@ -4,3 +4,17 @@ One line per half-built feature: kept+wired / deleted, and why.
 
 - Media pipeline (server/services/media-pipeline.ts): kept+wired. #2055 replaced the working `MediaPipelineService` (used by the upload, transcode, status, playback and webhook routes and the worker) with a helper that called a backend API that doesn't exist. Restored the service and its #1770 test suite, then put back #1966's timeout/retry (`MEDIA_TRANSCODE_TIMEOUT_MS`, `MEDIA_TRANSCODE_MAX_RETRIES`) and `markFailed` on top.
 - Tracing (server/services/tracing.ts): kept+wired. #2059 removed `prismaTracingExtension`, `addEvent`, `setAttribute` and friends, which lib/prisma.ts and the Stellar circuit breaker still use, and switched to the Prisma `$use` middleware that Prisma 7 no longer has. Restored the Prisma 7 extension API. Kept #2059's `parseSampleRate` and inject/extract helpers. The sampling ratio is now read at init (`OTEL_TRACE_SAMPLE_RATE`, alias `TRACING_SAMPLE_RATIO`) through `buildSampler`.
+- Mobile navigation (mobile/src/index.tsx, navigation/AppNavigator): deleted. expo-router is the real entry. The react-navigation tree was never mounted. Its real screens were moved into app/(app) routes.
+- Mobile Activity, Profile, bounty details (ActivityScreen, ProfileScreen, DetailsView): kept+wired as /activity, /profile, /bounty?id=. All three are API-backed. Home links to Activity and Profile, and activity events open the bounty route.
+- Mobile MiniPlayer: kept+wired. It is mounted in the (app) layout and driven by the shared audio service.
+- Mobile Dashboard: deleted. It showed mock data only and no analytics endpoint exists.
+- Mobile EmailVerification: deleted. It reported success on a 1.5 s timer and never called the API.
+- Mobile PaymentComplete: deleted. Nothing in the app or the web redirects to it.
+- Mobile BountyDetail stub: deleted. It only showed the id. /bounty (DetailsView) replaces it.
+- Mobile ImagePicker / ImageEditor: deleted. The upload was simulated and expo-image-picker was never a dependency.
+- Mobile Theme/Notification settings screens: deleted. They duplicated PreferencesScreen (/preferences).
+- Mobile live streaming (StreamHost/Viewer, WebRTC): deleted. The backend has no signalling server.
+- Mobile PortfolioUpload + presigned bucket upload + ESRGAN upscaling: deleted. The backend has no presign endpoint, and the ONNX model was never shipped.
+- Mobile keyboard avoidance (useKeyboardAvoidance.ts, a .ts file containing JSX): deleted. No screen used it.
+- Mobile ffmpeg trimming, Yjs canvas, AR, DID, OCR-KYC, tipping, telemetry, geofencing, OTA, app-icon, rating, share, focus timer: deleted. All were unreachable from any route.
+- Mobile audio (expo-av) / QR scanner (expo-barcode-scanner): kept, ported to expo-audio and expo-camera. Both old packages are gone in Expo SDK 56.
