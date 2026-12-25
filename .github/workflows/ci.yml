@@ -271,6 +271,8 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5434/test_db
       DATABASE_URL: postgresql://postgres:postgres@localhost:5434/test_db
+      # Without this the DB-backed tests skip themselves when no URL is set.
+      REQUIRE_TEST_DATABASE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

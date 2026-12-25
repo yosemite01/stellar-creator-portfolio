@@ -1,3 +1,4 @@
+// @route-auth: session
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerSession } from '@/lib/auth/auth';

@@ -34,25 +34,26 @@
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 
-/// Build a connection pool for the test database.
+/// Build a connection pool for the test database, or `None` to skip.
 ///
-/// The URL is sourced from `TEST_DATABASE_URL`.  Fails loudly with a clear
-/// message if the variable is absent so developers know exactly what to fix.
-async fn test_pool() -> sqlx::PgPool {
-    let url = env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
-        panic!(
-            "\n\n\
-             ╔══════════════════════════════════════════════════════════════╗\n\
-             ║  TEST_DATABASE_URL is not set.                              ║\n\
-             ║                                                              ║\n\
-             ║  Integration tests require a running PostgreSQL instance.   ║\n\
-             ║  Set TEST_DATABASE_URL and apply migrations first.          ║\n\
-             ║  See backend/docs/GUIDE.md § 'Running integration tests'    ║\n\
-             ╚══════════════════════════════════════════════════════════════╝\n"
-        )
-    });
+/// The URL is sourced from `TEST_DATABASE_URL`. Without it the test is
+/// skipped, so `cargo test --workspace --all-features` works on machines and
+/// CI jobs with no Postgres. Set `REQUIRE_TEST_DATABASE=1` (the dedicated CI
+/// job does) to make a missing URL a hard failure instead.
+async fn test_pool() -> Option<sqlx::PgPool> {
+    let Ok(url) = env::var("TEST_DATABASE_URL") else {
+        if env::var("REQUIRE_TEST_DATABASE").is_ok() {
+            panic!(
+                "TEST_DATABASE_URL is not set. Integration tests require a running \
+                 PostgreSQL instance with migrations applied; see backend/docs/GUIDE.md \
+                 § 'Running integration tests'."
+            );
+        }
+        eprintln!("skipping: TEST_DATABASE_URL is not set");
+        return None;
+    };
 
-    PgPoolOptions::new()
+    let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&url)
         .await
@@ -66,7 +67,8 @@ async fn test_pool() -> sqlx::PgPool {
                  ╚══════════════════════════════════════════════════════════════╝\n",
                 e
             )
-        })
+        });
+    Some(pool)
 }
 
 // ── Reviews table ─────────────────────────────────────────────────────────────
@@ -74,7 +76,7 @@ async fn test_pool() -> sqlx::PgPool {
 /// Verifies that the `reviews` table exists and is readable after migrations.
 #[tokio::test]
 async fn reviews_table_exists_after_migrations() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let count: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM reviews",
@@ -93,7 +95,7 @@ async fn reviews_table_exists_after_migrations() {
 /// Verifies that the seed reviews were inserted by the migration.
 #[tokio::test]
 async fn seed_reviews_are_present() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let count: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM reviews WHERE creator_id = 'alex-studio'",
@@ -112,7 +114,7 @@ async fn seed_reviews_are_present() {
 /// Insert a review, read it back, and verify round-trip integrity.
 #[tokio::test]
 async fn insert_and_fetch_review_round_trip() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let creator_id = format!("test-creator-{}", uuid::Uuid::new_v4());
     let bounty_id = "bounty-integration-test";
@@ -165,7 +167,7 @@ async fn insert_and_fetch_review_round_trip() {
 /// Verifies that the `creator_reputation` materialized table exists.
 #[tokio::test]
 async fn creator_reputation_table_exists_after_migrations() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let _: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM creator_reputation",
@@ -179,12 +181,12 @@ async fn creator_reputation_table_exists_after_migrations() {
 /// is inserted (exercising the plpgsql trigger installed by the migration).
 #[tokio::test]
 async fn trigger_updates_reputation_on_insert() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let creator_id = format!("trigger-test-{}", uuid::Uuid::new_v4());
 
     // There should be no reputation row yet for this creator
-    let before: Option<(i64,)> = sqlx::query_as(
+    let before: Option<(i32,)> = sqlx::query_as(
         "SELECT total_reviews FROM creator_reputation WHERE creator_id = $1",
     )
     .bind(&creator_id)
@@ -208,7 +210,8 @@ async fn trigger_updates_reputation_on_insert() {
     }
 
     // The trigger should have updated creator_reputation
-    let after: (i64, bool) = sqlx::query_as(
+    // `total_reviews` is INT4.
+    let after: (i32, bool) = sqlx::query_as(
         "SELECT total_reviews, is_verified FROM creator_reputation WHERE creator_id = $1",
     )
     .bind(&creator_id)
@@ -237,7 +240,7 @@ async fn trigger_updates_reputation_on_insert() {
 /// Verifies that the `used_refresh_tokens` table (migration 0004) exists.
 #[tokio::test]
 async fn used_refresh_tokens_table_exists_after_migrations() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     let _: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM used_refresh_tokens",
@@ -251,7 +254,7 @@ async fn used_refresh_tokens_table_exists_after_migrations() {
 /// the same token from being recorded twice (replay attack guard).
 #[tokio::test]
 async fn rejects_duplicate_refresh_token_hash() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else { return };
 
     // Use a fixed test hash — must be unique per test run
     let token_hash: Vec<u8> = format!("test-hash-{}", uuid::Uuid::new_v4())
