@@ -72,6 +72,8 @@ jobs:
         with:
           name: next-build-${{ github.sha }}
           path: .next/
+          # .next is a dot-directory; upload-artifact skips hidden paths by default.
+          include-hidden-files: true
           if-no-files-found: error
 
   # ─────────────────────────────────────────────────────────────────────────────
