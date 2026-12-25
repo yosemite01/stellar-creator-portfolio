@@ -1,18 +1,15 @@
 import * as React from 'react'
-import { motion, type HTMLMotionProps } from 'framer-motion'
 
 import { cn } from '@/lib/utils'
 
-function Card({ className, ...props }: HTMLMotionProps<'div'>) {
+function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <motion.div
+    <div
       data-slot="card"
       className={cn(
-        'bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm',
+        'bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm transition-transform duration-200 motion-safe:hover:-translate-y-0.5',
         className,
       )}
-      whileHover={{ y: -2 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       {...props}
     />
   )

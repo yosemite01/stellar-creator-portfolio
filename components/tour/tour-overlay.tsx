@@ -1,6 +1,5 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TourTooltip } from '@/components/tour/tour-tooltip';
@@ -95,28 +94,19 @@ export function TourOverlay({
   if (!mounted || !isOpen) return null;
 
   return createPortal(
-    <AnimatePresence>
       <>
         {/* Backdrop */}
-        <motion.div
+        <div
           key="tour-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
-          className="fixed inset-0 bg-black/50 z-40 pointer-events-auto"
+          className="animate-in fade-in duration-300 motion-reduce:animate-none fixed inset-0 bg-black/50 z-40 pointer-events-auto"
           onClick={onSkip}
         />
 
         {/* Spotlight */}
         {targetRect && (
-          <motion.div
+          <div
             key="tour-spotlight"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="fixed z-40 pointer-events-none"
+            className="animate-in fade-in duration-300 motion-reduce:animate-none fixed z-40 pointer-events-none"
             style={{
               top: targetRect.top - 8,
               left: targetRect.left - 8,
@@ -142,8 +132,7 @@ export function TourOverlay({
             onComplete={onComplete}
           />
         </div>
-      </>
-    </AnimatePresence>,
+      </>,
     document.body
   );
 }

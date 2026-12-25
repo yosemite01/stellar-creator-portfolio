@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { CheckCircle2, Eye, XCircle, Circle, ChevronDown, ChevronUp, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -221,6 +221,7 @@ export function MilestoneTracker({
   const progress = total > 0 ? (completed / total) * 100 : 0
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="space-y-4">
       <div>
         <div className="flex justify-between text-sm mb-1">
@@ -273,5 +274,6 @@ export function MilestoneTracker({
         ))}
       </div>
     </div>
+    </MotionConfig>
   )
 }

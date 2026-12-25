@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
 import { ExternalLink } from 'lucide-react';
 import { useLinkVerification } from '@/hooks/use-link-verification';
 import { LinkVerificationBadge } from '@/components/ui/link-verification-badge';
@@ -30,9 +29,9 @@ function SocialLinkPill({ kind, label, url }: { kind: ProfileLinkKind; label: st
     );
     const content = (
         <>
-            <motion.span whileHover={{ rotate: 12 }} className="inline-flex" aria-hidden="true">
+            <span className="inline-flex transition-transform duration-200 motion-safe:group-hover:rotate-12" aria-hidden="true">
                 <ExternalLink size={14} />
-            </motion.span>
+            </span>
             <span>{label}</span>
             <LinkVerificationBadge verification={verification} />
         </>
@@ -43,17 +42,14 @@ function SocialLinkPill({ kind, label, url }: { kind: ProfileLinkKind; label: st
     }
 
     return (
-        <motion.a
+        <a
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className={cn(classes, 'hover:border-primary/60 hover:shadow-sm')}
-            whileHover={{ scale: 1.05, y: -3 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+            className={cn(classes, 'group transition-transform duration-200 hover:border-primary/60 hover:shadow-sm motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-105 motion-safe:active:scale-[0.98]')}
         >
             {content}
-        </motion.a>
+        </a>
     );
 }
 

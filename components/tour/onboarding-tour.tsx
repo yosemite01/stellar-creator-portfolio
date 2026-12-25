@@ -1,7 +1,13 @@
 'use client';
 
-import { TourOverlay } from '@/components/tour/tour-overlay';
+import dynamic from 'next/dynamic';
 import { useTour } from '@/hooks/useTour';
+
+// The overlay (and framer-motion) is only fetched when a tour actually opens.
+const TourOverlay = dynamic(
+  () => import('@/components/tour/tour-overlay').then((m) => m.TourOverlay),
+  { ssr: false },
+);
 
 export function OnboardingTour() {
   const {

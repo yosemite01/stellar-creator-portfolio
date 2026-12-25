@@ -1,29 +1,10 @@
-'use client'
-
-import { AnimatePresence, motion } from 'framer-motion'
-import { usePathname } from 'next/navigation'
-
+// Page enter transition in CSS: the template remounts on every navigation, so
+// the animation replays without shipping framer-motion to every route.
+// tw-animate-css classes; motion-reduce disables it.
 export default function Template({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
-
-  const pageTransition = {
-    initial: { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -10 },
-  }
-
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={pathname}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-        variants={pageTransition}
-        transition={{ duration: 0.3, ease: 'easeInOut' }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-in-out motion-reduce:animate-none">
+      {children}
+    </div>
   )
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, CircleAlert, CircleSlash, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { LinkVerification } from '@/lib/profile-links';
@@ -60,19 +59,13 @@ export function LinkVerificationBadge({ verification, hideWhenIdle = false, clas
       title={message}
       className={cn('inline-flex items-center gap-1 text-xs font-medium', STYLES[status], className)}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span
-          key={status}
-          className="inline-flex items-center gap-1"
-          initial={{ opacity: 0, scale: 0.85, y: 2 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.85 }}
-          transition={{ duration: 0.15 }}
-        >
-          <StatusIcon status={status} />
-          {verificationLabel(verification)}
-        </motion.span>
-      </AnimatePresence>
+      <span
+        key={status}
+        className="inline-flex items-center gap-1 animate-in fade-in zoom-in-90 duration-150 motion-reduce:animate-none"
+      >
+        <StatusIcon status={status} />
+        {verificationLabel(verification)}
+      </span>
       {message && status !== 'verified' && status !== 'checking' && (
         <span className="font-normal text-muted-foreground">- {message}</span>
       )}

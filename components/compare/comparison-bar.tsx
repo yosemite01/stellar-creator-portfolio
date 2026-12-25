@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getAvatarInitials } from '@/lib/utils';
@@ -18,14 +17,8 @@ export function ComparisonBar() {
   const ids = selectedCreators.map((c) => c.id).join(',');
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key="comparison-bar"
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-background border border-border rounded-lg shadow-xl p-4 max-w-2xl w-full mx-4"
+      <div
+        className="animate-in fade-in slide-in-from-bottom-8 duration-300 motion-reduce:animate-none fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-background border border-border rounded-lg shadow-xl p-4 max-w-2xl w-full mx-4"
       >
         <div className="flex items-center gap-4">
           {/* Creator Avatars */}
@@ -83,7 +76,6 @@ export function ComparisonBar() {
             </Button>
           </div>
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   Bell,
@@ -72,7 +71,6 @@ type Tab = 'all' | 'unread';
 
 export function NotificationCenter() {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
   const [notifications, setNotifications] = useState<CenterNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
@@ -177,18 +175,13 @@ export function NotificationCenter() {
         )}
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
+      {isOpen && (
+          <div
             ref={panelRef}
             id="notification-panel"
             role="dialog"
             aria-label="Notifications"
-            initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-x-2 top-16 z-50 overflow-hidden rounded-xl border border-border bg-background shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[380px]"
+            className="animate-in fade-in zoom-in-95 slide-in-from-top-2 duration-150 motion-reduce:animate-none fixed inset-x-2 top-16 z-50 overflow-hidden rounded-xl border border-border bg-background shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[380px]"
           >
             <div className="flex items-center justify-between border-b border-border p-3">
               <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
@@ -282,9 +275,8 @@ export function NotificationCenter() {
                 ))
               )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+      )}
     </div>
   );
 }

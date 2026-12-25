@@ -5,7 +5,6 @@ import { WebVitalsReporter } from '@/components/analytics/web-vitals-reporter';
 import { ThemeProvider } from 'next-themes';
 import { LayoutProvider } from '@/components/layout/layout-provider';
 import { DataLoaderProvider } from '@/components/providers/data-loader-provider';
-import { MotionProvider } from '@/components/providers/motion-provider';
 import { SessionProvider } from '@/components/providers/session-provider';
 import { TRPCProvider } from '@/components/providers/trpc-provider';
 import { ErrorTrackingProvider } from '@/components/providers/error-tracking-provider';
@@ -93,9 +92,7 @@ export default async function RootLayout({
               <WalletProvider>
                 <TRPCProvider>
                   <DataLoaderProvider>
-                    <MotionProvider>
-                      <LayoutProvider>{children}</LayoutProvider>
-                    </MotionProvider>
+                    <LayoutProvider>{children}</LayoutProvider>
                   </DataLoaderProvider>
                 </TRPCProvider>
               </WalletProvider>

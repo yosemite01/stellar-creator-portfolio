@@ -1,6 +1,5 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
@@ -57,14 +56,9 @@ export function TourTooltip({
   if (!targetRect) return null;
 
   return (
-    <AnimatePresence>
-      <motion.div
+      <div
         key={`tooltip-${step}`}
-        initial={{ opacity: 0, scale: 0.9, y: -10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.9, y: -10 }}
-        transition={{ duration: 0.2 }}
-        className="fixed z-50 bg-background border border-border rounded-lg shadow-lg p-4 w-80 pointer-events-auto"
+        className="animate-in fade-in zoom-in-90 slide-in-from-top-2 duration-200 motion-reduce:animate-none fixed z-50 bg-background border border-border rounded-lg shadow-lg p-4 w-80 pointer-events-auto"
         style={{
           top: `${position.top}px`,
           left: `${position.left}px`,
@@ -93,11 +87,9 @@ export function TourTooltip({
             </div>
           </div>
           <div className="w-full h-1 bg-secondary rounded-full overflow-hidden">
-            <motion.div
-              className="h-full bg-primary"
-              initial={{ width: 0 }}
-              animate={{ width: `${(step / totalSteps) * 100}%` }}
-              transition={{ duration: 0.3 }}
+            <div
+              className="h-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${(step / totalSteps) * 100}%` }}
             />
           </div>
         </div>
@@ -135,7 +127,6 @@ export function TourTooltip({
             Skip
           </Button>
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
   );
 }
