@@ -5,6 +5,7 @@ import {
   BarChart2,
   Flag,
   Gavel,
+  KeyRound,
   ScrollText,
   ToggleRight,
   Users,
@@ -25,6 +26,7 @@ const navItems: NavItem[] = [
   { href: '/admin/reports', label: 'Reports', icon: Flag, minRole: 'SUPPORT' },
   { href: '/admin/analytics', label: 'Analytics', icon: BarChart2, minRole: 'MODERATOR' },
   { href: '/admin/audit', label: 'Audit Log', icon: ScrollText, minRole: 'MODERATOR' },
+  { href: '/admin/security', label: 'Security Keys', icon: KeyRound, minRole: 'SUPPORT' },
   { href: '/admin/feature-flags', label: 'Feature Flags', icon: ToggleRight, minRole: 'SUPERADMIN' },
 ];
 

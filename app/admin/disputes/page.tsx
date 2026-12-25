@@ -10,6 +10,7 @@ import { DisputeFilters } from './components/DisputeFilters';
 import { DisputeList } from './components/DisputeList';
 import { Toast } from './components/Toast';
 import { RESOLUTION_LABELS, type Dispute, type Resolution, type StatusFilter } from './types';
+import { performStepUp } from '@/lib/auth/webauthn-client';
 
 export default function AdminDisputesPage() {
   const [disputes, setDisputes] = useState<Dispute[]>([]);
@@ -21,9 +22,7 @@ export default function AdminDisputesPage() {
   const [note, setNote] = useState('');
   const [resolving, setResolving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [stepUpToken, setStepUpToken] = useState<string | null>(null);
   const [stepUpPrompt, setStepUpPrompt] = useState<Resolution | null>(null);
-  const [stepUpCode, setStepUpCode] = useState('');
   const [stepUpError, setStepUpError] = useState<string | null>(null);
   const [stepUpBusy, setStepUpBusy] = useState(false);
 
@@ -55,31 +54,23 @@ export default function AdminDisputesPage() {
     setTimeout(() => setToast(null), 3000);
   }
 
+  // Resolving moves escrowed funds, so the server requires a PAYOUT_APPROVAL
+  // step-up cookie (set by POST /api/admin/step-up after a WebAuthn
+  // assertion). A 403 STEP_UP_REQUIRED opens the security-key prompt.
   async function resolve(resolution: Resolution) {
     if (!selected) return;
-    if (!stepUpToken) {
-      setStepUpPrompt(resolution);
-      setStepUpCode('');
-      setStepUpError(null);
-      return;
-    }
     setResolving(true);
     try {
       const res = await fetch(`/api/admin/disputes/${selected.id}/resolve`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Step-Up-Token': stepUpToken,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resolution, note: note.trim() || undefined }),
       });
       if (!res.ok) {
         const err = await res.json();
-        if (res.status === 401 || res.status === 403) {
-          setStepUpToken(null);
+        if (res.status === 403 && err.code === 'STEP_UP_REQUIRED') {
           setStepUpPrompt(resolution);
-          setStepUpCode('');
-          setStepUpError(err.error ?? 'Step-up authentication required');
+          setStepUpError(null);
           return;
         }
         throw new Error(err.error ?? 'Failed to resolve');
@@ -87,7 +78,6 @@ export default function AdminDisputesPage() {
       notify(`Resolved: ${RESOLUTION_LABELS[resolution]}`);
       setNote('');
       setSelectedId(null);
-      setStepUpToken(null);
       await load();
     } catch (e: unknown) {
       notify(e instanceof Error ? e.message : 'Error resolving dispute');
@@ -101,19 +91,9 @@ export default function AdminDisputesPage() {
     setStepUpBusy(true);
     setStepUpError(null);
     try {
-      const res = await fetch('/api/admin/step-up', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: stepUpCode.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.token) {
-        throw new Error(data.error ?? 'Step-up authentication failed');
-      }
-      setStepUpToken(data.token);
+      await performStepUp('PAYOUT_APPROVAL');
       const pending = stepUpPrompt;
       setStepUpPrompt(null);
-      setStepUpCode('');
       await resolve(pending);
     } catch (e: unknown) {
       setStepUpError(e instanceof Error ? e.message : 'Step-up authentication failed');
@@ -157,7 +137,7 @@ export default function AdminDisputesPage() {
           disputes={disputes}
           loading={loading}
           selectedId={selectedId}
-          onSelect={(id) => { setSelectedId(id); setNote(''); setStepUpToken(null); }}
+          onSelect={(id) => { setSelectedId(id); setNote(''); }}
           totalPages={totalPages}
           currentPage={page}
           onPageChange={setPage}
@@ -182,24 +162,18 @@ export default function AdminDisputesPage() {
             </CardDescription>
           </CardHeader>
           <div className="space-y-3 px-6 pb-6">
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={stepUpCode}
-              onChange={(e) => setStepUpCode(e.target.value)}
-              placeholder="Enter verification code"
-              className="w-full rounded-md border px-3 py-2 text-sm"
-            />
+            <p className="text-sm text-muted-foreground">
+              Use your registered security key or passkey to continue.
+            </p>
             {stepUpError && <p className="text-sm text-red-600">{stepUpError}</p>}
             <div className="flex gap-2">
-              <Button size="sm" onClick={confirmStepUp} disabled={stepUpBusy || !stepUpCode.trim()}>
-                {stepUpBusy ? 'Verifying…' : 'Verify and resolve'}
+              <Button size="sm" onClick={confirmStepUp} disabled={stepUpBusy}>
+                {stepUpBusy ? 'Waiting for security key…' : 'Verify with security key'}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => { setStepUpPrompt(null); setStepUpCode(''); setStepUpError(null); }}
+                onClick={() => { setStepUpPrompt(null); setStepUpError(null); }}
                 disabled={stepUpBusy}
               >
                 Cancel

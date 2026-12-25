@@ -18,12 +18,36 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 
+vi.mock('@/lib/auth/admin-auth', () => ({
+  requireStepUpAuthentication: vi.fn().mockResolvedValue(undefined),
+}));
+
 import { getServerSession } from 'next-auth';
+import { requireStepUpAuthentication } from '@/lib/auth/admin-auth';
+import { StepUpRequiredError } from '@/lib/auth/step-up';
 import { prisma } from '@/lib/prisma';
 
 describe('POST /api/admin/disputes/[id]/resolve', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (requireStepUpAuthentication as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+  });
+
+  it('403s with STEP_UP_REQUIRED when there is no step-up proof', async () => {
+    (getServerSession as ReturnType<typeof vi.fn>).mockResolvedValue({
+      user: { id: 'admin-1', role: 'ADMIN' },
+    });
+    (requireStepUpAuthentication as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new StepUpRequiredError('PAYOUT_APPROVAL', 'missing step-up token'),
+    );
+    const req = new NextRequest('http://localhost:3000/api/admin/disputes/disp-1/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ resolution: 'release_to_freelancer' }),
+    });
+    const res = await POST(req, { params: Promise.resolve({ id: 'disp-1' }) });
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('STEP_UP_REQUIRED');
+    expect(prisma.dispute.findUnique).not.toHaveBeenCalled();
   });
 
   it('403s when unauthenticated or non-admin', async () => {

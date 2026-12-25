@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash, generateKeyPairSync, sign } from 'crypto';
 import {
   __resetUsedChallenges,
+  createRegistrationChallenge,
   createStepUpChallenge,
+  verifyRegistration,
   isValidStepUpToken,
   verifyStepUpAssertion,
   type CredentialStore,
@@ -116,6 +118,54 @@ describe('requireStepUpAuthentication', () => {
     );
     await expect(requireStepUpAuthentication('admin-1', 'PAYOUT_APPROVAL', null)).rejects.toMatchObject({
       status: 403,
+    });
+  });
+});
+
+describe('admin security-key registration (#1904)', () => {
+  beforeEach(() => __resetUsedChallenges());
+
+  function registration(challenge: string, opts: { origin?: string; flags?: number; key?: Buffer; type?: string } = {}) {
+    const clientData = Buffer.from(
+      JSON.stringify({
+        type: opts.type ?? 'webauthn.create',
+        challenge: Buffer.from(challenge).toString('base64url'),
+        origin: opts.origin ?? 'https://admin.example.com',
+      }),
+    );
+    const rpIdHash = createHash('sha256').update('admin.example.com').digest();
+    const authData = Buffer.concat([rpIdHash, Buffer.from([opts.flags ?? 0x05]), Buffer.alloc(4)]);
+    return {
+      credentialId: Buffer.from('new-cred').toString('base64url'),
+      clientDataJSON: clientData.toString('base64url'),
+      authenticatorData: authData.toString('base64url'),
+      publicKey: (opts.key ?? publicKey.export({ format: 'der', type: 'spki' })).toString('base64url'),
+      publicKeyAlgorithm: -7,
+    };
+  }
+
+  const user = { id: 'admin-1', name: 'admin@example.com', displayName: 'Admin' };
+
+  it('stores a P-256 key once for the admin the challenge was issued to', () => {
+    const { challenge, pubKeyCredParams } = createRegistrationChallenge(user, []);
+    expect(pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    const payload = registration(challenge);
+    const ok = verifyRegistration('admin-1', payload);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.credential.publicKey).toBe(cred.publicKey);
+    expect(verifyRegistration('admin-1', payload)).toEqual({ ok: false, reason: 'challenge already used' });
+  });
+
+  it('rejects another user, wrong origin, wrong ceremony, missing UV and non-P-256 keys', () => {
+    const c = () => createRegistrationChallenge(user, []).challenge;
+    expect(verifyRegistration('admin-2', registration(c())).ok).toBe(false);
+    expect(verifyRegistration('admin-1', registration(c(), { origin: 'https://evil.example' })).ok).toBe(false);
+    expect(verifyRegistration('admin-1', registration(c(), { type: 'webauthn.get' })).ok).toBe(false);
+    expect(verifyRegistration('admin-1', registration(c(), { flags: 0x01 })).ok).toBe(false);
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'der', type: 'spki' });
+    expect(verifyRegistration('admin-1', registration(c(), { key: rsa }))).toEqual({
+      ok: false,
+      reason: 'public key is not P-256',
     });
   });
 });

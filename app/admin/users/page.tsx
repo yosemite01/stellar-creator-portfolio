@@ -14,6 +14,7 @@ import {
   deleteUser,
   getUsersSummary,
 } from '@/app/admin/actions';
+import { performStepUp } from '@/lib/auth/webauthn-client';
 import { KYCReviewPanel } from '@/components/admin/kyc-review-panel';
 import { Role } from '@/lib/generated/prisma/browser';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -71,6 +72,8 @@ export default function AdminUsersPage() {
     try {
       const reason = prompt('Enter suspension reason:');
       if (!reason) return;
+      // The server action requires a fresh ACCOUNT_SUSPENSION step-up (#1904).
+      await performStepUp('ACCOUNT_SUSPENSION');
       await suspendUser(user.id, reason);
       notify(`${user.name} suspended.`);
       await loadUsers();
@@ -106,8 +109,9 @@ export default function AdminUsersPage() {
         const confirm_msg = `Promote ${user.name} to ADMIN? This requires careful consideration.`;
         if (!confirm(confirm_msg)) return;
       }
-      // The server action enforces a fresh WebAuthn step-up (ROLE_PROMOTION)
-      // and rejects the change with an error if there is none.
+      // The server action requires a fresh WebAuthn step-up (ROLE_PROMOTION);
+      // run the security-key ceremony first so it sets the step-up cookie.
+      await performStepUp('ROLE_PROMOTION');
       await changeUserRole(user.id, role);
       notify(`${user.name} role updated to ${role}.`);
       await loadUsers();
@@ -130,6 +134,8 @@ export default function AdminUsersPage() {
 
     try {
       const targets = users.filter((u) => selected.has(u.id));
+      // One step-up covers the batch (the proof is valid for five minutes).
+      await performStepUp('ACCOUNT_SUSPENSION');
       for (const user of targets) {
         await suspendUser(user.id, reason);
       }

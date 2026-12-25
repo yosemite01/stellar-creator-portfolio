@@ -24,12 +24,17 @@
 
 import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'crypto';
 
-export type StepUpAction = 'PAYOUT_APPROVAL' | 'ACCOUNT_SUSPENSION' | 'ROLE_PROMOTION';
+export type StepUpAction =
+  | 'PAYOUT_APPROVAL'
+  | 'ACCOUNT_SUSPENSION'
+  | 'ROLE_PROMOTION'
+  | 'CREDENTIAL_REGISTRATION';
 
 export const STEP_UP_ACTIONS: readonly StepUpAction[] = [
   'PAYOUT_APPROVAL',
   'ACCOUNT_SUSPENSION',
   'ROLE_PROMOTION',
+  'CREDENTIAL_REGISTRATION',
 ];
 
 export const STEP_UP_COOKIE = 'admin_step_up';
@@ -232,6 +237,104 @@ export function isValidStepUpToken(
   if (!token) return false;
   const data = unseal<{ u: string; a: string; e: number }>('stepup', token);
   return !!data && data.u === userId && data.a === action && data.e > now;
+}
+
+// ── credential registration ─────────────────────────────────────────────────
+
+/** COSE algorithm id for ES256 (ECDSA P-256 + SHA-256), the only one accepted. */
+export const ES256 = -7;
+
+export interface RegistrationPayload {
+  credentialId: string; // base64url
+  clientDataJSON: string; // base64url
+  authenticatorData: string; // base64url (AuthenticatorAttestationResponse.getAuthenticatorData())
+  publicKey: string; // base64url DER SPKI (AuthenticatorAttestationResponse.getPublicKey())
+  publicKeyAlgorithm: number;
+}
+
+/**
+ * WebAuthn creation options for registering an admin security key. The
+ * challenge is sealed and bound to the admin, like step-up challenges.
+ */
+export function createRegistrationChallenge(
+  user: { id: string; name: string; displayName: string },
+  existingCredentialIds: string[],
+  now = Date.now(),
+) {
+  const challenge = seal('reg', {
+    u: user.id,
+    n: b64urlEncode(randomBytes(16)),
+    e: now + CHALLENGE_TTL_MS,
+  });
+  return {
+    challenge,
+    rp: { id: expectedRpId(), name: 'Stellar Creator Portfolio Admin' },
+    user: { id: b64urlEncode(Buffer.from(user.id, 'utf8')), name: user.name, displayName: user.displayName },
+    pubKeyCredParams: [{ type: 'public-key' as const, alg: ES256 }],
+    timeout: CHALLENGE_TTL_MS,
+    attestation: 'none' as const,
+    authenticatorSelection: { userVerification: 'required' as const, residentKey: 'discouraged' as const },
+    excludeCredentials: existingCredentialIds.map((id) => ({ type: 'public-key' as const, id })),
+  };
+}
+
+export type RegistrationVerifyResult =
+  | { ok: true; credential: StoredCredential }
+  | { ok: false; reason: string };
+
+/**
+ * Verify a registration ceremony. Attestation is `none`, so the checks are
+ * the sealed challenge (bound to this admin, unexpired, single use), the
+ * ceremony type, origin, RP id hash, UP + UV flags, and that the key is a
+ * P-256 ES256 public key.
+ */
+export function verifyRegistration(
+  userId: string,
+  payload: RegistrationPayload,
+  now = Date.now(),
+): RegistrationVerifyResult {
+  let clientData: { type?: string; challenge?: string; origin?: string };
+  try {
+    clientData = JSON.parse(b64urlDecode(payload.clientDataJSON).toString('utf8'));
+  } catch {
+    return { ok: false, reason: 'malformed clientDataJSON' };
+  }
+  if (clientData.type !== 'webauthn.create') return { ok: false, reason: 'wrong ceremony type' };
+  if (clientData.origin !== expectedOrigin()) return { ok: false, reason: 'origin mismatch' };
+
+  const challengeStr = clientData.challenge ? b64urlDecode(clientData.challenge).toString('utf8') : '';
+  const chal = unseal<{ u: string; n: string; e: number }>('reg', challengeStr);
+  if (!chal) return { ok: false, reason: 'invalid challenge' };
+  if (chal.u !== userId) return { ok: false, reason: 'challenge bound to another user' };
+  if (chal.e < now) return { ok: false, reason: 'challenge expired' };
+
+  const authData = b64urlDecode(payload.authenticatorData);
+  if (authData.length < 37) return { ok: false, reason: 'malformed authenticatorData' };
+  const rpIdHash = createHash('sha256').update(expectedRpId()).digest();
+  if (!authData.subarray(0, 32).equals(rpIdHash)) return { ok: false, reason: 'rpId mismatch' };
+  if (!(authData[32] & 0x01)) return { ok: false, reason: 'user not present' };
+  if (!(authData[32] & 0x04)) return { ok: false, reason: 'user not verified' };
+
+  if (payload.publicKeyAlgorithm !== ES256) return { ok: false, reason: 'unsupported algorithm' };
+  const der = b64urlDecode(payload.publicKey);
+  try {
+    const key = createPublicKey({ key: der, format: 'der', type: 'spki' });
+    if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
+      return { ok: false, reason: 'public key is not P-256' };
+    }
+  } catch {
+    return { ok: false, reason: 'malformed public key' };
+  }
+  if (!markChallengeUsed(chal.n, chal.e)) return { ok: false, reason: 'challenge already used' };
+
+  return {
+    ok: true,
+    credential: {
+      credentialId: payload.credentialId,
+      publicKey: der.toString('base64'),
+      counter: authData.length >= 37 ? authData.readUInt32BE(33) : 0,
+    },
+  };
 }
 
 /** Test hook. */

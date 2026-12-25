@@ -10,6 +10,8 @@ import {
 } from '@/server/services/escrow-milestones';
 import { notifyMilestoneDisputeResolved } from '@/server/services/event-notifications';
 import { requestIdHeaders, withRequestId } from '@/lib/request-id-middleware';
+import { requireStepUpAuthentication } from '@/lib/auth/admin-auth';
+import { StepUpRequiredError } from '@/lib/auth/step-up';
 
 const RESOLUTIONS = ['release_to_freelancer', 'refund_to_creator', 'split_50_50'] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
@@ -34,6 +36,8 @@ const resolveSchema = z
  * Body: { resolution: Resolution, note?: string, splitAmounts?: { freelancer, creator } }
  *
  * Resolves a dispute by:
+ * Requires a PAYOUT_APPROVAL step-up cookie (see /api/admin/step-up).
+ *
  * 1. Calling the on-chain resolve_dispute via the Stellar API
  * 2. Updating the Dispute record in the DB
  * 3. Writing an AuditLog entry
@@ -68,6 +72,16 @@ async function handlePost(
   }
 
   const { resolution, note, splitAmounts } = parsed.data;
+
+  // Resolving moves escrowed funds: require a fresh WebAuthn step-up (#1904).
+  try {
+    await requireStepUpAuthentication(adminId, 'PAYOUT_APPROVAL');
+  } catch (e) {
+    if (e instanceof StepUpRequiredError) {
+      return NextResponse.json({ error: e.message, code: e.code }, { status: 403 });
+    }
+    throw e;
+  }
 
   const dispute = await prisma.dispute.findUnique({ where: { id: disputeId } });
   if (!dispute) {
