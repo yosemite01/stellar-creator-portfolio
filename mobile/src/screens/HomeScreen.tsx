@@ -124,7 +124,10 @@ export function HomeScreen() {
   }, [data]);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      testID="home-screen"
+      style={[styles.safe, { backgroundColor: colors.background }]}
+    >
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
 
       <ScrollView

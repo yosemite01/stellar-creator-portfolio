@@ -44,3 +44,10 @@ appId: com.tamgora.app
 - extendedWaitUntil:
     notVisible: "Connect Wallet"
     timeout: 15000
+
+# The login screen disappearing is also what a crash looks like, so
+# confirm the authenticated home screen actually rendered.
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 15000

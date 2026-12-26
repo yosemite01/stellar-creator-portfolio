@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import { synchronizeDatabase } from '../src/database/db';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
@@ -23,22 +24,14 @@ export function useSyncScheduler(options: SyncSchedulerOptions): SyncStatus {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [isOnline, setIsOnline] = useState(true);
 
-  // Handle online/offline events
+  // Track connectivity with NetInfo. `window` has no addEventListener in
+  // React Native, so the browser online/offline events crashed every
+  // screen under the (app) layout on device.
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    if (typeof window !== 'undefined' && 'navigator' in window) {
-      setIsOnline(navigator.onLine);
-    }
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
+    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
+      setIsOnline(state.isConnected !== false);
+    });
+    return unsubscribe;
   }, []);
 
   // Update sync status based on online state
