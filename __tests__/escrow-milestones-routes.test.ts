@@ -3,7 +3,18 @@ import { NextRequest } from 'next/server';
 
 const { getServerSession } = vi.hoisted(() => ({ getServerSession: vi.fn() }));
 vi.mock('@/lib/auth/auth', () => ({ getServerSession }));
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
+const { suspended } = vi.hoisted(() => ({ suspended: { value: false } }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: {
+      // requireActor re-checks the account: mirror the mocked session.
+      findUnique: vi.fn(async () => {
+        const s = await getServerSession();
+        return s?.user ? { role: s.user.role ?? 'USER', suspendedAt: suspended.value ? new Date() : null } : null;
+      }),
+    },
+  },
+}));
 
 const svc = vi.hoisted(() => ({
   setMilestonePlan: vi.fn(),
@@ -41,6 +52,17 @@ describe('escrow milestone routes', () => {
     expect(svc.getEscrowMilestones).not.toHaveBeenCalled();
   });
 
+  it('refuse suspended accounts even with a valid session', async () => {
+    suspended.value = true;
+    try {
+      const res = await RELEASE(req(), ctx);
+      expect(res.status).toBe(403);
+      expect(svc.releaseMilestone).not.toHaveBeenCalled();
+    } finally {
+      suspended.value = false;
+    }
+  });
+
   it('validate the plan body', async () => {
     expect((await PUT(req('{nope'), ctx)).status).toBe(400);
     expect((await PUT(req({ milestones: [] }), ctx)).status).toBe(400);
@@ -62,7 +84,7 @@ describe('escrow milestone routes', () => {
 
   it('requires a meaningful dispute reason', async () => {
     expect((await DISPUTE(req({ reason: 'bad' }), ctx)).status).toBe(400);
-    svc.disputeMilestone.mockResolvedValue({ dispute: { id: 'd1' } });
+    svc.disputeMilestone.mockResolvedValue({ dispute: { id: 'd1' }, escrow: {}, milestones: [] });
     expect((await DISPUTE(req({ reason: 'work was never delivered' }), ctx)).status).toBe(201);
   });
 

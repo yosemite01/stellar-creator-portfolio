@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { ZodType } from 'zod';
 import { getServerSession } from '@/lib/auth/auth';
+import { prisma } from '@/lib/prisma';
 
 /** An error that maps directly onto an HTTP status. */
 export class HttpError extends Error {
@@ -23,13 +24,23 @@ export interface SessionActor {
   role?: string | null;
 }
 
-/** The signed-in user, or throws a 401. Suspended accounts get a 403. */
+/**
+ * The signed-in user, or throws a 401. Sessions are stateless JWTs, so a
+ * suspension (or deletion) would otherwise not take effect until the token
+ * expired: the account is re-checked here, and its current role is used
+ * rather than the one baked into the token.
+ */
 export async function requireActor(): Promise<SessionActor> {
   const session = await getServerSession();
-  const user = session?.user as { id?: string; role?: string; suspendedAt?: unknown } | undefined;
+  const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id) throw new HttpError(401, 'Unauthorized');
-  if (user.suspendedAt) throw new HttpError(403, 'Account suspended');
-  return { id: user.id, role: user.role ?? null };
+  const account = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { role: true, suspendedAt: true },
+  });
+  if (!account) throw new HttpError(401, 'Unauthorized');
+  if (account.suspendedAt) throw new HttpError(403, 'Account suspended');
+  return { id: user.id, role: account.role };
 }
 
 export async function requireAdminActor(): Promise<SessionActor> {

@@ -116,7 +116,7 @@ export async function notifyMilestoneEvent(
   milestoneId: string,
   actorId?: string,
 ) {
-  const m = result.milestones.find((x) => x.id === milestoneId);
+  const m = result?.milestones?.find((x) => x.id === milestoneId);
   if (!m) return 0;
   const { escrow } = result;
   const url = `/dashboard/escrows?escrow=${escrow.id}`;

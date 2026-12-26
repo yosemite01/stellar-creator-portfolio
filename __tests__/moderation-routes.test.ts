@@ -3,7 +3,18 @@ import { NextRequest } from 'next/server';
 
 const { getServerSession } = vi.hoisted(() => ({ getServerSession: vi.fn() }));
 vi.mock('@/lib/auth/auth', () => ({ getServerSession }));
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
+const { suspended } = vi.hoisted(() => ({ suspended: { value: false } }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: {
+      // requireActor re-checks the account: mirror the mocked session.
+      findUnique: vi.fn(async () => {
+        const s = await getServerSession();
+        return s?.user ? { role: s.user.role ?? 'USER', suspendedAt: suspended.value ? new Date() : null } : null;
+      }),
+    },
+  },
+}));
 const svc = vi.hoisted(() => ({ createReport: vi.fn(), getModerationQueue: vi.fn(), resolveReports: vi.fn() }));
 vi.mock('@/server/services/moderation', async (orig) => ({
   ...(await orig<typeof import('@/server/services/moderation')>()),
