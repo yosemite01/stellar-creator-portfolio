@@ -14,6 +14,11 @@ appId: com.tamgora.app
 ---
 - launchApp:
     clearState: true
+# Let the entry route finish restoring the session and redirect first;
+# a link opened mid-startup is overridden by that redirect.
+- extendedWaitUntil:
+    visible: "Skip walkthrough"
+    timeout: 20000
 - openLink: "tamgora:///explore"
 
 - assertVisible:
