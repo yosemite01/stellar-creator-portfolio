@@ -130,7 +130,6 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#6366f1",
-          "sounds": ["./assets/notification-sounds/default.mp3"],
           "android": {
             "useNextNotificationsApi": true
           }
