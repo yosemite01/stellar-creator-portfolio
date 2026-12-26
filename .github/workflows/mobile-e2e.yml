@@ -106,7 +106,13 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # CI emulators often raise "Pixel Launcher isn't responding" right
+          # after boot, and the dialog covers the app under test. Turn system
+          # ANR/crash dialogs off, close any already open, and let it settle.
           script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+            sleep 15
             adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
             maestro test mobile/.maestro/sign-in-flow.yaml
             maestro test mobile/.maestro/browse-bounties-flow.yaml
