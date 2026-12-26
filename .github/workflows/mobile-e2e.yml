@@ -82,8 +82,12 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Build debug APK (e2e profile)
-        run: ./gradlew :app:assembleDebug
+      # Release variant: the JS bundle is embedded in the APK. A debug APK
+      # loads JS from a Metro dev server, which doesn't run here, so the app
+      # never got past the splash. Expo's template signs release with the
+      # debug keystore, so no signing secrets are needed.
+      - name: Build release APK (e2e profile)
+        run: ./gradlew :app:assembleRelease
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_APP_VARIANT: e2e
@@ -103,7 +107,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
             maestro test mobile/.maestro/sign-in-flow.yaml
             maestro test mobile/.maestro/browse-bounties-flow.yaml
 
