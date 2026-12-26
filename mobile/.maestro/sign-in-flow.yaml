@@ -21,8 +21,10 @@ appId: com.tamgora.app
     clearState: true
 
 # ── Onboarding ────────────────────────────────────────────────────────────
-- assertVisible: "Skip"
-- tapOn: "Skip"
+# The Skip button's accessibility label ("Skip walkthrough") is what
+# Android exposes, so match on that rather than the visible "Skip".
+- assertVisible: "Skip walkthrough"
+- tapOn: "Skip walkthrough"
 
 # ── Register screen: this run isn't registering, so follow the
 #    "Already have an account? Sign in" link to the login screen instead ──

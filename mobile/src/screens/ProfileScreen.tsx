@@ -20,13 +20,13 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, StatusBadge } from '../components/profile';
 import { useTheme } from '../theme/ThemeProvider';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '../theme/tokens';

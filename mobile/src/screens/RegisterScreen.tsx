@@ -407,7 +407,12 @@ export function RegisterScreen({
               </Pressable>
 
               {onSignIn && (
-                <Pressable onPress={onSignIn} style={styles.signInLink}>
+                <Pressable
+                  onPress={onSignIn}
+                  style={styles.signInLink}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in"
+                >
                   <Text style={[styles.signInText, { color: colors.textSecondary }]}>
                     Already have an account?{" "}
                     <Text style={{ color: colors.primary, fontWeight: FontWeight.semibold }}>

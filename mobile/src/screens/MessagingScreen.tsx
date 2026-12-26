@@ -28,7 +28,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -36,6 +35,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { randomUUID } from 'expo-crypto';
 import { trigger as triggerHaptic } from '../haptics/HapticEngine';
 import { useTheme } from '../theme/ThemeProvider';

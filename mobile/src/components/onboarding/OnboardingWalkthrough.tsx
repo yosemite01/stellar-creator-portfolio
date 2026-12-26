@@ -18,13 +18,13 @@ import {
   Dimensions,
   FlatList,
   Pressable,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
   Text,
   View,
   ViewToken,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import * as ExpoNotifications from 'expo-notifications';
 import { useTheme } from '../../theme/ThemeProvider';
