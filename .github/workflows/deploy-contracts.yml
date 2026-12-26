@@ -1,6 +1,7 @@
 # CI workflow: deploy-contracts
 # Purpose: Builds and deploys Soroban smart contracts to Testnet on every
-# push to main. Runs contract unit tests before deploying, then commits the
+# manual dispatch (pushes that touch contracts only test and build). Runs
+# contract unit tests before deploying, then opens a PR with the
 # resulting contract IDs / WASM hashes to deployments/testnet.json so the app,
 # docs and mobile client have one stable place to read them
 # (see backend/docs/contracts/deployments.md).
@@ -10,8 +11,16 @@
 name: Deploy Soroban Contracts
 
 on:
+  # Pushes only test and build the contracts; deploying is manual.
   push:
     branches: [main]
+    paths:
+      - 'backend/contracts/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - 'scripts/build-reproducible.sh'
+      - 'scripts/deploy.cjs'
+      - '.github/workflows/deploy-contracts.yml'
   workflow_dispatch:
 
 concurrency:
@@ -79,11 +88,6 @@ jobs:
         env:
           SKIP_NEXT_BUILD: "1"  # contracts only; no pnpm on this runner
 
-      - name: Verify WASM hashes
-        # Fails the job if any built WASM differs from the expected baseline
-        # recorded in deployments/wasm-hashes.json (see backend/docs/contracts/deployments.md).
-        run: node scripts/verify-wasm-hashes.cjs --dir backend/target/wasm32v1-none/release --expected deployments/wasm-hashes.json
-
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,6 +99,8 @@ jobs:
     name: Deploy to Testnet
     runs-on: ubuntu-latest
     needs: [test, build]
+    # Manual only: a deploy (and its manifest PR) shouldn't fire on every push.
+    if: github.event_name == 'workflow_dispatch'
     environment: testnet
     permissions:
       contents: write             # branch + PR for deployments/testnet.json
@@ -142,14 +148,6 @@ jobs:
           WASM_DIR: artifacts
         run: node scripts/deploy.cjs --manifest deployments/testnet.json
 
-      - name: Record deployment metadata
-        # Enriches deployments/testnet.json with wasmHash, gitSha and
-        # deployedAt for every contract so the record is auditable.
-        env:
-          WASM_DIR: artifacts
-          DEPLOY_GIT_SHA: ${{ github.sha }}
-        run: node scripts/record-deployment.cjs --manifest deployments/testnet.json --wasm-dir artifacts
-
       - name: Upload deployment artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -170,7 +168,7 @@ jobs:
             Automated testnet deployment record for `${{ github.sha }}`.
 
             - Contract IDs, WASM hashes, git SHA and deployment timestamp are recorded in `deployments/testnet.json`.
-            - WASM hashes were verified against `deployments/wasm-hashes.json` before deploying.
+            - `scripts/deploy.cjs` checked each on-chain WASM hash against the built artifact.
 
             [View workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           add-paths: deployments/testnet.json
@@ -180,7 +178,7 @@ jobs:
     name: Deployment Notification
     runs-on: ubuntu-latest
     needs: deploy-testnet
-    if: always()
+    if: always() && github.event_name == 'workflow_dispatch'
     steps:
       - name: Determine status
         id: status

@@ -112,7 +112,6 @@
     "plugins": [
       "expo-router",
       "expo-localization",
-      "@react-native-async-storage/async-storage",
       [
         "expo-local-authentication",
         {
