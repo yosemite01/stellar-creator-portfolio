@@ -24,7 +24,7 @@ import {
   View,
   ViewToken,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import * as ExpoNotifications from 'expo-notifications';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -101,6 +101,10 @@ const NOTIFICATION_STEP_INDEX = STEPS.findIndex((s) => s.id === 'notify');
 
 export function OnboardingWalkthrough({ onComplete, onSkip }: OnboardingWalkthroughProps) {
   const { colors, isDark } = useTheme();
+  // The Skip button is absolutely positioned, so SafeAreaView's padding
+  // doesn't move it; offset it by the top inset or it sits under the
+  // Android status bar, where taps never reach it.
+  const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList<WalkthroughStep>>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -217,7 +221,7 @@ export function OnboardingWalkthrough({ onComplete, onSkip }: OnboardingWalkthro
       {/* Skip Button */}
       {!isLastStep && (
         <Pressable
-          style={styles.skipButton}
+          style={[styles.skipButton, { top: insets.top + Spacing.base }]}
           onPress={handleSkip}
           accessibilityRole="button"
           accessibilityLabel="Skip walkthrough"
